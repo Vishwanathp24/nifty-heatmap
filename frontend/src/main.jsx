@@ -161,7 +161,7 @@ async function pushSubscribe() {
   } catch { return false }
 }
 // Screener alerts (🔔 Screeners menu): which screeners send a push when a new stock appears.
-const SCREEN_ALERTS = [['orb', 'ORB Scanner (5 / 15 / 30 min, 1 hour)'], ['iorb', 'Index ORB (Nifty, Bank Nifty, Sensex)'], ['nse', 'NSE: Change in OI, Volume Gainers, Gainers / Losers'], ['setup', 'Trade Setup (6 of 8 or more)'], ['trend', 'Trending Stocks'], ['intraday', 'Bullish / Bearish Intraday'], ['m5', '5 Min Momentum'], ['vwap', 'VWAP Pullback'], ['vol5', 'Volume > 5 Days']]
+const SCREEN_ALERTS = [['orb', 'ORB Scanner (5 / 15 / 30 min, 1 hour)'], ['iorb', 'Index ORB (Nifty, Bank Nifty, Sensex)'], ['nse', 'NSE: Change in OI, Volume Gainers, Gainers / Losers'], ['setup', 'Trade Setup (6 of 8 or more)'], ['trend', 'Trending Stocks'], ['intraday', 'Bullish / Bearish Intraday'], ['m5', '5 Min Momentum'], ['vwap', 'VWAP Pullback'], ['vol5', 'Volume > 5 Days'], ['unused', 'Unused Screeners: Common Stocks, Candlestick, Volume Spike, BTST, EMA 9/21 + RSI']]
 async function pushSub() {
   const reg = await navigator.serviceWorker.ready
   const { key } = await api('/api/push/key')

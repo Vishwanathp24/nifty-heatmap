@@ -185,6 +185,42 @@ def check_rest(rows, live, gl, sent):
     return out
 
 
+def check_unused(rows, orb_scans, volscan, candles, sent):
+    """Unused Screeners page: Common Stocks, BTST Stocks, EMA 9/21 + RSI (15 min), Volume Spike (F&O, 3x the 20-day
+    average) and Candlestick patterns."""
+    now = datetime.now(IST).strftime("%H:%M")
+    out = []
+    fo = [r for r in rows or [] if r.get("fo")]
+    orb_ok = lambda r: r.get("fo") and r.get("holding") and (r.get("vol_ratio_now") is None or r["vol_ratio_now"] > 1)
+    for bull, word in ((True, "▲ Bullish"), (False, "▼ Bearish")):
+        sig = "BREAKOUT" if bull else "BREAKDOWN"
+        orb_sets = [{r["symbol"] for r in ((orb_scans or {}).get(o) or {}).get("rows") or [] if r.get("signal") == sig and orb_ok(r)} for o in (15, 30, 60)]
+        common = [r["symbol"] for r in fo if _trend_tf(r.get("tf15"), bull) and _trend_tf(r.get("tf60"), bull) and _intraday(r, bull)
+                  and all(r["symbol"] in st for st in orb_sets)]
+        _group(out, sent, "unused", f"common{int(bull)}", f"🤝 Common Stocks {word}", common, now)
+        ema = []
+        for r in fo:
+            t = r.get("tf15") or {}
+            if (gt(t.get("ema9"), t.get("ema21")) and gt(t.get("rsi"), 60)) if bull else (lt(t.get("ema9"), t.get("ema21")) and lt(t.get("rsi"), 40)):
+                ema.append(r["symbol"])
+        _group(out, sent, "unused", f"ema{int(bull)}", f"📐 EMA 9/21 + RSI {word}", ema, now)
+        spikes = [r["symbol"] for r in (volscan or {}).get("rows") or [] if "fo" in (r.get("lists") or []) and gt(r.get("ratio"), 3)
+                  and (gt(r.get("pct_prev"), 0) if bull else lt(r.get("pct_prev"), 0))]
+        _group(out, sent, "unused", f"vspike{int(bull)}", f"🔊 Volume Spike {word}", spikes, now)
+        side = "bull" if bull else "bear"
+        pats = [f"{r['symbol']} ({next(p['name'] for p in r['patterns'] if p.get('side') == side)})" for r in (candles or {}).get("rows") or []
+                if any(p.get("side") == side for p in r.get("patterns") or [])]
+        _group(out, sent, "unused", f"candle{int(bull)}", f"🕯️ Candlestick {word}", pats, now)
+    btst = []
+    for r in fo:
+        d = r.get("daily") or {}
+        if _n(d.get("vol")) and _n(d.get("vol_sma5")) and d["vol"] > 3 * d["vol_sma5"] and gt(d.get("rsi"), 65) and gt(d.get("open"), d.get("prev_open")) \
+                and gt(d.get("close"), d.get("prev_close")) and _n(d.get("high250")) and _n(d.get("close")) and d["close"] >= 0.85 * d["high250"]:
+            btst.append(r["symbol"])
+    _group(out, sent, "unused", "btst", "🌙 BTST Stocks", btst, now)
+    return out
+
+
 def check(rows, orb, sent):
     """New alerts as [(screen, title, body, tag)], adding them to sent."""
     now = datetime.now(IST).strftime("%H:%M")
@@ -235,6 +271,7 @@ def start(get_rows, get_orb, is_open, get_more=None):
                             more = get_more()
                             alerts += check_more(*more[:3], sent)
                             alerts += check_rest(get_rows(), *more[3:], sent)
+                            alerts += check_unused(get_rows(), more[0], *more[5:], sent)
                         except Exception:
                             pass
                     if primed:  # the very first check of a day only records what is there (no burst on start-up)

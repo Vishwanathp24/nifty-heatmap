@@ -76,7 +76,7 @@ def send_all(title, body, tag="nse-bias", screen=None):
 
 SCREENS = {"m5": "5 Min Momentum", "vwap": "VWAP Pullback", "iorb": "Index ORB", "intraday": "Bullish / Bearish Intraday",
            "orb": "ORB Scanner", "nse": "NSE (Change in OI, Volume Gainers, Gainers / Losers)", "trend": "Trending Stocks",
-           "setup": "Trade Setup", "vol5": "Volume > 5 Days"}
+           "setup": "Trade Setup", "vol5": "Volume > 5 Days", "unused": "Unused Screeners"}
 
 
 def subscribe(sub, bias=None, screens=None):
