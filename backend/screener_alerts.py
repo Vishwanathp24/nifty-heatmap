@@ -98,6 +98,37 @@ def _save(today, sent):
         pass
 
 
+def _group(out, sent, screen, key, title, syms, now, body=None):
+    new = []
+    for s in syms:
+        if f"{key}:{s}" not in sent:
+            sent.add(f"{key}:{s}")
+            new.append(s)
+    if new:
+        out.append((screen, f"{title}: {', '.join(new[:6])}{' +' + str(len(new) - 6) if len(new) > 6 else ''}",
+                    body or f"New at {now} IST. Check the chart before acting; not a buy/sell call.", f"nse-scr-{key}-{now}"))
+
+
+def check_more(orb_scans, oic, volg, sent):
+    """ORB Scanner (stock breakouts / breakdowns on each opening range, F&O, holding, volume above normal)
+    and NSE (Change in OI stock contracts, Volume Gainers)."""
+    now = datetime.now(IST).strftime("%H:%M")
+    out = []
+    for orm, scan in (orb_scans or {}).items():
+        rows = [r for r in (scan or {}).get("rows") or [] if r.get("fo") and r.get("holding")
+                and (r.get("vol_ratio_now") is None or r["vol_ratio_now"] > 1)]
+        name = {5: "5 Min", 15: "15 Min", 30: "30 Min", 60: "1 Hour"}[orm]
+        for sig, arrow in (("BREAKOUT", "▲ Breakout"), ("BREAKDOWN", "▼ Breakdown")):
+            _group(out, sent, "orb", f"orb{orm}{sig}", f"⏱️ {name} ORB {arrow}", [r["symbol"] for r in rows if r.get("signal") == sig], now)
+    names = {"Rise-in-OI-Rise": "Rise in OI and Rise in Price", "Slide-in-OI-Rise": "Slide in OI and Rise in Price",
+             "Rise-in-OI-Slide": "Rise in OI and Slide in Price", "Slide-in-OI-Slide": "Slide in OI and Slide in Price"}
+    for k, label in names.items():
+        syms = sorted({c["symbol"] for c in ((oic or {}).get("contracts") or {}).get(k) or [] if c.get("inst") in ("OPTSTK", "FUTSTK")})
+        _group(out, sent, "nse", f"oic{k}", f"🔄 Change in OI · {label}", syms, now)
+    _group(out, sent, "nse", "volg", "🔊 Volume Gainers", [r["symbol"] for r in (volg or {}).get("rows") or []], now)
+    return out
+
+
 def check(rows, orb, sent):
     """New alerts as [(screen, title, body, tag)], adding them to sent."""
     now = datetime.now(IST).strftime("%H:%M")
@@ -132,7 +163,7 @@ def check(rows, orb, sent):
     return out
 
 
-def start(get_rows, get_orb, is_open):
+def start(get_rows, get_orb, is_open, get_more=None):
     def loop():
         day, sent, primed = None, set(), False
         while True:
@@ -143,6 +174,11 @@ def start(get_rows, get_orb, is_open):
                     primed = bool(sent)
                 if is_open():
                     alerts = check(get_rows(), get_orb(), sent)
+                    if get_more:
+                        try:
+                            alerts += check_more(*get_more(), sent)
+                        except Exception:
+                            pass
                     if primed:  # the very first check of a day only records what is there (no burst on start-up)
                         for screen, title, body, tag in alerts:
                             push.send_all(title, body, tag=tag, screen=screen)
