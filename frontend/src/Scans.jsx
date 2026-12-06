@@ -40,6 +40,31 @@ const SCANS = {
       { k: 'hrsi', label: '1H RSI', title: '1-hour RSI(14) < 40', val: r => r.hourly?.rsi, fmt: v => fmtNum(v, 1), pass: r => lt(r.hourly?.rsi, 40) },
     ],
   },
+  // 5-min momentum screens (Chartink style). [0] = latest 5-min candle, still forming in market hours.
+  m5bull: {
+    title: '5 Min Momentum (Bullish)', universe: 'fo', tone: 'up',
+    about: 'F&O stocks up 2% or more on the day, with the latest 5-minute candle on 1.5× the average volume of the 20 before it, above VWAP, EMA 5 > EMA 9 > EMA 15, and RSI between 55 and 75.',
+    conds: [
+      { k: 'day', label: 'Day +2%', title: 'Daily close > 1 day ago close × 1.02 (up 2% or more today)', val: r => r.pct_prev, fmt: v => isNum(v) ? (v > 0 ? '+' : '') + v.toFixed(2) + '%' : '—', pass: r => gt(r.pct_prev, 2) },
+      { k: 'vol', label: 'Vol × 20 avg', title: '5-min volume > SMA(volume, 20) of the previous 20 candles × 1.5', val: r => r.m5?.vol_sma20 ? r.m5.vol / r.m5.vol_sma20 : null, fmt: v => isNum(v) ? v.toFixed(2) + '×' : '—', pass: r => gt(r.m5?.vol, r.m5?.vol_sma20 * 1.5) },
+      { k: 'vwap', label: 'VWAP', title: '5-min close > VWAP', val: r => r.m5?.vwap, pass: r => gt(r.m5?.close, r.m5?.vwap) },
+      { k: 'e59', label: 'EMA 5 > 9', title: '5-min EMA(5) > EMA(9)', val: r => r.m5?.ema5, pass: r => gt(r.m5?.ema5, r.m5?.ema9) },
+      { k: 'e915', label: 'EMA 9 > 15', title: '5-min EMA(9) > EMA(15)', val: r => r.m5?.ema9, pass: r => gt(r.m5?.ema9, r.m5?.ema15) },
+      { k: 'rsi', label: 'RSI 55–75', title: '5-min RSI(14) > 55 and < 75', val: r => r.m5?.rsi, fmt: v => fmtNum(v, 1), pass: r => gt(r.m5?.rsi, 55) && lt(r.m5?.rsi, 75) },
+    ],
+  },
+  m5bear: {
+    title: '5 Min Momentum (Bearish)', universe: 'fo', tone: 'down',
+    about: 'F&O stocks down 2% or more on the day, with the latest 5-minute candle on 1.5× the average volume of the 20 before it, below VWAP, EMA 5 < EMA 9 < EMA 15, and RSI between 25 and 45.',
+    conds: [
+      { k: 'day', label: 'Day −2%', title: 'Daily close < 1 day ago close × 0.98 (down 2% or more today)', val: r => r.pct_prev, fmt: v => isNum(v) ? (v > 0 ? '+' : '') + v.toFixed(2) + '%' : '—', pass: r => lt(r.pct_prev, -2) },
+      { k: 'vol', label: 'Vol × 20 avg', title: '5-min volume > SMA(volume, 20) of the previous 20 candles × 1.5', val: r => r.m5?.vol_sma20 ? r.m5.vol / r.m5.vol_sma20 : null, fmt: v => isNum(v) ? v.toFixed(2) + '×' : '—', pass: r => gt(r.m5?.vol, r.m5?.vol_sma20 * 1.5) },
+      { k: 'vwap', label: 'VWAP', title: '5-min close < VWAP', val: r => r.m5?.vwap, pass: r => lt(r.m5?.close, r.m5?.vwap) },
+      { k: 'e59', label: 'EMA 5 < 9', title: '5-min EMA(5) < EMA(9)', val: r => r.m5?.ema5, pass: r => lt(r.m5?.ema5, r.m5?.ema9) },
+      { k: 'e915', label: 'EMA 9 < 15', title: '5-min EMA(9) < EMA(15)', val: r => r.m5?.ema9, pass: r => lt(r.m5?.ema9, r.m5?.ema15) },
+      { k: 'rsi', label: 'RSI 25–45', title: '5-min RSI(14) < 45 and > 25', val: r => r.m5?.rsi, fmt: v => fmtNum(v, 1), pass: r => lt(r.m5?.rsi, 45) && gt(r.m5?.rsi, 25) },
+    ],
+  },
   btst: {
     title: 'BTST Stocks', universe: 'fo', tone: 'up',
     about: 'F&O stocks (futures segment) with volume above 3× the 5-day average, daily RSI above 65, open and close above yesterday’s, and close within 15% of the 250-day high.',
@@ -57,7 +82,7 @@ export function scanRows(rows, id) {
   const sc = SCANS[id]
   return (rows || []).filter(r => sc.universe === 'all' || r.fo).map(r => {
     const res = sc.conds.map(c => c.pass(r))
-    return { ...r, met: res.filter(Boolean).length, res, since: r.since?.[id] || null }
+    return { ...r, met: res.filter(Boolean).length, res, since: id.startsWith('m5') ? r.m5?.candle || null : r.since?.[id] || null }  // 5-min screens: the candle checked
   })
 }
 
@@ -171,14 +196,14 @@ function VolumeSpike({ vol, stocks, list, setList, onPick, picked }) {
   </>
 }
 
-const ALL_TABS = [['nse', 'NSE'], ['setup', 'Trade Setup'], ['fno', 'F&O Stocks'], ['osell', 'Option Selling'], ['trend', 'Trending Stocks'], ['bull', 'Bullish Intraday'], ['bear', 'Bearish Intraday'], ['vol5', 'Volume > 5 Days']]
+const ALL_TABS = [['nse', 'NSE'], ['setup', 'Trade Setup'], ['fno', 'F&O Stocks'], ['osell', 'Option Selling'], ['trend', 'Trending Stocks'], ['bull', 'Bullish Intraday'], ['bear', 'Bearish Intraday'], ['m5', '5 Min Momentum'], ['vol5', 'Volume > 5 Days']]
 // Unused Screeners page (footer link): scans moved out of the Intraday Scanner
 const UNUSED_TABS = [['common', 'Common Stocks'], ['candle', 'Candlestick'], ['chart', 'Live Chart'], ['vol', 'Volume Spike'], ['btst', 'BTST Stocks'], ['ema', 'EMA 9/21 + RSI'], ['ixsell', 'Index Option Selling'], ['iopt', 'Index Options']]
 // Extra scanners: hidden unless "More scanners" is switched on (remembered in this browser)
 const HIDDEN_TABS = []
 const BASE_TABS = ALL_TABS.filter(([v]) => !HIDDEN_TABS.includes(v))
 // Basic mode: just these four scans
-const BASIC_TABS = [['nse', 'NSE'], ['bull', 'Bullish Intraday'], ['bear', 'Bearish Intraday'], ['vol5', 'Volume > 5 Days'], ['osell', 'Option Selling']]
+const BASIC_TABS = [['nse', 'NSE'], ['bull', 'Bullish Intraday'], ['bear', 'Bearish Intraday'], ['m5', '5 Min Momentum'], ['vol5', 'Volume > 5 Days'], ['osell', 'Option Selling']]
 
 // Live Chart: NSE stock candles (Yahoo) on 1m ... 1M with the indicator table; the stock list
 // follows the sector filter.
@@ -309,6 +334,9 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
     const sc = data ? topPass(trendRows(data.rows, settings).filter(r => settings.universe === 'all' || r.fo)).map(r => r.score) : []
     return trendMins(need).find(v => sc.some(x => x >= v)) ?? need
   }
+  // 5 Min Momentum: Bullish / Bearish follows Market Bias until picked by hand
+  const [m5Manual, setM5Side] = useSessionState('m5.sideManual', null)
+  const m5Side = m5Manual || (biasLabel === 'BEARISH' ? 'bear' : 'bull')
   const [volgTop, setVolgTop] = useSessionState('volg.top', 0)  // Volume Gainers: own switch, off at first
   const [oicTop, setOicTop] = useSessionState('oic.top', 0)  // Change in OI: own switch, off at first
   const [pick, setPick] = useState(null)  // stock whose details drawer is open (row click, as on the ORB Scanner)
@@ -317,7 +345,7 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
   const clearAll = () => {
     setSelected([])
     setDirManual(false); base.setDir(biasLabel === 'BEARISH' ? 'bear' : 'bull'); settings.setTfs('both'); settings.setRsiMin(60); settings.setAdxMin(25); settings.setUniverse('fo')
-    setSessionValue('mom.sideManual', null); setSessionValue('oic.nselist', null); setSessionValue('vol5.dirManual', null); setOicTop(0); setVolgTop(0); setSessionValue('gl.sideManual', null)
+    setSessionValue('mom.sideManual', null); setSessionValue('oic.nselist', null); setSessionValue('vol5.dirManual', null); setM5Side(null); setOicTop(0); setVolgTop(0); setSessionValue('gl.sideManual', null)
     topCtx.setTopN?.(10); topCtx.setTopOn(true)  // back to Top 10 gainers + losers
     setCondMin({}); setTrendMin({}); setSessionValue('trend.allOnly', true)
     setResetKey(k => k + 1)  // remount the tables so search / sort / checkboxes start fresh
@@ -334,9 +362,10 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
     const need = trendNeed(tfs)
     const tm = trendMin()  // once, not per row
     const c = { trend: data ? topPass(trendRows(data.rows, settings).filter(r => (universe === 'all' || r.fo) && r.score >= tm)).length : null, tmin: tm }
-    for (const id of ['bull', 'bear', 'btst']) { const m = minFor(id); c[id] = data ? topPass(scanRows(data.rows, id).filter(r => r.met >= m)).length : null; c['min_' + id] = m }
+    for (const id of ['bull', 'bear', 'btst', 'm5bull', 'm5bear']) { const m = minFor(id); c[id] = data ? topPass(scanRows(data.rows, id).filter(r => r.met >= m)).length : null; c['min_' + id] = m }
+    c.m5 = c[m5Side === 'bear' ? 'm5bear' : 'm5bull']
     return c
-  }, [data, dir, tfs, rsiMin, adxMin, universe, topMap, topN, topOnly, condMin, trendMinRaw])
+  }, [data, dir, tfs, rsiMin, adxMin, universe, topMap, topN, topOnly, condMin, trendMinRaw, m5Side])
   const [volList, setVolList] = useSessionState('vol.list', 'fo')
   const vol = usePoll(() => api('/api/volscan'), tab === 'vol' ? 60000 : 300000, [tab === 'vol'])
   const cp = usePoll(() => api('/api/candle-patterns'), tab === 'candle' ? 60000 : 300000, [tab === 'candle'])
@@ -364,6 +393,9 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
       : tab === 'fno' ? <FnoStocks key={'f' + resetKey} stocks={live?.stocks || []} selected={selected} bias={live?.bias} trendRows={data?.rows} />
       : tab === 't15' ? (!data ? <Empty>{trend.error || 'Loading scan data…'}</Empty> : <Trend15 key={'t15' + resetKey} data={data} live={live} {...pp} />)
       : tab === 'vol5' ? (!data ? <Empty>{trend.error || 'Loading scan data…'}</Empty> : <VolumeUp5 key={'v5' + resetKey} data={data} live={live} {...pp} />)
+      : tab === 'm5' ? (!data ? <Empty>{trend.error || 'Loading scan data…'}</Empty> : <>
+          <div className="toolbar"><Seg value={m5Side} onChange={setM5Side} options={[{ value: 'bull', label: 'Bullish', tone: 'up' }, { value: 'bear', label: 'Bearish', tone: 'down' }]} /></div>
+          <ConditionScan key={'m5' + m5Side + resetKey} id={'m5' + m5Side} data={data} min={counts['min_m5' + m5Side] ?? minFor('m5' + m5Side)} setMin={v => setCondMin(m => ({ ...m, ['m5' + m5Side]: v }))} {...pp} /></>)
       : tab === 'nse' ? <NseTab key={'nse' + resetKey} live={live} selected={selected} bias={biasLabel} sub={nseTab} setSub={setNseTab} volgTop={volgTop} oicTop={oicTop} {...pp} />
       : tab === 'ixsell' ? <OptionOutlook live={live} onOpen={() => unused ? openOsell?.() : setTab('osell')} cardsOutside />
       : tab === 'osell' ? (!data ? <Empty>{trend.error || 'Loading scan data…'}</Empty> : <OptionSelling key={'os' + resetKey} data={data} live={live} />)
