@@ -1899,3 +1899,10 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
 .iorb-cell.held-up { background: var(--up-bg) } .iorb-cell.held-dn { background: var(--down-bg) }
 .iorb-sig { font-weight: 700; font-size: 12.5px } .iorb-sig small { font-weight: 600; opacity: .8 }
 .iorb-state { font-size: 12px } .iorb-state.soft { opacity: .85 }
+/* Header: screener alerts menu */
+.scr-alerts { position: relative; display: inline-flex }
+.scr-alerts-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 900; width: 290px; display: grid; gap: 8px; padding: 12px 14px;
+  background: var(--panel); color: var(--ink); border: 1px solid var(--border-strong); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.18); text-align: left; font-size: 13px; white-space: normal; line-height: 1.4; font-weight: 400 }
+.scr-alerts-pop .check-label { display: flex; gap: 8px; align-items: center }
+.scr-alerts-pop p { margin: 0 }
+@media (max-width: 640px) { .scr-alerts-pop { position: fixed; left: 12px; right: 12px; top: 64px; width: auto } }

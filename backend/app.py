@@ -75,6 +75,9 @@ def _start():
     trend_scan.ensure_started()
     vol_scan.ensure_started()
     push.start(_bias_now, _oi_now)
+    import screener_alerts
+    screener_alerts.start(lambda: trend_scan.snapshot()["rows"], lambda: swr("index_orb", 30, __import__("index_orb").snapshot),
+                          lambda: market_status()["label"] == "Market Open")
     threading.Thread(target=_warm, daemon=True).start()
 
 
@@ -249,9 +252,23 @@ def push_key():
 
 @app.post("/api/push/subscribe")
 async def push_subscribe(request: Request):
-    if not push.subscribe(await request.json()):
+    if not push.subscribe(await request.json(), bias=True):  # the 🔔 Bias button
         raise HTTPException(status_code=400, detail="Not a valid push subscription.")
     return {"ok": True}
+
+
+@app.post("/api/push/prefs")
+async def push_prefs(request: Request):
+    """Set which alerts a subscription gets: {sub, bias?: bool, screens?: [m5, vwap, iorb, intraday]}."""
+    body = await request.json()
+    if not push.subscribe(body.get("sub"), body.get("bias"), body.get("screens")):
+        raise HTTPException(status_code=400, detail="Not a valid push subscription.")
+    return {"ok": True}
+
+
+@app.post("/api/push/get")
+async def push_get(request: Request):
+    return push.prefs((await request.json()).get("endpoint")) or {}
 
 
 @app.post("/api/push/unsubscribe")

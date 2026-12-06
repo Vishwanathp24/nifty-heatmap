@@ -61,9 +61,11 @@ def _send(sub, title, body, tag="nse-bias"):
     return True
 
 
-def send_all(title, body, tag="nse-bias"):
+def send_all(title, body, tag="nse-bias", screen=None):
+    """screen=None: Market Bias / OI Change alerts (subscriptions with bias on); else only subscriptions that
+    picked that screener."""
     with _lock:
-        subs = list(_subs.values())
+        subs = [s for s in _subs.values() if (screen in (s.get("screens") or []) if screen else s.get("bias", True))]
     gone = [s["endpoint"] for s in subs if not _send(s, title, body, tag)]
     if gone:
         with _lock:
@@ -72,19 +74,44 @@ def send_all(title, body, tag="nse-bias"):
             _save()
 
 
-def subscribe(sub):
+SCREENS = {"m5": "5 Min Momentum", "vwap": "VWAP Pullback", "iorb": "Index ORB", "intraday": "Bullish / Bearish Intraday"}
+
+
+def subscribe(sub, bias=None, screens=None):
+    """Add or update a subscription. bias: Market Bias / OI alerts on or off (None = keep; a new one gets True);
+    screens: the screener alerts it wants (None = keep). One with nothing left on is removed."""
     endpoint = (sub or {}).get("endpoint", "")
     keys = (sub or {}).get("keys") or {}
     if not endpoint.startswith("https://") or not keys.get("p256dh") or not keys.get("auth"):
         return False
     with _lock:
-        _subs[endpoint] = {"endpoint": endpoint, "keys": {"p256dh": keys["p256dh"], "auth": keys["auth"]}}
+        old = _subs.get(endpoint) or {}
+        rec = {"endpoint": endpoint, "keys": {"p256dh": keys["p256dh"], "auth": keys["auth"]},
+               "bias": old.get("bias", True) if bias is None else bool(bias),
+               "screens": [k for k in (old.get("screens") or [] if screens is None else screens) if k in SCREENS]}
+        added = [k for k in rec["screens"] if k not in (old.get("screens") or [])]
+        bias_on = rec["bias"] and not (old and old.get("bias", True))
+        if not rec["bias"] and not rec["screens"]:
+            _subs.pop(endpoint, None)
+            _save()
+            return True
+        _subs[endpoint] = rec
         _save()
     # confirmation, so the phone shows straight away that alerts reach it
-    threading.Thread(target=_send, args=(_subs[endpoint], "Market Bias alerts are on",
-                                         "You'll get a notification when Market Bias or Nifty OI Change turns Bullish, Neutral or Bearish during market hours."),
-                     daemon=True).start()
+    if bias_on:
+        threading.Thread(target=_send, args=(rec, "Market Bias alerts are on",
+                                             "You'll get a notification when Market Bias or Nifty OI Change turns Bullish, Neutral or Bearish during market hours."),
+                         daemon=True).start()
+    if added:
+        threading.Thread(target=_send, args=(rec, "Screener alerts are on", "You'll get a notification when a new stock appears in: "
+                                             + ", ".join(SCREENS[k] for k in added) + " (market hours).", "nse-scr-on"), daemon=True).start()
     return True
+
+
+def prefs(endpoint):
+    with _lock:
+        s = _subs.get(endpoint or "")
+        return {"bias": s.get("bias", True), "screens": s.get("screens") or []} if s else None
 
 
 def unsubscribe(endpoint):

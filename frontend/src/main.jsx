@@ -160,6 +160,20 @@ async function pushSubscribe() {
     return true
   } catch { return false }
 }
+// Screener alerts (🔔 Screeners menu): which screeners send a push when a new stock appears.
+const SCREEN_ALERTS = [['m5', '5 Min Momentum'], ['vwap', 'VWAP Pullback'], ['iorb', 'Index ORB (Nifty, Bank Nifty, Sensex)'], ['intraday', 'Bullish / Bearish Intraday']]
+async function pushSub() {
+  const reg = await navigator.serviceWorker.ready
+  const { key } = await api('/api/push/key')
+  return await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key) })
+}
+async function pushPrefs(p) {
+  try {
+    const sub = await pushSub()
+    await api('/api/push/prefs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sub, ...p }) })
+    return true
+  } catch { return false }
+}
 async function pushUnsubscribe() {
   try {
     const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription()
@@ -195,7 +209,7 @@ function BiasAlertToggle({ on, setOn, setPushed }) {
     + '2. Open the dashboard from the new Home Screen icon.\n3. Tap 🔕 Bias there and choose Allow.\n\n(Needs iOS 16.4 or newer.)')}>🔕 Bias</button> : null
   const active = on && perm === 'granted'
   const click = async () => {
-    if (active) { setOn(false); setPushed(false); return pushUnsubscribe() }
+    if (active) { setOn(false); setPushed(false); return pushPrefs({ bias: false }) }
     const p = perm === 'granted' ? 'granted' : await Notification.requestPermission()
     setPerm(p)
     setOn(p === 'granted')
@@ -206,6 +220,34 @@ function BiasAlertToggle({ on, setOn, setPushed }) {
     : 'Get a notification when Market Bias or Nifty OI Change turns Bullish / Neutral / Bearish'
   return <button className={'hdr-auto hdr-bell' + (active ? ' on' : '')} onClick={click} title={title} aria-label="Market Bias and Nifty OI Change alerts">
     {active ? '🔔 Bias' : '🔕 Bias'}</button>
+}
+
+function ScreenerAlerts() {
+  const [screens, setScreens] = usePersistentState('alert.screens', [])
+  const [open, setOpen] = useState(false)
+  const [msg, setMsg] = useState('')
+  if (!CAN_NOTIFY || !('PushManager' in window)) return null
+  const on = screens.length > 0 && Notification.permission === 'granted'
+  const toggle = async k => {
+    const next = screens.includes(k) ? screens.filter(x => x !== k) : [...screens, k]
+    const p = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission()
+    if (p !== 'granted') { setMsg('Notifications are blocked: allow them in the browser’s site settings.'); return }
+    setMsg('Saving…')
+    const ok = await pushPrefs({ screens: next })
+    if (ok) setScreens(next)
+    setMsg(ok ? '' : 'Could not turn alerts on here (push not available).')
+  }
+  return <span className="scr-alerts">
+    <button className={'hdr-auto hdr-bell' + (on ? ' on' : '')} onClick={() => setOpen(o => !o)} aria-expanded={open}
+      title="Get a phone notification when a new stock appears in a screener (market hours)">{on ? '🔔' : '🔕'} Screeners{on ? ` (${screens.length})` : ''}</button>
+    {open && <div className="scr-alerts-pop" role="dialog" aria-label="Screener alerts">
+      <b>Alert me when a new stock appears in:</b>
+      {SCREEN_ALERTS.map(([k, l]) => <label key={k} className="check-label"><input type="checkbox" checked={screens.includes(k)} onChange={() => toggle(k)} />{l}</label>)}
+      <p className="muted small">Market hours only. Each stock alerts once a day per screener, all F&amp;O stocks (not only the Top 10 / 20). Works with the phone locked; on iPhone add the site to the Home Screen first. Not a buy / sell call.</p>
+      {msg && <p className="small amber">{msg}</p>}
+      <button className="btn sm" onClick={() => setOpen(false)}>Done</button>
+    </div>}
+  </span>
 }
 
 function StatusBar({ live, auto, setAuto, crypto = false }) {
@@ -230,6 +272,7 @@ function StatusBar({ live, auto, setAuto, crypto = false }) {
     <button className={'hdr-auto' + (auto ? ' on' : '')} onClick={() => setAuto(a => !a)} title={auto ? 'Auto refresh is ON (every 10 seconds) — click to pause' : 'Auto refresh is OFF — click to resume'}>
       {auto ? 'Auto ✓ 10s' : 'Auto off'}</button>
     {!crypto && <BiasAlertToggle on={alertOn} setOn={setAlertOn} setPushed={setPushed} />}
+    {!crypto && <ScreenerAlerts />}
   </div>
 }
 
