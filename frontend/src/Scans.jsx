@@ -65,6 +65,33 @@ const SCANS = {
       { k: 'rsi', label: 'RSI 25–45', title: '5-min RSI(14) < 45 and > 25', val: r => r.m5?.rsi, fmt: v => fmtNum(v, 1), pass: r => lt(r.m5?.rsi, 45) && gt(r.m5?.rsi, 25) },
     ],
   },
+  // 3-min VWAP pullback screens (Chartink style). [0] = latest 3-minute candle, [-1] the one before.
+  vwbull: {
+    title: 'VWAP Pullback (Bullish)', universe: 'fo', tone: 'up',
+    about: 'F&O stocks in an uptrend above VWAP that dip back to VWAP on the latest 3-minute candle and close green just above it (within 0.3%), with a hammer or bullish engulfing candle.',
+    conds: [
+      { k: 'prev', label: 'Prev > VWAP', title: '[-1] 3-min close > [-1] 3-min VWAP: the candle before was above VWAP', val: r => r.m3?.pc, pass: r => gt(r.m3?.pc, r.m3?.vwap1) },
+      { k: 'rise', label: 'VWAP rising', title: '[0] VWAP > VWAP 3 candles ago', val: r => r.m3?.vwap, pass: r => gt(r.m3?.vwap, r.m3?.vwap3) },
+      { k: 'touch', label: 'Low at VWAP', title: '[0] low ≤ VWAP × 1.001: the candle dipped to VWAP', val: r => r.m3?.l, pass: r => isNum(r.m3?.l) && isNum(r.m3?.vwap) && r.m3.l <= r.m3.vwap * 1.001 },
+      { k: 'above', label: 'Close > VWAP', title: '[0] close > VWAP', val: r => r.m3?.c, pass: r => gt(r.m3?.c, r.m3?.vwap) },
+      { k: 'green', label: 'Green candle', title: '[0] close > open', val: r => r.m3?.o, pass: r => gt(r.m3?.c, r.m3?.o) },
+      { k: 'near', label: '≤ 0.3% above', title: '[0] close ≤ VWAP × 1.003: still close to VWAP, not run away', val: r => isNum(r.m3?.c) && r.m3?.vwap ? (r.m3.c / r.m3.vwap - 1) * 100 : null, fmt: v => isNum(v) ? (v > 0 ? '+' : '') + v.toFixed(2) + '%' : '—', pass: r => isNum(r.m3?.c) && isNum(r.m3?.vwap) && r.m3.c <= r.m3.vwap * 1.003 },
+      { k: 'pat', label: 'Pattern', title: 'Hammer (open − low ≥ 2 × body, high − close ≤ body) OR bullish engulfing (previous red, open ≤ previous close, close ≥ previous open)', val: r => bullPattern(r.m3), fmt: v => v || '—', pass: r => !!bullPattern(r.m3) },
+    ],
+  },
+  vwbear: {
+    title: 'VWAP Pullback (Bearish)', universe: 'fo', tone: 'down',
+    about: 'F&O stocks in a downtrend below VWAP that bounce up to VWAP on the latest 3-minute candle and close red just below it (within 0.3%), with a shooting star or bearish engulfing candle.',
+    conds: [
+      { k: 'prev', label: 'Prev < VWAP', title: '[-1] 3-min close < [-1] 3-min VWAP: the candle before was below VWAP', val: r => r.m3?.pc, pass: r => lt(r.m3?.pc, r.m3?.vwap1) },
+      { k: 'fall', label: 'VWAP falling', title: '[0] VWAP < VWAP 3 candles ago', val: r => r.m3?.vwap, pass: r => lt(r.m3?.vwap, r.m3?.vwap3) },
+      { k: 'touch', label: 'High at VWAP', title: '[0] high ≥ VWAP × 0.999: the candle rose to VWAP', val: r => r.m3?.h, pass: r => isNum(r.m3?.h) && isNum(r.m3?.vwap) && r.m3.h >= r.m3.vwap * 0.999 },
+      { k: 'below', label: 'Close < VWAP', title: '[0] close < VWAP', val: r => r.m3?.c, pass: r => lt(r.m3?.c, r.m3?.vwap) },
+      { k: 'red', label: 'Red candle', title: '[0] close < open', val: r => r.m3?.o, pass: r => lt(r.m3?.c, r.m3?.o) },
+      { k: 'near', label: '≤ 0.3% below', title: '[0] close ≥ VWAP × 0.997: still close to VWAP', val: r => isNum(r.m3?.c) && r.m3?.vwap ? (r.m3.c / r.m3.vwap - 1) * 100 : null, fmt: v => isNum(v) ? (v > 0 ? '+' : '') + v.toFixed(2) + '%' : '—', pass: r => isNum(r.m3?.c) && isNum(r.m3?.vwap) && r.m3.c >= r.m3.vwap * 0.997 },
+      { k: 'pat', label: 'Pattern', title: 'Shooting star (high − open ≥ 2 × body, close − low ≤ body) OR bearish engulfing (previous green, open ≥ previous close, close ≤ previous open)', val: r => bearPattern(r.m3), fmt: v => v || '—', pass: r => !!bearPattern(r.m3) },
+    ],
+  },
   btst: {
     title: 'BTST Stocks', universe: 'fo', tone: 'up',
     about: 'F&O stocks (futures segment) with volume above 3× the 5-day average, daily RSI above 65, open and close above yesterday’s, and close within 15% of the 250-day high.',
@@ -78,11 +105,30 @@ const SCANS = {
   },
 }
 
+function bullPattern(m) {
+  if (!m || ![m.o, m.h, m.l, m.c].every(isNum)) return null
+  const body = m.c - m.o
+  if (body > 0 && m.o - m.l >= 2 * body && m.h - m.c <= body) return 'Hammer'
+  if (isNum(m.po) && isNum(m.pc) && m.pc < m.po && m.o <= m.pc && m.c >= m.po) return 'Engulfing'
+  return null
+}
+function bearPattern(m) {
+  if (!m || ![m.o, m.h, m.l, m.c].every(isNum)) return null
+  const body = m.o - m.c
+  if (body > 0 && m.h - m.o >= 2 * body && m.c - m.l <= body) return 'Shooting star'
+  if (isNum(m.po) && isNum(m.pc) && m.pc > m.po && m.o >= m.pc && m.c <= m.po) return 'Engulfing'
+  return null
+}
+// Optional high-volume filter: [0] 3-min volume > SMA(volume, 20) of the 20 candles before × 1.5
+const VW_VOL = { k: 'vol', label: 'Vol × 20 avg', title: '[0] 3-min volume > SMA(volume, 20) of the previous 20 candles × 1.5', val: r => r.m3?.vol_sma20 ? r.m3.vol / r.m3.vol_sma20 : null, fmt: v => isNum(v) ? v.toFixed(2) + '×' : '—', pass: r => isNum(r.m3?.vol) && isNum(r.m3?.vol_sma20) && r.m3.vol > r.m3.vol_sma20 * 1.5 }
+SCANS.vwbullv = { ...SCANS.vwbull, conds: [...SCANS.vwbull.conds, VW_VOL] }
+SCANS.vwbearv = { ...SCANS.vwbear, conds: [...SCANS.vwbear.conds, VW_VOL] }
+
 export function scanRows(rows, id) {
   const sc = SCANS[id]
   return (rows || []).filter(r => sc.universe === 'all' || r.fo).map(r => {
     const res = sc.conds.map(c => c.pass(r))
-    return { ...r, met: res.filter(Boolean).length, res, since: id.startsWith('m5') ? r.m5?.candle || null : r.since?.[id] || null }  // 5-min screens: the candle checked
+    return { ...r, met: res.filter(Boolean).length, res, since: id.startsWith('vw') ? r.m3?.candle || null : id.startsWith('m5') ? r.m5?.candle || null : r.since?.[id] || null }  // 5-min screens: the candle checked
   })
 }
 
@@ -196,14 +242,14 @@ function VolumeSpike({ vol, stocks, list, setList, onPick, picked }) {
   </>
 }
 
-const ALL_TABS = [['nse', 'NSE'], ['setup', 'Trade Setup'], ['fno', 'F&O Stocks'], ['osell', 'Option Selling'], ['trend', 'Trending Stocks'], ['bull', 'Bullish Intraday'], ['bear', 'Bearish Intraday'], ['m5', '5 Min Momentum'], ['vol5', 'Volume > 5 Days']]
+const ALL_TABS = [['nse', 'NSE'], ['setup', 'Trade Setup'], ['fno', 'F&O Stocks'], ['osell', 'Option Selling'], ['trend', 'Trending Stocks'], ['bull', 'Bullish Intraday'], ['bear', 'Bearish Intraday'], ['m5', '5 Min Momentum'], ['vwap', 'VWAP Pullback'], ['vol5', 'Volume > 5 Days']]
 // Unused Screeners page (footer link): scans moved out of the Intraday Scanner
 const UNUSED_TABS = [['common', 'Common Stocks'], ['candle', 'Candlestick'], ['chart', 'Live Chart'], ['vol', 'Volume Spike'], ['btst', 'BTST Stocks'], ['ema', 'EMA 9/21 + RSI'], ['ixsell', 'Index Option Selling'], ['iopt', 'Index Options']]
 // Extra scanners: hidden unless "More scanners" is switched on (remembered in this browser)
 const HIDDEN_TABS = []
 const BASE_TABS = ALL_TABS.filter(([v]) => !HIDDEN_TABS.includes(v))
 // Basic mode: just these four scans
-const BASIC_TABS = [['nse', 'NSE'], ['bull', 'Bullish Intraday'], ['bear', 'Bearish Intraday'], ['m5', '5 Min Momentum'], ['vol5', 'Volume > 5 Days'], ['osell', 'Option Selling']]
+const BASIC_TABS = [['nse', 'NSE'], ['bull', 'Bullish Intraday'], ['bear', 'Bearish Intraday'], ['m5', '5 Min Momentum'], ['vwap', 'VWAP Pullback'], ['vol5', 'Volume > 5 Days'], ['osell', 'Option Selling']]
 
 // Live Chart: NSE stock candles (Yahoo) on 1m ... 1M with the indicator table; the stock list
 // follows the sector filter.
@@ -334,6 +380,11 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
     const sc = data ? topPass(trendRows(data.rows, settings).filter(r => settings.universe === 'all' || r.fo)).map(r => r.score) : []
     return trendMins(need).find(v => sc.some(x => x >= v)) ?? need
   }
+  // VWAP Pullback: side follows Market Bias until picked; the high-volume filter is optional (on at first)
+  const [vwManual, setVwSide] = useSessionState('vw.sideManual', null)
+  const vwSide = vwManual || (biasLabel === 'BEARISH' ? 'bear' : 'bull')
+  const [vwVol, setVwVol] = useSessionState('vw.vol', true)
+  const vwId = 'vw' + vwSide + (vwVol ? 'v' : '')
   // 5 Min Momentum: Bullish / Bearish follows Market Bias until picked by hand
   const [m5Manual, setM5Side] = useSessionState('m5.sideManual', null)
   const m5Side = m5Manual || (biasLabel === 'BEARISH' ? 'bear' : 'bull')
@@ -345,7 +396,7 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
   const clearAll = () => {
     setSelected([])
     setDirManual(false); base.setDir(biasLabel === 'BEARISH' ? 'bear' : 'bull'); settings.setTfs('both'); settings.setRsiMin(60); settings.setAdxMin(25); settings.setUniverse('fo')
-    setSessionValue('mom.sideManual', null); setSessionValue('oic.nselist', null); setSessionValue('vol5.dirManual', null); setM5Side(null); setOicTop(0); setVolgTop(0); setSessionValue('gl.sideManual', null)
+    setSessionValue('mom.sideManual', null); setSessionValue('oic.nselist', null); setSessionValue('vol5.dirManual', null); setM5Side(null); setVwSide(null); setVwVol(true); setOicTop(0); setVolgTop(0); setSessionValue('gl.sideManual', null)
     topCtx.setTopN?.(10); topCtx.setTopOn(true)  // back to Top 10 gainers + losers
     setCondMin({}); setTrendMin({}); setSessionValue('trend.allOnly', true)
     setResetKey(k => k + 1)  // remount the tables so search / sort / checkboxes start fresh
@@ -362,10 +413,11 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
     const need = trendNeed(tfs)
     const tm = trendMin()  // once, not per row
     const c = { trend: data ? topPass(trendRows(data.rows, settings).filter(r => (universe === 'all' || r.fo) && r.score >= tm)).length : null, tmin: tm }
-    for (const id of ['bull', 'bear', 'btst', 'm5bull', 'm5bear']) { const m = minFor(id); c[id] = data ? topPass(scanRows(data.rows, id).filter(r => r.met >= m)).length : null; c['min_' + id] = m }
+    for (const id of ['bull', 'bear', 'btst', 'm5bull', 'm5bear', vwId]) { const m = minFor(id); c[id] = data ? topPass(scanRows(data.rows, id).filter(r => r.met >= m)).length : null; c['min_' + id] = m }
     c.m5 = c[m5Side === 'bear' ? 'm5bear' : 'm5bull']
+    c.vwap = c[vwId]
     return c
-  }, [data, dir, tfs, rsiMin, adxMin, universe, topMap, topN, topOnly, condMin, trendMinRaw, m5Side])
+  }, [data, dir, tfs, rsiMin, adxMin, universe, topMap, topN, topOnly, condMin, trendMinRaw, m5Side, vwId])
   const [volList, setVolList] = useSessionState('vol.list', 'fo')
   const vol = usePoll(() => api('/api/volscan'), tab === 'vol' ? 60000 : 300000, [tab === 'vol'])
   const cp = usePoll(() => api('/api/candle-patterns'), tab === 'candle' ? 60000 : 300000, [tab === 'candle'])
@@ -396,6 +448,10 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
       : tab === 'm5' ? (!data ? <Empty>{trend.error || 'Loading scan data…'}</Empty> : <>
           <div className="toolbar"><Seg value={m5Side} onChange={setM5Side} options={[{ value: 'bull', label: 'Bullish', tone: 'up' }, { value: 'bear', label: 'Bearish', tone: 'down' }]} /></div>
           <ConditionScan key={'m5' + m5Side + resetKey} id={'m5' + m5Side} data={data} min={counts['min_m5' + m5Side] ?? minFor('m5' + m5Side)} setMin={v => setCondMin(m => ({ ...m, ['m5' + m5Side]: v }))} {...pp} /></>)
+      : tab === 'vwap' ? (!data ? <Empty>{trend.error || 'Loading scan data…'}</Empty> : <>
+          <div className="toolbar"><Seg value={vwSide} onChange={setVwSide} options={[{ value: 'bull', label: 'Bullish (buy side)', tone: 'up' }, { value: 'bear', label: 'Bearish (sell side)', tone: 'down' }]} />
+            <label className="check-label" title="Adds: latest 3-min volume above 1.5 × the average of the 20 candles before it"><input type="checkbox" checked={vwVol} onChange={e => setVwVol(e.target.checked)} />High-volume filter</label></div>
+          <ConditionScan key={vwId + resetKey} id={vwId} data={data} min={counts['min_' + vwId] ?? minFor(vwId)} setMin={v => setCondMin(m => ({ ...m, [vwId]: v }))} {...pp} /></>)
       : tab === 'nse' ? <NseTab key={'nse' + resetKey} live={live} selected={selected} bias={biasLabel} sub={nseTab} setSub={setNseTab} volgTop={volgTop} oicTop={oicTop} {...pp} />
       : tab === 'ixsell' ? <OptionOutlook live={live} onOpen={() => unused ? openOsell?.() : setTab('osell')} cardsOutside />
       : tab === 'osell' ? (!data ? <Empty>{trend.error || 'Loading scan data…'}</Empty> : <OptionSelling key={'os' + resetKey} data={data} live={live} />)

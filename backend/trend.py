@@ -144,6 +144,27 @@ def m5_metrics(c):
             "vol_sma20": r(sum(prev20) / 20, 0) if len(prev20) == 20 else None, "candle": c[-1]["t"], "day": c[-1]["d"]}
 
 
+def m3_metrics(c):
+    """3-min VWAP pullback screens (Chartink style, [0] = latest 3-minute candle of today, still forming in
+    market hours): the latest and previous candles, VWAP now / 1 / 3 candles back, and the candle's volume vs
+    SMA(volume, 20) of the 20 candles before it (today's candles only)."""
+    c = [b for b in c if b["d"] == c[-1]["d"]] if c else []
+    if len(c) < 5:
+        return None
+    vw, pv, vol = [], 0.0, 0.0
+    for b in c:  # running VWAP after each candle
+        if b["v"]:
+            pv += (b["h"] + b["l"] + b["c"]) / 3 * b["v"]
+            vol += b["v"]
+        vw.append(pv / vol if vol else None)
+    r = lambda v, d=2: round(v, d) if v is not None else None
+    cur, prev = c[-1], c[-2]
+    prev20 = [b["v"] for b in c[-21:-1]]
+    return {"o": r(cur["o"]), "h": r(cur["h"]), "l": r(cur["l"]), "c": r(cur["c"]), "po": r(prev["o"]), "pc": r(prev["c"]),
+            "vwap": r(vw[-1]), "vwap1": r(vw[-2]), "vwap3": r(vw[-4]), "vol": cur["v"],
+            "vol_sma20": r(sum(prev20) / 20, 0) if len(prev20) == 20 else None, "candle": cur["t"]}
+
+
 def yahoo_15m(symbol, interval="15m", rng="1mo"):
     url = ("https://query1.finance.yahoo.com/v8/finance/chart/" + quote(symbol + ".NS", safe="")
            + f"?interval={interval}&range={rng}")
@@ -470,6 +491,10 @@ class TrendScan:
             else:
                 c15 = fill_tail(yahoo_15m(s), day_bars, session)
             h1 = to_hourly(c15)
+            try:  # 3-min candles of today, from 1-minute data (VWAP pullback screens)
+                c3 = today_from_minutes(session, y1m, day_bars, ltp, size=3) if minutes else []
+            except Exception:
+                c3 = []
             try:  # 5-min candles: history once per session + today rebuilt from 1-minute data
                 c5 = (self._history(s, "5", session, yahoo_5m) + today_from_minutes(session, y1m, day_bars, ltp, size=5)) if minutes else yahoo_5m(s)
             except Exception:
@@ -480,7 +505,7 @@ class TrendScan:
             q = (self.engine.quotes or {}).get(s)
             nse_q = q if q and self.engine.session == (c15[-1]["d"] if c15 else None) else None
             d1 = with_today(self.daily[s][1], c15, nse_q)
-            row = {"15": indicators(c15), "30": indicators(to_hourly(c15, 30)), "60": indicators(h1), "m5": m5_metrics(c5), "daily": daily_metrics(d1),
+            row = {"15": indicators(c15), "30": indicators(to_hourly(c15, 30)), "60": indicators(h1), "m5": m5_metrics(c5), "m3": m3_metrics(c3), "daily": daily_metrics(d1),
                    "hourly": hourly_metrics(to_hourly_clock(c15)), "at": time.time()}
             now = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
             now_min = now.hour * 60 + now.minute if now.date().isoformat() == (c15[-1]["d"] if c15 else "") else CLOSE
@@ -511,7 +536,7 @@ class TrendScan:
             out.append({"symbol": s, "company": meta.get("company"), "sector": meta.get("sector"),
                         "sectors": meta.get("sectors", []), "fo": meta.get("fo"),
                         "ltp": ltp, "pct_prev": round((ltp - prev) / prev * 100, 2) if ltp and prev else None,
-                        "tf15": row["15"], "tf30": row.get("30"), "tf60": row["60"], "m5": row.get("m5"), "daily": row.get("daily"), "hourly": row.get("hourly"),
+                        "tf15": row["15"], "tf30": row.get("30"), "tf60": row["60"], "m5": row.get("m5"), "m3": row.get("m3"), "daily": row.get("daily"), "hourly": row.get("hourly"),
                         "since": {k: v for k, v in row.get("since", {}).items() if k != "steps"},
                         "steps": row.get("since", {}).get("steps", [])})
         return {"rows": out, "cycle": self.cycle, "fetched_at": datetime.now(timezone.utc).isoformat()}
