@@ -206,7 +206,7 @@ function BiasAlertToggle({ on, setOn, setPushed }) {
   const [perm, setPerm] = useState(CAN_NOTIFY ? Notification.permission : 'denied')
   if (!CAN_NOTIFY) return IS_IOS ? <button className="hdr-auto hdr-bell" aria-label="Market Bias and Nifty OI Change alerts" onClick={() => alert(
     'Market Bias and Nifty OI Change alerts on iPhone:\n\n1. Open this site in Safari (or Chrome), tap Share, then "Add to Home Screen".\n'
-    + '2. Open the dashboard from the new Home Screen icon.\n3. Tap 🔕 Bias there and choose Allow.\n\n(Needs iOS 16.4 or newer.)')}>🔕 Bias</button> : null
+    + '2. Open the dashboard from the new Home Screen icon.\n3. Tap 🔕 Alerts (or 🔕 Bias) there and choose Allow.\n\n(Needs iOS 16.4 or newer.)')}>🔕 Bias</button> : null
   const active = on && perm === 'granted'
   const click = async () => {
     if (active) { setOn(false); setPushed(false); return pushPrefs({ bias: false }) }
@@ -222,16 +222,28 @@ function BiasAlertToggle({ on, setOn, setPushed }) {
     {active ? '🔔 Bias' : '🔕 Bias'}</button>
 }
 
-function ScreenerAlerts() {
+// One 🔔 Alerts menu: Market Bias / Nifty OI Change alerts and the screener alerts (web push).
+function ScreenerAlerts({ bias, setBias, setPushed }) {
   const [screens, setScreens] = usePersistentState('alert.screens', [])
   const [open, setOpen] = useState(false)
   const [msg, setMsg] = useState('')
-  if (!CAN_NOTIFY || !('PushManager' in window)) return null
-  const on = screens.length > 0 && Notification.permission === 'granted'
+  const granted = Notification.permission === 'granted'
+  const biasOn = bias && granted
+  const n = screens.length + (biasOn ? 1 : 0)
+  const on = n > 0 && granted
+  const ask = async () => {
+    const p = granted ? 'granted' : await Notification.requestPermission()
+    if (p !== 'granted') setMsg('Notifications are blocked: allow them in the browser’s site settings.')
+    return p === 'granted'
+  }
+  const toggleBias = async () => {
+    if (biasOn) { setBias(false); setPushed(false); pushPrefs({ bias: false }); return }
+    if (!await ask()) return
+    setBias(true); setMsg('Saving…'); const ok = await pushSubscribe(); setPushed(ok); setMsg(ok ? '' : 'Push not available here: alerts only while this page is open.')
+  }
   const toggle = async k => {
     const next = screens.includes(k) ? screens.filter(x => x !== k) : [...screens, k]
-    const p = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission()
-    if (p !== 'granted') { setMsg('Notifications are blocked: allow them in the browser’s site settings.'); return }
+    if (!await ask()) return
     setMsg('Saving…')
     const ok = await pushPrefs({ screens: next })
     if (ok) setScreens(next)
@@ -239,9 +251,11 @@ function ScreenerAlerts() {
   }
   return <span className="scr-alerts">
     <button className={'hdr-auto hdr-bell' + (on ? ' on' : '')} onClick={() => setOpen(o => !o)} aria-expanded={open}
-      title="Get a phone notification when a new stock appears in a screener (market hours)">{on ? '🔔' : '🔕'} Screeners{on ? ` (${screens.length})` : ''}</button>
-    {open && <div className="scr-alerts-pop" role="dialog" aria-label="Screener alerts">
-      <b>Alert me when a new stock appears in:</b>
+      title="Alerts: Market Bias / Nifty OI Change and new stocks in the screeners (market hours, even with the phone locked)">{on ? '🔔' : '🔕'} Alerts{on ? ` ${n}` : ''}</button>
+    {open && <div className="scr-alerts-pop" role="dialog" aria-label="Alerts">
+      <b>Market</b>
+      <label className="check-label"><input type="checkbox" checked={biasOn} onChange={toggleBias} />Market Bias &amp; Nifty OI Change turn Bullish / Neutral / Bearish</label>
+      <b>A new stock appears in:</b>
       {SCREEN_ALERTS.map(([k, l]) => <label key={k} className="check-label"><input type="checkbox" checked={screens.includes(k)} onChange={() => toggle(k)} />{l}</label>)}
       <p className="muted small">Market hours only. Each stock alerts once a day per screener, all F&amp;O stocks (not only the Top 10 / 20). Works with the phone locked; on iPhone add the site to the Home Screen first. Not a buy / sell call.</p>
       {msg && <p className="small amber">{msg}</p>}
@@ -271,8 +285,8 @@ function StatusBar({ live, auto, setAuto, crypto = false }) {
       : <span className="hdr-upd" title={`Last updated ${live.data?.as_of ? istTime(live.data.as_of) : '…'} IST`}><i className={'dot ' + (ok && auto ? 'green' : 'grey')} /><span className="hdr-upd-k">Updated </span>{live.data?.as_of ? hhmm(live.data.as_of) : '…'}</span>}
     <button className={'hdr-auto' + (auto ? ' on' : '')} onClick={() => setAuto(a => !a)} title={auto ? 'Auto refresh is ON (every 10 seconds) — click to pause' : 'Auto refresh is OFF — click to resume'}>
       {auto ? 'Auto ✓ 10s' : 'Auto off'}</button>
-    {!crypto && <BiasAlertToggle on={alertOn} setOn={setAlertOn} setPushed={setPushed} />}
-    {!crypto && <ScreenerAlerts />}
+    {!crypto && (CAN_NOTIFY && 'PushManager' in window ? <ScreenerAlerts bias={alertOn} setBias={setAlertOn} setPushed={setPushed} />
+      : <BiasAlertToggle on={alertOn} setOn={setAlertOn} setPushed={setPushed} />)}
   </div>
 }
 

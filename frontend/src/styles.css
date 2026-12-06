@@ -1901,8 +1901,15 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
 .iorb-state { font-size: 12px } .iorb-state.soft { opacity: .85 }
 /* Header: screener alerts menu */
 .scr-alerts { position: relative; display: inline-flex }
-.scr-alerts-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 900; width: 290px; display: grid; gap: 8px; padding: 12px 14px;
+.scr-alerts-pop { position: fixed; right: 16px; top: 64px; z-index: 900; width: 290px; display: grid; gap: 8px; padding: 12px 14px;
   background: var(--panel); color: var(--ink); border: 1px solid var(--border-strong); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.18); text-align: left; font-size: 13px; white-space: normal; line-height: 1.4; font-weight: 400 }
 .scr-alerts-pop .check-label { display: flex; gap: 8px; align-items: center }
 .scr-alerts-pop p { margin: 0 }
-@media (max-width: 640px) { .scr-alerts-pop { position: fixed; left: 12px; right: 12px; top: 64px; width: auto } }
+@media (max-width: 640px) { .scr-alerts-pop { left: 12px; right: 12px; width: auto } }
+/* Mid-size desktop screens: keep the whole header (incl. 🔔 Alerts) on screen */
+@media (min-width: 1101px) and (max-width: 1560px) {
+  .hdr { gap: 14px; padding: 0 12px }
+  .hdr-nav a { padding: 0 8px }
+  .hdr-status { gap: 8px }
+  .hdr-status .mkt { display: none }  /* market open / closed also shows on the page itself */
+}
