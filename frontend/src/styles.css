@@ -1902,7 +1902,7 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
 /* Header: screener alerts menu */
 .scr-alerts { position: relative; display: inline-flex }
 .scr-alerts-pop { position: fixed; right: 16px; top: 64px; z-index: 900; width: 290px; display: grid; gap: 8px; padding: 12px 14px;
-  background: var(--panel); color: var(--ink); border: 1px solid var(--border-strong); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.18); text-align: left; font-size: 13px; white-space: normal; line-height: 1.4; font-weight: 400 }
+  background: var(--panel); color: var(--ink); border: 1px solid var(--border-strong); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.18); text-align: left; font-size: 13px; white-space: normal; line-height: 1.4; font-weight: 400; max-height: calc(100vh - 80px); overflow-y: auto }
 .scr-alerts-pop .check-label { display: flex; gap: 8px; align-items: center }
 .scr-alerts-pop p { margin: 0 }
 @media (max-width: 640px) { .scr-alerts-pop { left: 12px; right: 12px; width: auto } }

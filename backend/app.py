@@ -78,7 +78,8 @@ def _start():
     import screener_alerts
     screener_alerts.start(lambda: trend_scan.snapshot()["rows"], lambda: swr("index_orb", 30, __import__("index_orb").snapshot),
                           lambda: market_status()["label"] == "Market Open",
-                          lambda: ({orm: engine.scan(5 if orm == 5 else 15, 1, orm) for orm in (5, 15, 30, 60)}, oi_change_api(), volume_gainers_api()))
+                          lambda: ({orm: engine.scan(5 if orm == 5 else 15, 1, orm) for orm in (5, 15, 30, 60)}, oi_change_api(), volume_gainers_api(),
+                                   engine.live(market_status()), gainers_losers_api()))
     threading.Thread(target=_warm, daemon=True).start()
 
 

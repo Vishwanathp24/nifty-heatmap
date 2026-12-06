@@ -129,6 +129,62 @@ def check_more(orb_scans, oic, volg, sent):
     return out
 
 
+def _trend_tf(t, bull):
+    if not t:
+        return False
+    c = t.get("close")
+    side = (lambda v: gt(c, v)) if bull else (lambda v: lt(c, v))
+    return all([side(t.get("vwap")), side(t.get("ema5")), side(t.get("ema9")), t.get("st_dir") == (1 if bull else -1),
+                gt(t.get("rsi"), 60) if bull else lt(t.get("rsi"), 40), gt(t.get("adx"), 25),
+                gt(t.get("dip"), t.get("dim")) if bull else gt(t.get("dim"), t.get("dip"))])
+
+
+def _setup_score(r, bull, bias, nifty, vol_ratio):
+    t = r.get("tf15") or {}
+    c = t.get("close")
+    rsi, adx = t.get("rsi"), t.get("adx")
+    if bull:
+        res = [bias == "BULLISH", gt(r.get("pct_prev"), nifty), gt(c, t.get("vwap")), gt(t.get("ema9"), t.get("ema21")), t.get("st_dir") == 1,
+               _n(rsi) and 55 <= rsi <= 75, _n(adx) and adx >= 20 and gt(t.get("dip"), t.get("dim")), _n(vol_ratio) and vol_ratio >= 1.2]
+    else:
+        res = [bias == "BEARISH", lt(r.get("pct_prev"), nifty), lt(c, t.get("vwap")), lt(t.get("ema9"), t.get("ema21")), t.get("st_dir") == -1,
+               _n(rsi) and 25 <= rsi <= 45, _n(adx) and adx >= 20 and gt(t.get("dim"), t.get("dip")), _n(vol_ratio) and vol_ratio >= 1.2]
+    return sum(bool(x) for x in res)
+
+
+def check_rest(rows, live, gl, sent):
+    """Trending Stocks (all 14 conditions, 15 min + 1 hour, RSI 60 / ADX 25), Trade Setup (6 or more of 8 checks, the
+    page's default), Volume > 5 Days and NSE Gainers / Losers (F&O Securities)."""
+    now = datetime.now(IST).strftime("%H:%M")
+    out = []
+    live = live or {}
+    L = {s["symbol"]: s for s in live.get("stocks") or []}
+    bias = (live.get("bias") or {}).get("label")
+    nifty = ((live.get("indices") or {}).get("nifty50") or {}).get("pct_prev")
+    fo = []
+    for r in rows or []:
+        if not r.get("fo"):
+            continue
+        s = L.get(r["symbol"]) or {}
+        fo.append({**r, "pct_prev": s.get("pct_prev", r.get("pct_prev")), "vol_ratio": s.get("vol_ratio")})
+    for bull, word in ((True, "▲ Bullish"), (False, "▼ Bearish")):
+        _group(out, sent, "trend", f"trend{int(bull)}", f"📈 Trending Stocks {word}",
+               [r["symbol"] for r in fo if _trend_tf(r.get("tf15"), bull) and _trend_tf(r.get("tf60"), bull)], now)
+        _group(out, sent, "setup", f"setup{int(bull)}", f"🎯 Trade Setup {'▲ Long' if bull else '▼ Short'}",
+               [r["symbol"] for r in fo if r.get("tf15") and _setup_score(r, bull, bias, nifty, r["vol_ratio"]) >= 6], now)
+    for up, word in ((True, "▲ Price up"), (False, "▼ Price down")):
+        hits = []
+        for r in fo:
+            d = r.get("daily") or {}
+            p5, v = d.get("vol_prev5") or [], d.get("vol")
+            if len(p5) == 5 and _n(v) and all(v > x for x in p5) and (gt(r.get("pct_prev"), 0) if up else lt(r.get("pct_prev"), 0)):
+                hits.append(r["symbol"])
+        _group(out, sent, "vol5", f"vol5{int(up)}", f"📊 Volume > 5 Days {word}", hits, now)
+    for side, word in (("gainers", "▲ Top gainers"), ("losers", "▼ Top losers")):
+        _group(out, sent, "nse", f"gl{side}", f"🏆 NSE F&O {word}", [r["symbol"] for r in ((gl or {}).get(side) or {}).get("FOSec") or []], now)
+    return out
+
+
 def check(rows, orb, sent):
     """New alerts as [(screen, title, body, tag)], adding them to sent."""
     now = datetime.now(IST).strftime("%H:%M")
@@ -176,7 +232,9 @@ def start(get_rows, get_orb, is_open, get_more=None):
                     alerts = check(get_rows(), get_orb(), sent)
                     if get_more:
                         try:
-                            alerts += check_more(*get_more(), sent)
+                            more = get_more()
+                            alerts += check_more(*more[:3], sent)
+                            alerts += check_rest(get_rows(), *more[3:], sent)
                         except Exception:
                             pass
                     if primed:  # the very first check of a day only records what is there (no burst on start-up)

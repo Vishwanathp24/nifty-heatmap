@@ -161,7 +161,7 @@ async function pushSubscribe() {
   } catch { return false }
 }
 // Screener alerts (🔔 Screeners menu): which screeners send a push when a new stock appears.
-const SCREEN_ALERTS = [['orb', 'ORB Scanner (5 / 15 / 30 min, 1 hour)'], ['iorb', 'Index ORB (Nifty, Bank Nifty, Sensex)'], ['m5', '5 Min Momentum'], ['vwap', 'VWAP Pullback'], ['intraday', 'Bullish / Bearish Intraday'], ['nse', 'NSE: Change in OI, Volume Gainers']]
+const SCREEN_ALERTS = [['orb', 'ORB Scanner (5 / 15 / 30 min, 1 hour)'], ['iorb', 'Index ORB (Nifty, Bank Nifty, Sensex)'], ['nse', 'NSE: Change in OI, Volume Gainers, Gainers / Losers'], ['setup', 'Trade Setup (6 of 8 or more)'], ['trend', 'Trending Stocks'], ['intraday', 'Bullish / Bearish Intraday'], ['m5', '5 Min Momentum'], ['vwap', 'VWAP Pullback'], ['vol5', 'Volume > 5 Days']]
 async function pushSub() {
   const reg = await navigator.serviceWorker.ready
   const { key } = await api('/api/push/key')
@@ -241,6 +241,15 @@ function ScreenerAlerts({ bias, setBias, setPushed }) {
     if (!await ask()) return
     setBias(true); setMsg('Saving…'); const ok = await pushSubscribe(); setPushed(ok); setMsg(ok ? '' : 'Push not available here: alerts only while this page is open.')
   }
+  const toggleAll = async () => {
+    const all = biasOn && screens.length === SCREEN_ALERTS.length
+    if (!all && !await ask()) return
+    setMsg('Saving…')
+    const next = all ? [] : SCREEN_ALERTS.map(([k]) => k)
+    const ok = await pushPrefs({ screens: next, bias: !all })
+    if (ok) { setScreens(next); setBias(!all); setPushed(!all) }
+    setMsg(ok ? '' : 'Could not change alerts here (push not available).')
+  }
   const toggle = async k => {
     const next = screens.includes(k) ? screens.filter(x => x !== k) : [...screens, k]
     if (!await ask()) return
@@ -253,6 +262,7 @@ function ScreenerAlerts({ bias, setBias, setPushed }) {
     <button className={'hdr-auto hdr-bell' + (on ? ' on' : '')} onClick={() => setOpen(o => !o)} aria-expanded={open}
       title="Alerts: Market Bias / Nifty OI Change and new stocks in the screeners (market hours, even with the phone locked)">{on ? '🔔' : '🔕'} Alerts{on ? ` ${n}` : ''}</button>
     {open && <div className="scr-alerts-pop" role="dialog" aria-label="Alerts">
+      <label className="check-label strong"><input type="checkbox" checked={biasOn && screens.length === SCREEN_ALERTS.length} onChange={toggleAll} />Select all alerts</label>
       <b>Market</b>
       <label className="check-label"><input type="checkbox" checked={biasOn} onChange={toggleBias} />Market Bias &amp; Nifty OI Change turn Bullish / Neutral / Bearish</label>
       <b>A new stock appears in:</b>
