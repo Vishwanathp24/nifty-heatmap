@@ -856,6 +856,15 @@ def preopen():
     return _preopen.get()
 
 
+@app.get("/api/index-orb")
+def index_orb_api():
+    """ORB Scanner > Index ORB: Nifty 50, Bank Nifty and Sensex opening-range breakouts (5 / 15 / 30 / 60 min)
+    with the pullback after the break."""
+    import index_orb
+
+    return swr("index_orb", 30, index_orb.snapshot)
+
+
 @app.get("/api/volscan")
 def volscan():
     """Intraday Scanner > Volume Spike: today's volume vs SMA(volume, 20) for F&O / Nifty 50 / 500 / Midcap / Smallcap."""

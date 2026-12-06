@@ -31,6 +31,7 @@ const Ipo = lazyPage(() => import('./Ipo.jsx'))
 const FiiDii = lazyPage(() => import('./FiiDii.jsx'))
 const Learning = lazyPage(() => import('./Learning.jsx'))
 const Journal = lazyPage(() => import('./Journal.jsx'))
+const IndexOrb = lazyPage(() => import('./IndexOrb.jsx'))  // ORB Scanner: Nifty / Bank Nifty / Sensex ORB with pullback
 const Scans = lazyPage(() => import('./Scans.jsx'))  // Intraday Scanner: charts, option chain, payoff tools - loaded when opened
 
 const REFRESH_MS = 10000
@@ -386,6 +387,7 @@ function App() {
         {page === 'journal' && <Journal live={live.data} />}
       </Suspense></PageBoundary>
       {page === 'scanner' && <>
+        <Suspense fallback={null}><IndexOrb /></Suspense>
         <div className="orb-switch" role="tablist" aria-label="Opening range">
           {[[5, '5 Min ORB', '09:15–09:20', orb5Count], [15, '15 Min ORB', '09:15–09:30', orb15Count], [30, '30 Min ORB', '09:15–09:45', orb30Count], [60, '1 Hour ORB', '09:15–10:15', orbCount]].map(([v, label, range, n]) =>
             <button key={v} role="tab" aria-selected={orbView === v} className={orbView === v ? 'on' : ''} onClick={() => setOrbView(v)}>

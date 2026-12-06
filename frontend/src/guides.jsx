@@ -67,6 +67,7 @@ const GUIDES = {
   },
   scanner: {
     items: [
+      ['📊', 'Index ORB (top table)', 'Nifty 50, Bank Nifty and Sensex on the 5, 15, 30 minute and 1 hour opening ranges. ▲ Breakout / ▼ Breakdown = the first 5-minute candle closing outside the starting box, with its time. Then the pullback: many breakouts come back to test the edge of the box. No pullback yet = still running away from it; Pulling back = price is back at the edge; Pullback held (green or red cell) = it bounced off the edge and closed beyond the break candle again, the retest worked; Failed = it fell back inside the box. H / L = the box top and bottom. Hover a cell for the full read. Not a buy or sell call.'],
       ['⏱️', 'Opening range (ORB)', 'The highest and lowest price of a stock in the first few minutes after 9:15 (5, 15 or 30 minutes, or 1 hour). Think of it as the "starting box" for the day.'],
       ['⬆️', 'Breakout', 'The price closed above the top of the starting box, and the next 3-minute candle stayed above it too (that is the "confirmation").'],
       ['⬇️', 'Breakdown', 'The price closed below the bottom of the starting box, and the next 3-minute candle stayed below it.'],

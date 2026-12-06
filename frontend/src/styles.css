@@ -1892,3 +1892,10 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
 .tv-chip { font: inherit; font-weight: 600; font-size: 14px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--panel); color: var(--ink); cursor: pointer }
 .tv-chip.on { background: var(--up-bg); border-color: var(--up); color: var(--up) }
 .tv-all { width: 100% }
+/* ORB Scanner > Index ORB */
+.iorb { margin-bottom: 16px }
+.iorb-tbl td, .iorb-tbl th { vertical-align: top }
+.iorb-cell { min-width: 150px; line-height: 1.35 }
+.iorb-cell.held-up { background: var(--up-bg) } .iorb-cell.held-dn { background: var(--down-bg) }
+.iorb-sig { font-weight: 700; font-size: 12.5px } .iorb-sig small { font-weight: 600; opacity: .8 }
+.iorb-state { font-size: 12px } .iorb-state.soft { opacity: .85 }
