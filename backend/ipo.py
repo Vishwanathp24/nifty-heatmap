@@ -30,6 +30,8 @@ IST = ZoneInfo("Asia/Kolkata")
 RECENT_DAYS = 120
 UPCOMING_TTL, PAST_TTL, PRICE_TTL = 300, 1800, 300
 _SERIES = {"SME": ("ST", "SM"), "EQ": ("EQ", "BE"), "BE": ("BE", "EQ")}
+# NSE now labels mainboard IPOs "Equity" in public-past-issues (it used to say "EQ")
+_KIND = {"EQUITY": "EQ"}
 # Listing-day open/close per symbol, from NSE bhavcopies; cached on disk because
 # past days never change (one ~200 KB download per listing date otherwise).
 LISTING_CACHE = DB_PATH.parent / "ipo_listing_prices.json"
@@ -149,6 +151,7 @@ class IpoData:
         out = []
         for x in sources.nse.get(sources.NSE_API + "public-past-issues", timeout=30):
             kind = (x.get("securityType") or "").upper()
+            kind = _KIND.get(kind, kind)
             listed = _d(x.get("listingDate"))
             if kind not in _SERIES or not listed or listed < cutoff:
                 continue

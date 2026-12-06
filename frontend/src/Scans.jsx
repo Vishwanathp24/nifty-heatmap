@@ -329,12 +329,14 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
   const { dir, tfs, rsiMin, adxMin, universe } = settings
   // Tab counts = what each list shows by default, after the sector and Top 20 filters (same as the tables)
   const topPass = useTopPass()
+  const { map: topMap, topN, only: topOnly } = useContext(TopMoversCtx)
   const counts = useMemo(() => {
     const need = trendNeed(tfs)
-    const c = { trend: data ? topPass(trendRows(data.rows, settings).filter(r => (universe === 'all' || r.fo) && r.score >= trendMin())).length : null }
-    for (const id of ['bull', 'bear', 'btst']) c[id] = data ? topPass(scanRows(data.rows, id).filter(r => r.met >= minFor(id))).length : null
+    const tm = trendMin()  // once, not per row
+    const c = { trend: data ? topPass(trendRows(data.rows, settings).filter(r => (universe === 'all' || r.fo) && r.score >= tm)).length : null, tmin: tm }
+    for (const id of ['bull', 'bear', 'btst']) { const m = minFor(id); c[id] = data ? topPass(scanRows(data.rows, id).filter(r => r.met >= m)).length : null; c['min_' + id] = m }
     return c
-  }, [data, dir, tfs, rsiMin, adxMin, universe, topPass, condMin, trendMinRaw])
+  }, [data, dir, tfs, rsiMin, adxMin, universe, topMap, topN, topOnly, condMin, trendMinRaw])
   const [volList, setVolList] = useSessionState('vol.list', 'fo')
   const vol = usePoll(() => api('/api/volscan'), tab === 'vol' ? 60000 : 300000, [tab === 'vol'])
   const cp = usePoll(() => api('/api/candle-patterns'), tab === 'candle' ? 60000 : 300000, [tab === 'candle'])
@@ -372,9 +374,9 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
       : tab === 'chart' ? <StockLive key={'sl' + chartReq} stocks={live?.stocks || []} selected={selected} bias={live?.bias?.label} nifty={live?.indices?.nifty50} />
       : !data ? <Empty>{trend.error || 'Loading scan data…'}</Empty>
       : !data.rows.length ? <Empty>Calculating for the first time — this takes about 2–3 minutes…</Empty>
-        : tab === 'trend' ? <Trend key={'t' + resetKey} trend={trend} settings={settings} min={trendMin()} setMin={v => setTrendMin(m => ({ ...m, [tfs]: v }))} {...pp} />
+        : tab === 'trend' ? <Trend key={'t' + resetKey} trend={trend} settings={settings} min={counts.tmin} setMin={v => setTrendMin(m => ({ ...m, [tfs]: v }))} {...pp} />
         : tab === 'common' ? <CommonStocks key={'c' + resetKey} data={data} settings={settings} orbLists={orbLists} bias={live?.bias?.label} {...pp} />
-        : <ConditionScan key={tab + resetKey} id={tab} data={data} min={minFor(tab)} setMin={v => setCondMin(m => ({ ...m, [tab]: v }))} {...pp} />}
+        : <ConditionScan key={tab + resetKey} id={tab} data={data} min={counts['min_' + tab] ?? minFor(tab)} setMin={v => setCondMin(m => ({ ...m, [tab]: v }))} {...pp} />}
     {pick && <StockDrawer stock={live?.stocks?.find(s => s.symbol === pick.symbol) || pick} onClose={() => setPick(null)} />}
   </div>
 }
