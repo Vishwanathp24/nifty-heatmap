@@ -1922,3 +1922,9 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
   .tab-app .of-tabs-m button { flex: 1; padding: 8px 4px; font-size: 12px; justify-content: center }
   .of-frame { height: calc(100vh - 150px) }
 }
+
+/* Sector Heatmap > Top 20 Gainers / Losers: "≥ x %" / "≤ −x %" box (empty = Top 20) */
+.mov-th { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--ink-2); font-weight: 600; white-space: nowrap }
+.mov-th input { width: 52px; padding: 2px 5px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--panel); font-size: 12px; text-align: right }
+.mov-th input:focus { outline: 2px solid var(--accent-bg); border-color: var(--accent) }
+.mov-th button { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 2px; font-size: 14px; line-height: 1 }
