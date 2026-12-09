@@ -126,6 +126,13 @@ const RETAIL_CAP = 200000
 const rupees = v => '₹' + Math.round(v).toLocaleString('en-IN')
 
 // One IPO row: rating dot before the name; the name opens the details panel (rating, checklist, subscription).
+// GMP as a % of the top of the price band: GMP ÷ the band's upper price (else the GMP source's own base price).
+const bandTop = band => { const n = (String(band || '').match(/[\d,.]+/g) || []).map(x => Number(x.replace(/,/g, ''))).filter(x => x > 0); return n.length ? Math.max(...n) : null }
+const gmpPct = (g, band) => {
+  if (!g || !isNum(g.gmp)) return null
+  const top = bandTop(band) || (isNum(g.est) && g.est - g.gmp > 0 ? g.est - g.gmp : null)
+  return top ? g.gmp / top * 100 : isNum(g.pct) ? g.pct : null
+}
 function IpoRow({ r, onDetails, gmpSrc, gmpAt }) {
   const series = r.board === 'NSE SME' ? 'SME' : 'EQ'
   const res = usePoll(() => r.symbol ? api(`/api/ipo/detail?symbol=${encodeURIComponent(r.symbol)}&series=${series}`) : Promise.resolve(null), 300000, [r.symbol])
@@ -155,8 +162,9 @@ function IpoRow({ r, onDetails, gmpSrc, gmpAt }) {
       <td className="num">{isNum(d?.subscription?.qib?.times) ? <span className={d.subscription.qib.times >= 1 ? 'strong up' : 'strong'}>{d.subscription.qib.times.toFixed(2)}x</span> : <span className="muted">—</span>}</td>
       <td className="num" onClick={e => e.stopPropagation()}>{r.gmp ? <a className="tv-link gmp" href={gmpSrc || gmpUrl(r.company)} target="_blank" rel="noopener noreferrer" title={`Unofficial grey market premium (ipowatch.in)${gmpAt ? ', read ' + istTime(gmpAt) + ' IST' : ''}. Est. listing ₹${fmtNum(r.gmp.est, 0)}. Not from the exchange — often wrong.`}>
           <b className={r.gmp.gmp > 0 ? 'up' : r.gmp.gmp < 0 ? 'down' : 'muted'}>{r.gmp.gmp > 0 ? '+' : r.gmp.gmp < 0 ? '−' : ''}₹{fmtNum(Math.abs(r.gmp.gmp), 0)}</b>
-          {isNum(r.gmp.pct) && <div className="muted small">{r.gmp.pct > 0 ? '+' : ''}{r.gmp.pct.toFixed(1)}%</div>}</a>
+          </a>
         : <a className="tv-link" href={gmpUrl(r.company)} target="_blank" rel="noopener noreferrer" title={`Search “${r.company} IPO GMP today” — GMP is unofficial`}>GMP<span className="ext">↗</span></a>}</td>
+      <td className={'num strong ' + (gmpPct(r.gmp, r.price_band) > 0 ? 'up' : gmpPct(r.gmp, r.price_band) < 0 ? 'down' : 'muted')} title="GMP as a % of the top of the price band: the estimated listing gain (unofficial)">{isNum(gmpPct(r.gmp, r.price_band)) ? (gmpPct(r.gmp, r.price_band) > 0 ? '+' : '') + gmpPct(r.gmp, r.price_band).toFixed(1) + '%' : '—'}</td>
     </tr>
   </>
 }
@@ -164,7 +172,7 @@ function IpoRow({ r, onDetails, gmpSrc, gmpAt }) {
 function Upcoming({ rows, board, gmpSrc, gmpAt }) {
   const [sort, setSort] = useState({ key: 'open', dir: 'asc' })
   const [open, setOpen] = useState(null)       // detail drawer
-  const shown = sortRows(rows.filter(r => board === 'all' || (board === 'sme') === (r.board === 'NSE SME')).map(r => ({ ...r, amount: lotAmount(r), gmp_v: r.gmp?.gmp ?? null })), sort.key, sort.dir)
+  const shown = sortRows(rows.filter(r => board === 'all' || (board === 'sme') === (r.board === 'NSE SME')).map(r => ({ ...r, amount: lotAmount(r), gmp_v: r.gmp?.gmp ?? null, gmp_pct: gmpPct(r.gmp, r.price_band) })), sort.key, sort.dir)
   const sp = { sort, setSort }
   return <div className="tbl-wrap panel">
     <table className="tbl">
@@ -181,7 +189,8 @@ function Upcoming({ rows, board, gmpSrc, gmpAt }) {
         <SortTh label="Issue Size (shares)" k="issue_shares" {...sp} num />
         <SortTh label="Subscription" k="subscription" {...sp} num title="Times subscribed so far (NSE, all categories)" />
         <th className="num" title="Qualified Institutional Buyers (banks, mutual funds, insurers): times their quota is subscribed (NSE). They often bid on the last day.">QIB</th>
-        <SortTh label="GMP" k="gmp_v" {...sp} num title="Grey market premium: unofficial, read from ipowatch.in every 30 min; not from the exchange and often wrong. % = estimated gain over the top of the price band." />
+        <SortTh label="GMP" k="gmp_v" {...sp} num title="Grey market premium: unofficial, read from ipowatch.in every 30 min; not from the exchange and often wrong. " />
+        <SortTh label="% Change" k="gmp_pct" {...sp} num title="GMP as a % of the top of the price band: the estimated listing gain. Unofficial, often wrong." />
       </tr></thead>
       <tbody>{shown.map(r => <IpoRow key={r.symbol} r={r} gmpSrc={gmpSrc} gmpAt={gmpAt} onDetails={() => setOpen(r)} />)}</tbody>
     </table>
