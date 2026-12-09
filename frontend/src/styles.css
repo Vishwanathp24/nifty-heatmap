@@ -1915,7 +1915,7 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
 }
 
 /* Order Flow mode: the embedded F&O Order Flow app fills the page; its pages are header tabs (a tab strip on phones) */
-.of-frame { display: block; width: 100%; height: calc(100vh - 96px); min-height: 620px; border: 0; border-radius: 12px; background: #0b0d13 }
+.of-frame { display: block; width: 100%; height: calc(100vh - 96px); min-height: 620px; border: 0; background: transparent }
 .of-tabs-m { display: none }
 @media (max-width: 600px) {
   .tab-app .of-tabs-m { display: flex; width: 100% }
