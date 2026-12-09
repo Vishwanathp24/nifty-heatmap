@@ -149,17 +149,17 @@ function FoMovers({ stocks, selected, labels, onOpen, openSym }) {
     .sort((a, b) => b.pct_prev - a.pct_prev)
   const n = Math.min(20, Math.floor(fo.length / 2) || fo.length)
   const scope = selected.length ? selected.map(x => labels[x] || x).join(', ') : 'All sectors'
-  // Optional % boxes: Gainers "≥ x%" shows every stock up x% or more; Losers "≤ -x%" every stock down x% or more
-  // (instead of the top 20). Empty box = Top 20 as before.
+  // Optional % boxes: narrow the Top 20 to the ones that moved at least that much (Gainers "≥ x%",
+  // Losers "≤ -x%"). Empty box = the full Top 20.
   const [minUp, setMinUp] = useSessionState('fomovers.minUp', '')
   const [minDn, setMinDn] = useSessionState('fomovers.minDn', '')
   const upX = parseFloat(minUp), dnX = parseFloat(minDn)
-  const gain = isNum(upX) ? fo.filter(s => s.pct_prev >= upX) : fo.slice(0, n)
-  const lose = isNum(dnX) ? fo.filter(s => s.pct_prev <= -Math.abs(dnX)).reverse() : fo.slice(-n).reverse()
+  const gain = fo.slice(0, n).filter(s => !isNum(upX) || s.pct_prev >= upX)
+  const lose = fo.slice(-n).reverse().filter(s => !isNum(dnX) || s.pct_prev <= -Math.abs(dnX))
   const syms = [...new Set([...gain, ...lose].map(s => s.symbol))].sort().join(',')
   const hres = usePoll(() => syms ? api('/api/stock-history?symbols=' + encodeURIComponent(syms)) : Promise.resolve(null), 30000, [syms])
   const wm = s => weekMonth(hres.data?.closes?.[s.symbol], s.ltp, hres.data?.session)
-  const pctBox = (v, set, sign) => <label className="mov-th" title={sign === '≥' ? 'Show every gainer up this much or more (empty = Top 20)' : 'Show every loser down this much or more (empty = Top 20)'}>
+  const pctBox = (v, set, sign) => <label className="mov-th" title={sign === '≥' ? 'Show only the Top 20 gainers up this much or more (empty = all 20)' : 'Show only the Top 20 losers down this much or more (empty = all 20)'}>
     <span>{sign}</span>{sign === '≤' && <span>−</span>}<input type="number" inputMode="decimal" min="0" step="0.5" placeholder="any" value={v} onChange={e => set(e.target.value.replace('-', ''))} /><span>%</span>
     {v !== '' && <button type="button" onClick={() => set('')} aria-label="Clear">×</button>}</label>
   const table = (title, rows, cls, box) => <div className="panel">
@@ -177,12 +177,12 @@ function FoMovers({ stocks, selected, labels, onOpen, openSym }) {
         <td className="num hide-m">{fmtVol(s.volume)}</td>
       </tr>)}</tbody>
     </table></div>
-    {!rows.length && <Empty>{box && (cls === 'up' ? minUp : minDn) !== '' ? 'No F&O stocks have moved that much today.' : 'No F&O stocks in the selected sectors.'}</Empty>}
+    {!rows.length && <Empty>{box && (cls === 'up' ? minUp : minDn) !== '' ? 'None of the top stocks has moved that much today.' : 'No F&O stocks in the selected sectors.'}</Empty>}
   </div>
   // With few stocks selected, split them so no stock appears in both lists.
   return <div className="fo-movers">
-    {table(isNum(upX) ? `Gainers ≥ ${upX}% (${gain.length})` : `Top ${n} Gainers`, gain, 'up', pctBox(minUp, setMinUp, '≥'))}
-    {table(isNum(dnX) ? `Losers ≤ −${Math.abs(dnX)}% (${lose.length})` : `Top ${n} Losers`, lose, 'down', pctBox(minDn, setMinDn, '≤'))}
+    {table(isNum(upX) ? `Top ${n} Gainers ≥ ${upX}% (${gain.length})` : `Top ${n} Gainers`, gain, 'up', pctBox(minUp, setMinUp, '≥'))}
+    {table(isNum(dnX) ? `Top ${n} Losers ≤ −${Math.abs(dnX)}% (${lose.length})` : `Top ${n} Losers`, lose, 'down', pctBox(minDn, setMinDn, '≤'))}
   </div>
 }
 
