@@ -365,6 +365,7 @@ function App() {
   const [ofTab, setOfTab] = useSessionState('of.tab', 'home')
   const navPages = isCrypto || isOF ? [] : (basic ? PAGES.filter(p => BASIC_PAGES.includes(p.id)) : PAGES).filter(p => p.id !== 'crypto')
   const pickMode = v => {
+    if (v === 'orderflow') setOfTab('home')  // the Order Flow button always opens on its Home tab
     if (v === 'crypto' || v === 'orderflow') { setPage(v); window.scrollTo({ top: 0 }); return }
     setMode(v)
     if (isCrypto || isOF) { setPage('overview'); window.scrollTo({ top: 0 }) }
