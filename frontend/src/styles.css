@@ -1313,6 +1313,8 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
 .mode-switch { margin: 0 10px 0 4px; flex: none; background: transparent; border: 1px solid rgba(255,255,255,.35) }
 .mode-switch button { padding: 4px 12px; font-size: 12px; font-weight: 600; color: #c9ced8; background: transparent; border-color: rgba(255,255,255,.2) }
 .mode-switch button.on { background: #fff; color: #16191f }
+.mode-switch a { padding: 4px 12px; font-size: 12px; font-weight: 600; color: #c9ced8; text-decoration: none; border-left: 1px solid rgba(255,255,255,.2); display: inline-flex; align-items: center; white-space: nowrap }
+.mode-switch a:hover { background: rgba(255,255,255,.1); color: #fff }
 @media (max-width: 600px) { .mode-switch { margin: 6px 0 } }
 .top-locked { font-size: 12px; font-weight: 600; padding: 5px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--panel) }
 /* breadth cards: all numbers on one row (spread across the card instead of wrapping) */
@@ -1468,14 +1470,14 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
   .tab-app .hdr { column-gap: 6px; padding-left: 10px; padding-right: 10px }
   .tab-app .hdr-brand { font-size: 12px; padding: 0; letter-spacing: 0 }
   .tab-app .mode-switch { margin: 0 }
-  .tab-app .mode-switch button { padding: 4px 8px; font-size: 12px }
+  .tab-app .mode-switch button, .tab-app .mode-switch a { padding: 4px 8px; font-size: 12px }
   .tab-app .full-toggle { margin: 0 0 0 auto; padding: 3px 7px 3px 4px; gap: 4px; font-size: 11.5px; white-space: nowrap }
   .tab-app .full-toggle i { width: 22px; height: 13px } .tab-app .full-toggle i::after { width: 9px; height: 9px } .tab-app .full-toggle.on i::after { left: 11px }
 }
 @media (max-width: 370px) {
   .tab-app .hdr { column-gap: 5px; padding-left: 8px; padding-right: 8px }
   .tab-app .hdr-brand { font-size: 10.5px }
-  .tab-app .mode-switch button { padding: 3px 6px; font-size: 10.5px }
+  .tab-app .mode-switch button, .tab-app .mode-switch a { padding: 3px 6px; font-size: 10.5px }
   .tab-app .full-toggle { font-size: 10.5px; padding-right: 6px }
   .tab-app .full-toggle i { width: 18px; height: 11px } .tab-app .full-toggle i::after { width: 7px; height: 7px } .tab-app .full-toggle.on i::after { left: 9px }
 }

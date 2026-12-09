@@ -58,7 +58,6 @@ const TAB_PATHS = {
   fiidii: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
   learning: 'M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 21V5M8 7h7',
   journal: 'M5 3h11l3 3v15H5zM8 9h8M8 13h8M8 17h5',
-  orderflow: 'M7 3v4M7 17v4M17 3v6M17 15v6M5 7h4v10H5zM15 9h4v6h-4z',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
 }
 const TabIcon = ({ id }) => <svg className="tab-ic" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor"
@@ -84,7 +83,6 @@ function TabBar({ pages, page, setPage, badges }) {
   return <>
     {more && <div className="tab-sheet-bg" onClick={() => setMore(false)}><div className="tab-sheet" onClick={e => e.stopPropagation()}>
       <div className="tab-sheet-k">More pages</div>{rest.map(tab)}
-      <a className="tab" href={ORDER_FLOW_URL}><span className="tab-icw"><TabIcon id="orderflow" /></span>Order Flow</a>
       {canInstall === 'phone' && <button className="tab install-tab" onClick={() => { setMore(false); openInstall() }}><span className="tab-icw">📲</span>Install app</button>}</div></div>}
     <nav className="tabbar" aria-label="Pages">{main.map(tab)}
       {rest.length > 0 && <button className={'tab' + (rest.some(p => p.id === page) ? ' on' : more ? ' open' : '')} onClick={() => setMore(m => !m)}>
@@ -427,6 +425,7 @@ function App() {
       <div className="seg mode-switch" role="group" aria-label="Site version">
         {[['basic', 'Basic'], ['advanced', 'Advanced'], ['crypto', 'Crypto']].map(([v, l]) => <button key={v} className={(isCrypto ? v === 'crypto' : mode === v) ? 'on' : ''} onClick={() => pickMode(v)}
           title={v === 'basic' ? 'Simple view: Market Overview, Sector Heatmap, ORB Scanner, 3 intraday scans, Option Selling and the NSE lists' : v === 'crypto' ? 'Crypto market: prices, heatmap, movers, ORB and options (trades 24x7)' : 'Full view: every scanner, chart and tool'}>{l}</button>)}
+        <a href={ORDER_FLOW_URL} title="F&O Order Flow: order blocks, OI build-up and sector flow for all F&O stocks">Order Flow</a>
       </div>
       <button className={'full-toggle' + (fullData ? ' on' : '')} role="switch" aria-checked={fullData} onClick={() => setFullData(f => !f)}
         title="Phones and tablets: show the full data panels (as in the first version) instead of the small cards"><i />Full data</button>
@@ -437,7 +436,6 @@ function App() {
           {p.id === 'scanner' && orbNow[0] != null ? <span className="badge" title={`Signals passing the current ${orbNow[1]} ORB filters`}>{orbNow[0]}</span> : null}
         </a>)}
       <NavMenu pages={navPages.filter(p => MENU_IDS.includes(p.id))} page={page} go={setPage} />
-      {!isCrypto && <a href={ORDER_FLOW_URL} title="F&O Order Flow: order blocks, OI build-up and sector flow for all F&O stocks">Order Flow</a>}
       </nav>
       <StatusBar live={live} auto={auto} setAuto={setAuto} crypto={page === 'crypto'} />
     </header>
