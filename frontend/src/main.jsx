@@ -64,8 +64,23 @@ const TabIcon = ({ id }) => <svg className="tab-ic" viewBox="0 0 24 24" width="1
   strokeWidth={id === 'more' ? 3.2 : 1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={TAB_PATHS[id]} /></svg>
 const TAB_SHORT = { overview: 'Overview', heatmap: 'Heatmap', scanner: 'ORB', trend: 'Intraday', crypto: 'Crypto', ipo: 'IPO', fiidii: 'FII/DII', learning: 'Learning', journal: 'Journal' }
 
-// F&O Order Flow is a separate app served at /orderblock/ (locally it runs on its own port, 8200).
+// F&O Order Flow is a separate app (served at /orderblock/; locally on its own port, 8200). The Order Flow mode
+// shows it embedded (?embed=1) under this header, with its pages as header tabs like the scanners.
 const ORDER_FLOW_URL = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? 'http://127.0.0.1:8200/' : '/orderblock/'
+const OF_TABS = [['home', 'Home'], ['ob', 'Order Block'], ['list', 'All F&O stocks'], ['guide', 'How to read']]
+function OrderFlow({ tab, setTab }) {
+  useEffect(() => {  // links inside the embedded app (e.g. "Open Order Block") switch its page: keep the tabs in step
+    const onMsg = e => { const t = e.data?.orderFlowTab; if (OF_TABS.some(([id]) => id === t)) setTab(t) }
+    window.addEventListener('message', onMsg)
+    return () => window.removeEventListener('message', onMsg)
+  }, [setTab])
+  return <>
+    <div className="orb-switch of-tabs-m" role="tablist" aria-label="Order Flow pages">
+      {OF_TABS.map(([id, l]) => <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{l}</button>)}
+    </div>
+    <iframe className="of-frame" src={`${ORDER_FLOW_URL}?embed=1#${tab}`} title="F&O Order Flow" />
+  </>
+}
 
 // Footer link that opens the Add to Home Screen banner (phones / tablets not using the app yet).
 function InstallLink() {
@@ -116,7 +131,7 @@ function NavMenu({ pages, page, go }) {
 const BASIC_PAGES = ['overview', 'heatmap', 'scanner', 'trend']  // Intraday Scanner in Basic shows 3 scans + Option Selling (Scans.jsx BASIC_TABS)
 
 // One real URL per page, so each can be linked, indexed and shared. The server serves the same app for these paths.
-const PATHS = { overview: '/', heatmap: '/heatmap', scanner: '/orb-scanner', trend: '/intraday-scanner', unused: '/unused-screeners', crypto: '/crypto', ipo: '/ipo', fiidii: '/fii-dii-data', learning: '/learning',  // /journal (removed) opens Market Overview
+const PATHS = { overview: '/', heatmap: '/heatmap', scanner: '/orb-scanner', trend: '/intraday-scanner', unused: '/unused-screeners', crypto: '/crypto', orderflow: '/order-flow', ipo: '/ipo', fiidii: '/fii-dii-data', learning: '/learning',  // /journal (removed) opens Market Overview
   ...Object.fromEntries(INFO_PAGES.map(p => [p.id, p.path])) }  // + About, Contact, Privacy Policy, Terms of Use, Disclaimer (footer links)
 const INFO_IDS = INFO_PAGES.map(p => p.id)
 const pageFromPath = path => Object.keys(PATHS).find(id => PATHS[id] === path.replace(/(.)\/$/, '$1')) || 'overview'
@@ -344,14 +359,15 @@ function App() {
   // larger screens; a switch lasts until the page is reloaded.
   const [mode, setMode] = useState(() => window.matchMedia('(max-width: 600px)').matches ? 'basic' : 'advanced')
   const basic = mode === 'basic'
-  useEffect(() => { if (basic && !BASIC_PAGES.includes(page) && !INFO_IDS.includes(page) && page !== 'crypto' && page !== 'unused') setPage('overview') }, [basic, page])
+  useEffect(() => { if (basic && !BASIC_PAGES.includes(page) && !INFO_IDS.includes(page) && page !== 'crypto' && page !== 'orderflow' && page !== 'unused') setPage('overview') }, [basic, page])
   // Crypto is the third choice of the Basic | Advanced | Crypto switch (it has its own tabs), not a menu page.
-  const isCrypto = page === 'crypto'
-  const navPages = isCrypto ? [] : (basic ? PAGES.filter(p => BASIC_PAGES.includes(p.id)) : PAGES).filter(p => p.id !== 'crypto')
+  const isCrypto = page === 'crypto', isOF = page === 'orderflow'
+  const [ofTab, setOfTab] = useSessionState('of.tab', 'home')
+  const navPages = isCrypto || isOF ? [] : (basic ? PAGES.filter(p => BASIC_PAGES.includes(p.id)) : PAGES).filter(p => p.id !== 'crypto')
   const pickMode = v => {
-    if (v === 'crypto') { setPage('crypto'); window.scrollTo({ top: 0 }); return }
+    if (v === 'crypto' || v === 'orderflow') { setPage(v); window.scrollTo({ top: 0 }); return }
     setMode(v)
-    if (isCrypto) { setPage('overview'); window.scrollTo({ top: 0 }) }
+    if (isCrypto || isOF) { setPage('overview'); window.scrollTo({ top: 0 }) }
   }
   const [selected, setSelected] = useSessionState('sectors', [])
   const [auto, setAuto] = usePersistentState('auto', true)
@@ -423,9 +439,8 @@ function App() {
       <button className="hdr-brand" onClick={() => { setPage('overview'); window.scrollTo({ top: 0 }) }} title="Go to homepage (Market Overview)">
         <span>NSE Sector Heatmap</span></button>
       <div className="seg mode-switch" role="group" aria-label="Site version">
-        {[['basic', 'Basic'], ['advanced', 'Advanced'], ['crypto', 'Crypto']].map(([v, l]) => <button key={v} className={(isCrypto ? v === 'crypto' : mode === v) ? 'on' : ''} onClick={() => pickMode(v)}
-          title={v === 'basic' ? 'Simple view: Market Overview, Sector Heatmap, ORB Scanner, 3 intraday scans, Option Selling and the NSE lists' : v === 'crypto' ? 'Crypto market: prices, heatmap, movers, ORB and options (trades 24x7)' : 'Full view: every scanner, chart and tool'}>{l}</button>)}
-        <a href={ORDER_FLOW_URL} title="F&O Order Flow: order blocks, OI build-up and sector flow for all F&O stocks">Order Flow</a>
+        {[['basic', 'Basic'], ['advanced', 'Advanced'], ['crypto', 'Crypto'], ['orderflow', 'Order Flow']].map(([v, l]) => <button key={v} className={(isCrypto || isOF ? v === page : mode === v) ? 'on' : ''} onClick={() => pickMode(v)}
+          title={v === 'basic' ? 'Simple view: Market Overview, Sector Heatmap, ORB Scanner, 3 intraday scans, Option Selling and the NSE lists' : v === 'crypto' ? 'Crypto market: prices, heatmap, movers, ORB and options (trades 24x7)' : v === 'orderflow' ? 'F&O Order Flow: order blocks, OI build-up and sector flow for all F&O stocks' : 'Full view: every scanner, chart and tool'}>{l}</button>)}
       </div>
       <button className={'full-toggle' + (fullData ? ' on' : '')} role="switch" aria-checked={fullData} onClick={() => setFullData(f => !f)}
         title="Phones and tablets: show the full data panels (as in the first version) instead of the small cards"><i />Full data</button>
@@ -435,6 +450,7 @@ function App() {
           {p.id === 'heatmap' && selected.length ? <span className="badge">{selected.length}</span> : null}
           {p.id === 'scanner' && orbNow[0] != null ? <span className="badge" title={`Signals passing the current ${orbNow[1]} ORB filters`}>{orbNow[0]}</span> : null}
         </a>)}
+      {isOF && OF_TABS.map(([id, l]) => <a key={id} href={PATHS.orderflow} className={ofTab === id ? 'active' : ''} onClick={e => { e.preventDefault(); setOfTab(id) }}>{l}</a>)}
       <NavMenu pages={navPages.filter(p => MENU_IDS.includes(p.id))} page={page} go={setPage} />
       </nav>
       <StatusBar live={live} auto={auto} setAuto={setAuto} crypto={page === 'crypto'} />
@@ -443,7 +459,7 @@ function App() {
       {live.error && !live.data && <div className="alert">{live.error}</div>}
       {/* Market Bias, OI Change, PCR, Expected Move, breadth and FII / DII as small cards on every page except Crypto;
           on Overview / Heatmap only in the phone / tablet views (desktop has the full panels) */}
-      {page !== 'crypto' && !INFO_IDS.includes(page) && <MiniCards always={page !== 'heatmap' ? true : fullData && 'full'} bias={live.data?.bias} breadth={live.data?.breadth} fiiDii={ctx.data?.fii_dii?.data} nifty={live.data?.indices?.nifty50}><OutlookMini live={live.data} ctx={ctx.data} /></MiniCards>}
+      {page !== 'crypto' && !isOF && !INFO_IDS.includes(page) && <MiniCards always={page !== 'heatmap' ? true : fullData && 'full'} bias={live.data?.bias} breadth={live.data?.breadth} fiiDii={ctx.data?.fii_dii?.data} nifty={live.data?.indices?.nifty50}><OutlookMini live={live.data} ctx={ctx.data} /></MiniCards>}
       {page === 'journal' && <div className="mini-strip"><div id="journal-account-slot" className="mini-slot" /></div>}  {/* Journal puts its sign-in / saved status here */}
       {page === 'overview' && <Overview live={live.data} ctx={ctx.data} openOptionSelling={() => { setSessionValue('scans.tab', 'osell'); setPage('trend'); window.scrollTo({ top: 0 }) }} />}
       {page === 'heatmap' && <Heatmap live={live.data} selected={selected} setSelected={setSelected} toggle={toggleSector} goto={setPage} basic={basic} />}
@@ -451,6 +467,7 @@ function App() {
         {page === 'trend' && <Scans basic={basic} trend={trend} live={live.data} selected={selected} setSelected={setSelected} chartReq={chartReq} orbLists={orbLists} />}
         {page === 'unused' && <Scans unused openOsell={() => { setSessionValue('scans.tab', 'osell'); setPage('trend'); window.scrollTo({ top: 0 }) }} trend={trend} live={live.data} selected={selected} setSelected={setSelected} chartReq={chartReq} orbLists={orbLists} />}
         {page === 'crypto' && <Crypto crypto={crypto} />}
+        {isOF && <OrderFlow tab={ofTab} setTab={setOfTab} />}
         {INFO_IDS.includes(page) && <InfoPage id={page} />}
         {page === 'ipo' && <Ipo ipo={ipo} />}
         {page === 'fiidii' && <FiiDii />}
@@ -475,7 +492,7 @@ function App() {
       <PageHowTo page={page} />  {/* Market Overview has its own (with the live 3-step check) */}
     </main>
     <InstallPrompt />  {/* phones / tablets not using the home-screen app yet */}
-    {!isCrypto && <TabBar pages={navPages} page={page} setPage={setPage} badges={{ heatmap: selected.length || null, scanner: orbNow[0] }} />}
+    {!isCrypto && !isOF && <TabBar pages={navPages} page={page} setPage={setPage} badges={{ heatmap: selected.length || null, scanner: orbNow[0] }} />}
     <footer className="foot">
       <InfoLinks go={setPage} />
       <nav className="info-links" aria-label="More screeners"><a href={PATHS.unused} onClick={e => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); setPage('unused'); window.scrollTo({ top: 0 }) }}>Unused Screeners</a></nav>

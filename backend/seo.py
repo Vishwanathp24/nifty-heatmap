@@ -46,6 +46,14 @@ PAGES = {
         "Top crypto prices with today's and 24-hour change, distance from all-time high and one-year low, a category heatmap, trending coins and options data. Crypto trades around the clock.",
         True,
     ),
+    "/order-flow": (
+        "F&O Order Flow: Order Blocks, OI Build-up & Sector Flow",
+        "Order blocks on 15-minute and daily candles, OI build-up, market depth and sector flow for every NSE F&O stock.",
+        "NSE F&O order flow",
+        "Every NSE F&O stock with today's move, open-interest build-up (long build-up, short build-up, short covering, long unwinding), "
+        "15-minute and daily order-block zones, pivots, market breadth and sector flow. Market data only, not investment advice.",
+        True,
+    ),
     "/ipo": (
         "IPO Tracker India: Open IPOs, GMP, Subscription & Lot Size",
         "Mainboard and SME IPO tracker for India with price band, lot size, minimum application amount, subscription status and dates.",
