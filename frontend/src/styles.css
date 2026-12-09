@@ -1373,7 +1373,7 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
     padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); gap: 4px; box-shadow: 0 -4px 16px rgba(0, 0, 0, .18); backdrop-filter: blur(8px) }
   .tab-app .tab { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border: 0;
     background: transparent; color: #8E97A8; font-family: inherit; font-size: 10px; font-weight: 600; line-height: 1.1; padding: 4px 2px 3px;
-    border-radius: 12px; cursor: pointer; transition: background .15s, color .15s }
+    border-radius: 12px; cursor: pointer; transition: background .15s, color .15s; text-decoration: none }
   .tab-app .tab-icw { position: relative; display: flex }
   .tab-app .tab.on { background: var(--accent); color: #fff }
   .tab-app .tab.open { background: rgba(255, 255, 255, .12); color: #fff }
