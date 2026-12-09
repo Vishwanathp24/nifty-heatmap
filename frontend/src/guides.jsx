@@ -163,7 +163,7 @@ const GUIDES = {
       ['🟢', 'Coloured dot', 'A quick checklist rating from NSE data: green = most checks pass, yellow = mixed, red = several checks fail, blue = too early, bidding still open. Click anywhere on a row for its details.'],
       ['📈', 'Recent IPOs', 'Companies that already listed: issue price, listing price, listing gain and how they are doing now. Copy for TradingView copies the listed symbols shown, for a TradingView watchlist.'],
       ['🏛️', 'QIB', 'How many times the big institutions (banks, mutual funds, insurance companies) have booked their part. They often apply on the last day. Above 1x means their part is fully booked.'],
-      ['🔗', 'GMP', 'Grey market premium: an unofficial guess of how much above (or below) the price the shares may list. +₹7 means about ₹7 above the top price; the % Change column next to it shows the same as a percentage of the top price (+8.5% = an estimated 8.5% listing gain). It is not from the exchange and is often wrong.'],
+      ['🔗', 'GMP', 'Grey market premium: an unofficial guess of how much above (or below) the price the shares may list. +₹7 means about ₹7 above the top price; the % under it shows the same as a percentage of the top price (+8.5% = an estimated 8.5% listing gain). It is not from the exchange and is often wrong.'],
     ],
     steps: [
       <><b>Check the dates</b> and the amount you need for one lot.</>,

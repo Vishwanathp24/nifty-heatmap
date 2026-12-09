@@ -162,9 +162,8 @@ function IpoRow({ r, onDetails, gmpSrc, gmpAt }) {
       <td className="num">{isNum(d?.subscription?.qib?.times) ? <span className={d.subscription.qib.times >= 1 ? 'strong up' : 'strong'}>{d.subscription.qib.times.toFixed(2)}x</span> : <span className="muted">—</span>}</td>
       <td className="num" onClick={e => e.stopPropagation()}>{r.gmp ? <a className="tv-link gmp" href={gmpSrc || gmpUrl(r.company)} target="_blank" rel="noopener noreferrer" title={`Unofficial grey market premium (ipowatch.in)${gmpAt ? ', read ' + istTime(gmpAt) + ' IST' : ''}. Est. listing ₹${fmtNum(r.gmp.est, 0)}. Not from the exchange — often wrong.`}>
           <b className={r.gmp.gmp > 0 ? 'up' : r.gmp.gmp < 0 ? 'down' : 'muted'}>{r.gmp.gmp > 0 ? '+' : r.gmp.gmp < 0 ? '−' : ''}₹{fmtNum(Math.abs(r.gmp.gmp), 0)}</b>
-          </a>
+          {isNum(gmpPct(r.gmp, r.price_band)) && <div className={'small strong ' + (gmpPct(r.gmp, r.price_band) > 0 ? 'up' : gmpPct(r.gmp, r.price_band) < 0 ? 'down' : 'muted')}>{gmpPct(r.gmp, r.price_band) > 0 ? '+' : ''}{gmpPct(r.gmp, r.price_band).toFixed(1)}%</div>}</a>
         : <a className="tv-link" href={gmpUrl(r.company)} target="_blank" rel="noopener noreferrer" title={`Search “${r.company} IPO GMP today” — GMP is unofficial`}>GMP<span className="ext">↗</span></a>}</td>
-      <td className={'num strong ' + (gmpPct(r.gmp, r.price_band) > 0 ? 'up' : gmpPct(r.gmp, r.price_band) < 0 ? 'down' : 'muted')} title="GMP as a % of the top of the price band: the estimated listing gain (unofficial)">{isNum(gmpPct(r.gmp, r.price_band)) ? (gmpPct(r.gmp, r.price_band) > 0 ? '+' : '') + gmpPct(r.gmp, r.price_band).toFixed(1) + '%' : '—'}</td>
     </tr>
   </>
 }
@@ -189,8 +188,7 @@ function Upcoming({ rows, board, gmpSrc, gmpAt }) {
         <SortTh label="Issue Size (shares)" k="issue_shares" {...sp} num />
         <SortTh label="Subscription" k="subscription" {...sp} num title="Times subscribed so far (NSE, all categories)" />
         <th className="num" title="Qualified Institutional Buyers (banks, mutual funds, insurers): times their quota is subscribed (NSE). They often bid on the last day.">QIB</th>
-        <SortTh label="GMP" k="gmp_v" {...sp} num title="Grey market premium: unofficial, read from ipowatch.in every 30 min; not from the exchange and often wrong. " />
-        <SortTh label="% Change" k="gmp_pct" {...sp} num title="GMP as a % of the top of the price band: the estimated listing gain. Unofficial, often wrong." />
+        <SortTh label="GMP · %" k="gmp_pct" {...sp} num title="% = GMP as a share of the top of the price band (estimated listing gain). Grey market premium: unofficial, read from ipowatch.in every 30 min; not from the exchange and often wrong. " />
       </tr></thead>
       <tbody>{shown.map(r => <IpoRow key={r.symbol} r={r} gmpSrc={gmpSrc} gmpAt={gmpAt} onDetails={() => setOpen(r)} />)}</tbody>
     </table>
