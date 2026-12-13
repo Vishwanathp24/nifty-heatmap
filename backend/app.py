@@ -891,6 +891,14 @@ def index_orb_api():
     return swr("index_orb", 30, index_orb.snapshot)
 
 
+@app.get("/api/ema-watch")
+def ema_watch_api(symbols: str = "", tf: str = "15m"):
+    """Intraday Scanner > My Watchlist: EMA 5 / 9 / 21 crossovers for the pasted symbols (NSE:SWIGGY,NSE:TVSMOTOR ...)."""
+    import ema_watch
+
+    return ema_watch.scan(symbols, tf)
+
+
 @app.get("/api/volscan")
 def volscan():
     """Intraday Scanner > Volume Spike: today's volume vs SMA(volume, 20) for F&O / Nifty 50 / 500 / Midcap / Smallcap."""

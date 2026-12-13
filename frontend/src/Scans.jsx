@@ -242,14 +242,14 @@ function VolumeSpike({ vol, stocks, list, setList, onPick, picked }) {
   </>
 }
 
-const ALL_TABS = [['nse', 'NSE'], ['setup', 'Trade Setup'], ['fno', 'F&O Stocks'], ['osell', 'Option Selling'], ['trend', 'Trending Stocks'], ['bull', 'Bullish Intraday'], ['bear', 'Bearish Intraday'], ['m5', '5 Min Momentum'], ['vwap', 'VWAP Pullback'], ['vol5', 'Volume > 5 Days']]
+const ALL_TABS = [['nse', 'NSE'], ['watch', 'My Watchlist'], ['setup', 'Trade Setup'], ['fno', 'F&O Stocks'], ['osell', 'Option Selling'], ['trend', 'Trending Stocks'], ['bull', 'Bullish Intraday'], ['bear', 'Bearish Intraday'], ['m5', '5 Min Momentum'], ['vwap', 'VWAP Pullback'], ['vol5', 'Volume > 5 Days']]
 // Unused Screeners page (footer link): scans moved out of the Intraday Scanner
 const UNUSED_TABS = [['common', 'Common Stocks'], ['candle', 'Candlestick'], ['chart', 'Live Chart'], ['vol', 'Volume Spike'], ['btst', 'BTST Stocks'], ['ema', 'EMA 9/21 + RSI'], ['ixsell', 'Index Option Selling'], ['iopt', 'Index Options']]
 // Extra scanners: hidden unless "More scanners" is switched on (remembered in this browser)
 const HIDDEN_TABS = []
 const BASE_TABS = ALL_TABS.filter(([v]) => !HIDDEN_TABS.includes(v))
 // Basic mode: just these four scans
-const BASIC_TABS = [['nse', 'NSE'], ['bull', 'Bullish Intraday'], ['bear', 'Bearish Intraday'], ['m5', '5 Min Momentum'], ['vwap', 'VWAP Pullback'], ['vol5', 'Volume > 5 Days'], ['osell', 'Option Selling']]
+const BASIC_TABS = [['nse', 'NSE'], ['watch', 'My Watchlist'], ['bull', 'Bullish Intraday'], ['bear', 'Bearish Intraday'], ['m5', '5 Min Momentum'], ['vwap', 'VWAP Pullback'], ['vol5', 'Volume > 5 Days'], ['osell', 'Option Selling']]
 
 // Live Chart: NSE stock candles (Yahoo) on 1m ... 1M with the indicator table; the stock list
 // follows the sector filter.
@@ -363,7 +363,7 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
   const [nseRaw, setNseTab] = useSessionState('nse.tab', 'mom')
   const nseTab = nseSub(nseRaw)
   // Volume Gainers and IPO in Gain keep their own Top 10 / 20 switch (off at first), so the shared one is hidden there
-  const sharedTop = !(tab === 'nse' && ['volg', 'ipo', 'oic'].includes(nseTab)) && !['iopt', 'ixsell', 'osell', 'chart', 'fno'].includes(tab)
+  const sharedTop = tab !== 'watch' && !(tab === 'nse' && ['volg', 'ipo', 'oic'].includes(nseTab)) && !['iopt', 'ixsell', 'osell', 'chart', 'fno'].includes(tab)
   const [condMin, setCondMin] = useSessionState('scan.min', {})  // Bullish / Bearish Intraday, BTST: minimum conditions met (all by default)
   // Until picked by hand: the strictest score (all conditions) that has stocks, stepping down to 3 at most
   const autoMin = id => {
@@ -390,13 +390,14 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
   const m5Side = m5Manual || (biasLabel === 'BEARISH' ? 'bear' : 'bull')
   const [volgTop, setVolgTop] = useSessionState('volg.top', 0)  // Volume Gainers: own switch, off at first
   const [oicTop, setOicTop] = useSessionState('oic.top', 0)  // Change in OI: own switch, off at first
+  const [watchTop, setWatchTop] = useSessionState('watch.top', 0)  // My Watchlist: own switch, off at first (it is your own list)
   const [pick, setPick] = useState(null)  // stock whose details drawer is open (row click, as on the ORB Scanner)
   const pp = { onPick: r => setPick(r), picked: pick?.symbol }
   // Clear filters: sectors, Trending settings, search, sort and the "all conditions only" boxes.
   const clearAll = () => {
     setSelected([])
     setDirManual(false); base.setDir(biasLabel === 'BEARISH' ? 'bear' : 'bull'); settings.setTfs('both'); settings.setRsiMin(60); settings.setAdxMin(25); settings.setUniverse('fo')
-    setSessionValue('mom.sideManual', null); setSessionValue('oic.nselist', null); setSessionValue('vol5.dirManual', null); setM5Side(null); setVwSide(null); setVwVol(true); setOicTop(0); setVolgTop(0); setSessionValue('gl.sideManual', null)
+    setSessionValue('mom.sideManual', null); setSessionValue('oic.nselist', null); setSessionValue('vol5.dirManual', null); setSessionValue('watch.sideManual', null); setM5Side(null); setVwSide(null); setVwVol(true); setOicTop(0); setVolgTop(0); setSessionValue('gl.sideManual', null)
     topCtx.setTopN?.(10); topCtx.setTopOn(true)  // back to Top 10 gainers + losers
     setCondMin({}); setTrendMin({}); setSessionValue('trend.allOnly', true)
     setResetKey(k => k + 1)  // remount the tables so search / sort / checkboxes start fresh
@@ -433,7 +434,7 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
     <div className="toolbar"><SectorMulti sectors={live?.sectors || []} selected={selected} setSelected={setSelected} />
       {selected.length > 0 && <button className="btn sm clear-sectors" onClick={() => setSelected([])} title="Clear the sector filter (also clears the heatmap and ORB selection)">✕ Clear sectors ({selected.length})</button>}
       <button className="btn sm" onClick={clearAll} title="Reset every Intraday Scanner filter to its default (Bullish · 15 Min + 1 Hour · RSI 60 · ADX 25 · F&O · all sectors)">Clear filters</button>
-      {sharedTop && <TopFilter />}{tab === 'nse' && nseTab === 'volg' && <TopFilter value={volgTop} setValue={setVolgTop} />}{tab === 'nse' && nseTab === 'oic' && <TopFilter value={oicTop} setValue={setOicTop} />}</div>
+      {sharedTop && <TopFilter />}{tab === 'nse' && nseTab === 'volg' && <TopFilter value={volgTop} setValue={setVolgTop} />}{tab === 'nse' && nseTab === 'oic' && <TopFilter value={oicTop} setValue={setOicTop} />}{tab === 'watch' && <TopFilter value={watchTop} setValue={setWatchTop} />}</div>
     <div className="orb-switch learn-cats scan-tabs" role="tablist" aria-label="Scan">
       {TABS.map(([v, label]) => <button key={v} role="tab" aria-selected={tab === v} className={tab === v ? 'on' : ''} onClick={() => setTab(v)}>
         {label}{tabCounts[v] != null && <span className="count">{tabCounts[v]}</span>}</button>)}
@@ -452,6 +453,7 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
           <div className="toolbar"><Seg value={vwSide} onChange={setVwSide} options={[{ value: 'bull', label: 'Bullish (buy side)', tone: 'up' }, { value: 'bear', label: 'Bearish (sell side)', tone: 'down' }]} />
             <label className="check-label" title="Adds: latest 3-min volume above 1.5 × the average of the 20 candles before it"><input type="checkbox" checked={vwVol} onChange={e => setVwVol(e.target.checked)} />High-volume filter</label></div>
           <ConditionScan key={vwId + resetKey} id={vwId} data={data} min={counts['min_' + vwId] ?? minFor(vwId)} setMin={v => setCondMin(m => ({ ...m, [vwId]: v }))} {...pp} /></>)
+      : tab === 'watch' ? <MyWatchlist topN={watchTop} live={live} {...pp} />
       : tab === 'nse' ? <NseTab key={'nse' + resetKey} live={live} selected={selected} bias={biasLabel} sub={nseTab} setSub={setNseTab} volgTop={volgTop} oicTop={oicTop} {...pp} />
       : tab === 'ixsell' ? <OptionOutlook live={live} onOpen={() => unused ? openOsell?.() : setTab('osell')} cardsOutside />
       : tab === 'osell' ? (!data ? <Empty>{trend.error || 'Loading scan data…'}</Empty> : <OptionSelling key={'os' + resetKey} data={data} live={live} />)
@@ -1394,6 +1396,91 @@ function IpoTracker({ live, selected, head, onPick, picked }) {
       </tr>)}</tbody></table>
       {!shown.length && <Empty>No IPO matches these filters.</Empty>}</div>}
     <p className="muted small">Same data as NSE's IPO tracker (gain from issue price). SME IPOs are small companies with thin trading. Past listing gains, not a buy/sell signal.</p>
+  </>
+}
+
+// My Watchlist: the user pastes symbols (NSE:SWIGGY,NSE:TVSMOTOR or SWIGGY, TVSMOTOR) and sees EMA 5 / 9 / 21
+// crossovers for just those stocks. The list is kept in this browser.
+const WATCH_TF = [{ value: '5m', label: '5 Min' }, { value: '15m', label: '15 Min' }, { value: '30m', label: '30 Min' }, { value: '45m', label: '45 Min' }, { value: '1h', label: '1 Hour' }, { value: '1d', label: 'Daily' }]
+const FRESH = 3  // a cross in the last 3 candles counts as fresh
+function watchRead(r) {
+  if (!r || r.error) return null
+  const fresh = [r.x59, r.x921, r.x521].filter(x => x && x.ago < FRESH)
+  const ups = fresh.filter(x => x.dir === 'up').length, downs = fresh.filter(x => x.dir === 'down').length
+  if (ups && r.stack === 'bull') return { tone: 'up', text: '▲ Fresh bullish crossover', why: 'just crossed up and all three averages now point up (5 > 9 > 21)' }
+  if (downs && r.stack === 'bear') return { tone: 'down', text: '▼ Fresh bearish crossover', why: 'just crossed down and all three averages now point down (5 < 9 < 21)' }
+  if (ups) return { tone: 'up', text: '▲ Crossing up', why: 'a short average just crossed above a longer one; not all three agree yet' }
+  if (downs) return { tone: 'down', text: '▼ Crossing down', why: 'a short average just crossed below a longer one; not all three agree yet' }
+  if (r.stack === 'bull') return { tone: 'up', text: '▲ Uptrend', why: '5 > 9 > 21, no new cross' }
+  if (r.stack === 'bear') return { tone: 'down', text: '▼ Downtrend', why: '5 < 9 < 21, no new cross' }
+  return { tone: 'amber', text: '◆ Mixed', why: 'the averages are tangled: no clear direction' }
+}
+function XCell({ x }) {
+  if (!x) return <td className="muted">—</td>
+  return <td className={x.dir === 'up' ? 'up' : 'down'} title={`Crossed ${x.dir} on the candle of ${x.time} (${x.ago} candles ago)`}>
+    <b>{x.dir === 'up' ? '▲ Up' : '▼ Down'}</b> {x.time}<div className={'small ' + (x.ago < FRESH ? 'strong' : 'muted')}>{x.ago === 0 ? 'this candle' : x.ago + ' candles ago'}</div></td>
+}
+function MyWatchlist({ topN, live, onPick, picked }) {
+  const [text, setText] = usePersistentState('watch.list', '')
+  const [draft, setDraft] = useState(text)
+  const [tf, setTf] = usePersistentState('watch.tf', '15m')
+  const [freshOnly, setFreshOnly] = useSessionState('watch.fresh', false)
+  // Bullish / Bearish follows Market Bias (All when Neutral) until picked by hand
+  const [sideManual, setSide] = useSessionState('watch.sideManual', null)
+  const bias = live?.bias?.label
+  const side = sideManual || (bias === 'BULLISH' ? 'up' : bias === 'BEARISH' ? 'down' : 'all')
+  const [sort, setSort] = useState({ key: 'order', dir: 'asc' })
+  const topPass = topRows(useContext(TopMoversCtx).map, topN)
+  const res = usePoll(() => (text.trim() ? api(`/api/ema-watch?tf=${tf}&symbols=${encodeURIComponent(text)}`) : Promise.resolve({ rows: [] })).then(x => ({ ...x, _for: tf + '|' + text })), 60000, [text, tf])
+  const d = res.data?._for === tf + '|' + text ? res.data : null  // ignore the previous list's data while the new one loads
+  const px = useMemo(() => Object.fromEntries((live?.stocks || []).map(s => [s.nse || s.symbol, s])), [live])
+  const rows = (d?.rows || []).map((r, i) => ({ ...r, order: i, read: watchRead(r), symbol: r.nse || r.symbol, pct: px[r.nse || r.symbol]?.pct_prev,
+    fresh: [r.x59, r.x921, r.x521].some(x => x && x.ago < FRESH) }))
+  const shown = sortRows(topPass(rows.filter(r => (!freshOnly || r.fresh) && (side === 'all' || r.read?.tone === side))), sort.key, sort.dir)
+  const sp = { sort, setSort }
+  const n = k => rows.filter(r => r.read?.tone === k).length
+  return <>
+    <div className="watch-input panel">
+      <label className="small strong" htmlFor="watch-ta">Paste your stocks (TradingView list or names, separated by commas or spaces)</label>
+      <textarea id="watch-ta" className="search" rows={2} value={draft} onChange={e => setDraft(e.target.value)} placeholder="NSE:SWIGGY,NSE:CROMPTON,NSE:TVSMOTOR  or  ONGC, INFY, CDSL" />
+      <div className="toolbar">
+        <button className="btn sm" onClick={() => setText(draft)} disabled={draft === text}>Check these stocks</button>
+        {text && <button className="btn sm" onClick={() => { setDraft(''); setText('') }}>Clear list</button>}
+        <Seg value={side} onChange={setSide} options={[{ value: 'all', label: <>All <span className="count">{d ? rows.length : ''}</span></> },
+          { value: 'up', label: <>Bullish <span className="count">{d ? rows.filter(r => r.read?.tone === 'up').length : ''}</span></>, tone: 'up' },
+          { value: 'down', label: <>Bearish <span className="count">{d ? rows.filter(r => r.read?.tone === 'down').length : ''}</span></>, tone: 'down' }]} />
+        <Seg value={tf} onChange={setTf} options={WATCH_TF} />
+        <label className="check-label"><input type="checkbox" checked={freshOnly} onChange={e => setFreshOnly(e.target.checked)} />Only fresh crossovers (last {FRESH} candles)</label>
+        <CopyTv symbols={shown.filter(r => !r.error).map(r => r.symbol)} />
+      </div>
+    </div>
+    {!text.trim() ? <Empty>Paste your stock list above and press “Check these stocks”. It is saved in this browser.</Empty>
+      : !d ? <Empty>{res.error || 'Loading candles…'}</Empty> : <>
+      <p className="muted small qualify-line"><b>{shown.length}</b> of {rows.length} stocks · EMA 5 / 9 / 21 on {WATCH_TF.find(x => x.value === d.tf)?.label} candles (Yahoo) · <b className="up">{n('up')}</b> up · <b className="down">{n('down')}</b> down · <b className="amber">{n('amber')}</b> mixed · refreshes every minute</p>
+      <div className="tbl-wrap panel trend-wrap"><table className="tbl trend-tbl pickable">
+        <thead><tr>
+          <SortTh label="Symbol" k="symbol" {...sp} defaultDir="asc" />
+          <th>Reading</th>
+          <SortTh label="LTP" k="ltp" {...sp} num />
+          <SortTh label="Chg %" k="pct" {...sp} num />
+          <SortTh label="EMA 5" k="ema5" {...sp} num />
+          <SortTh label="EMA 9" k="ema9" {...sp} num />
+          <SortTh label="EMA 21" k="ema21" {...sp} num />
+          <th title="Latest cross of EMA 5 and EMA 9">5 × 9 cross</th>
+          <th title="Latest cross of EMA 9 and EMA 21">9 × 21 cross</th>
+          <th title="Latest cross of EMA 5 and EMA 21">5 × 21 cross</th>
+        </tr></thead>
+        <tbody>{shown.map(r => r.error ? <tr key={r.symbol}><td className="strong">{r.symbol}</td><td colSpan={9} className="muted">Not found on NSE (check the spelling)</td></tr>
+          : <tr key={r.symbol} onClick={() => px[r.symbol] && onPick(px[r.symbol])} className={picked === r.symbol ? 'active' : undefined}>
+          <td><StockLink symbol={r.symbol} company={px[r.symbol]?.company} className="strong" /><TopTag symbol={r.symbol} /></td>
+          <td>{r.read && <span className={'nse-read ' + r.read.tone}><b>{r.read.text}</b> <span className="muted">· {r.read.why}</span></span>}</td>
+          <td className="num">{fmtNum(r.ltp)}</td>
+          <td className={'num ' + (r.pct > 0 ? 'up' : r.pct < 0 ? 'down' : '')}>{isNum(r.pct) ? (r.pct > 0 ? '+' : '') + r.pct.toFixed(2) + '%' : '—'}</td>
+          <td className="num">{fmtNum(r.ema5)}</td><td className="num">{fmtNum(r.ema9)}</td><td className="num">{fmtNum(r.ema21)}</td>
+          <XCell x={r.x59} /><XCell x={r.x921} /><XCell x={r.x521} />
+        </tr>)}</tbody></table>
+        {!shown.length && <Empty>No stock in your list matches this view right now.</Empty>}</div></>}
+    <p className="muted small">EMA 5 crossing above EMA 9 is the earliest sign of a turn up; EMA 9 above EMA 21 confirms it; all three stacked (5 &gt; 9 &gt; 21) = uptrend (the reverse for down). The latest candle is still forming in market hours. Not a buy/sell signal.</p>
   </>
 }
 
