@@ -1405,6 +1405,13 @@ const WATCH_TF = [{ value: '5m', label: '5 Min' }, { value: '15m', label: '15 Mi
 const FRESH = 3  // a cross in the last 3 candles counts as fresh
 function watchRead(r) {
   if (!r || r.error) return null
+  const pb = r.pullback
+  if (pb && pb.state === 'bounced' && pb.ago < FRESH) return pb.dir === 'up'
+    ? { tone: 'up', text: '↩️▲ Pullback bounce', why: `crossed up, dipped back to ${pb.touch_ema}, now bouncing up` }
+    : { tone: 'down', text: '↩️▼ Pullback bounce', why: `crossed down, rose back to ${pb.touch_ema}, now falling again` }
+  if (pb && pb.state === 'pullback' && pb.ago < FRESH) return pb.dir === 'up'
+    ? { tone: 'up', text: '↩️ Pulling back', why: `crossed up, now dipping to ${pb.touch_ema}: watch for a bounce` }
+    : { tone: 'down', text: '↩️ Pulling back', why: `crossed down, now rising to ${pb.touch_ema}: watch for a turn down` }
   const fresh = [r.x59, r.x921, r.x521].filter(x => x && x.ago < FRESH)
   const ups = fresh.filter(x => x.dir === 'up').length, downs = fresh.filter(x => x.dir === 'down').length
   if (ups && r.stack === 'bull') return { tone: 'up', text: '▲ Fresh bullish crossover', why: 'just crossed up and all three averages now point up (5 > 9 > 21)' }
@@ -1420,11 +1427,21 @@ function XCell({ x }) {
   return <td className={x.dir === 'up' ? 'up' : 'down'} title={`Crossed ${x.dir} on the candle of ${x.time} (${x.ago} candles ago)`}>
     <b>{x.dir === 'up' ? '▲ Up' : '▼ Down'}</b> {x.time}<div className={'small ' + (x.ago < FRESH ? 'strong' : 'muted')}>{x.ago === 0 ? 'this candle' : x.ago + ' candles ago'}</div></td>
 }
+const PB_WORD = { waiting: 'No pullback yet', pullback: 'Pulling back', bounced: 'Bounced', failed: 'Failed' }
+function PbCell({ p }) {
+  if (!p) return <td className="muted">—</td>
+  const tone = p.state === 'failed' ? 'muted' : p.dir === 'up' ? 'up' : 'down'
+  const detail = p.state === 'bounced' ? `touched ${p.touch_ema} ${p.touch}, bounced ${p.bounce}` : p.state === 'pullback' ? `touching ${p.touch_ema} ${p.touch}`
+    : p.state === 'failed' ? `closed beyond EMA 21 ${p.failed}` : `since the ${p.dir === 'up' ? 'up' : 'down'} cross ${p.cross}`
+  return <td className={tone} title={`EMA 9/21 crossed ${p.dir} ${p.cross}. ${detail}`}><b>{p.dir === 'up' ? '▲' : '▼'} {PB_WORD[p.state]}</b>
+    <div className={'small ' + ((p.state === 'bounced' || p.state === 'pullback') && p.ago < FRESH ? 'strong' : 'muted')}>{detail}</div></td>
+}
 function MyWatchlist({ topN, live, onPick, picked }) {
   const [text, setText] = usePersistentState('watch.list', '')
   const [draft, setDraft] = useState(text)
   const [tf, setTf] = usePersistentState('watch.tf', '15m')
   const [freshOnly, setFreshOnly] = useSessionState('watch.fresh', false)
+  const [pbOnly, setPbOnly] = useSessionState('watch.pb', false)  // crossover + pullback only
   // Bullish / Bearish follows Market Bias (All when Neutral) until picked by hand
   const [sideManual, setSide] = useSessionState('watch.sideManual', null)
   const bias = live?.bias?.label
@@ -1435,8 +1452,9 @@ function MyWatchlist({ topN, live, onPick, picked }) {
   const d = res.data?._for === tf + '|' + text ? res.data : null  // ignore the previous list's data while the new one loads
   const px = useMemo(() => Object.fromEntries((live?.stocks || []).map(s => [s.nse || s.symbol, s])), [live])
   const rows = (d?.rows || []).map((r, i) => ({ ...r, order: i, read: watchRead(r), symbol: r.nse || r.symbol, pct: px[r.nse || r.symbol]?.pct_prev,
-    fresh: [r.x59, r.x921, r.x521].some(x => x && x.ago < FRESH) }))
-  const shown = sortRows(topPass(rows.filter(r => (!freshOnly || r.fresh) && (side === 'all' || r.read?.tone === side))), sort.key, sort.dir)
+    fresh: [r.x59, r.x921, r.x521].some(x => x && x.ago < FRESH),
+    pb: !!r.pullback && (r.pullback.state === 'bounced' || r.pullback.state === 'pullback') && r.pullback.ago < FRESH }))
+  const shown = sortRows(topPass(rows.filter(r => (!freshOnly || r.fresh) && (!pbOnly || r.pb) && (side === 'all' || r.read?.tone === side))), sort.key, sort.dir)
   const sp = { sort, setSort }
   const n = k => rows.filter(r => r.read?.tone === k).length
   return <>
@@ -1451,6 +1469,7 @@ function MyWatchlist({ topN, live, onPick, picked }) {
           { value: 'down', label: <>Bearish <span className="count">{d ? rows.filter(r => r.read?.tone === 'down').length : ''}</span></>, tone: 'down' }]} />
         <Seg value={tf} onChange={setTf} options={WATCH_TF} />
         <label className="check-label"><input type="checkbox" checked={freshOnly} onChange={e => setFreshOnly(e.target.checked)} />Only fresh crossovers (last {FRESH} candles)</label>
+        <label className="check-label" title="After the EMA 9 / 21 cross, price came back to EMA 9 or 21 and is bouncing (or touching it now), in the last 3 candles"><input type="checkbox" checked={pbOnly} onChange={e => setPbOnly(e.target.checked)} />Only crossover + pullback</label>
         <CopyTv symbols={shown.filter(r => !r.error).map(r => r.symbol)} />
       </div>
     </div>
@@ -1469,15 +1488,16 @@ function MyWatchlist({ topN, live, onPick, picked }) {
           <th title="Latest cross of EMA 5 and EMA 9">5 × 9 cross</th>
           <th title="Latest cross of EMA 9 and EMA 21">9 × 21 cross</th>
           <th title="Latest cross of EMA 5 and EMA 21">5 × 21 cross</th>
+          <th title="After the latest EMA 9 / 21 cross: did price come back to EMA 9 or 21 and bounce?">Pullback</th>
         </tr></thead>
-        <tbody>{shown.map(r => r.error ? <tr key={r.symbol}><td className="strong">{r.symbol}</td><td colSpan={9} className="muted">Not found on NSE (check the spelling)</td></tr>
+        <tbody>{shown.map(r => r.error ? <tr key={r.symbol}><td className="strong">{r.symbol}</td><td colSpan={10} className="muted">Not found on NSE (check the spelling)</td></tr>
           : <tr key={r.symbol} onClick={() => px[r.symbol] && onPick(px[r.symbol])} className={picked === r.symbol ? 'active' : undefined}>
           <td><StockLink symbol={r.symbol} company={px[r.symbol]?.company} className="strong" /><TopTag symbol={r.symbol} /></td>
           <td>{r.read && <span className={'nse-read ' + r.read.tone}><b>{r.read.text}</b> <span className="muted">· {r.read.why}</span></span>}</td>
           <td className="num">{fmtNum(r.ltp)}</td>
           <td className={'num ' + (r.pct > 0 ? 'up' : r.pct < 0 ? 'down' : '')}>{isNum(r.pct) ? (r.pct > 0 ? '+' : '') + r.pct.toFixed(2) + '%' : '—'}</td>
           <td className="num">{fmtNum(r.ema5)}</td><td className="num">{fmtNum(r.ema9)}</td><td className="num">{fmtNum(r.ema21)}</td>
-          <XCell x={r.x59} /><XCell x={r.x921} /><XCell x={r.x521} />
+          <XCell x={r.x59} /><XCell x={r.x921} /><XCell x={r.x521} /><PbCell p={r.pullback} />
         </tr>)}</tbody></table>
         {!shown.length && <Empty>No stock in your list matches this view right now.</Empty>}</div></>}
     <p className="muted small">EMA 5 crossing above EMA 9 is the earliest sign of a turn up; EMA 9 above EMA 21 confirms it; all three stacked (5 &gt; 9 &gt; 21) = uptrend (the reverse for down). The latest candle is still forming in market hours. Not a buy/sell signal.</p>
