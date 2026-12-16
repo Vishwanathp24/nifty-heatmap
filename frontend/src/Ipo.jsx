@@ -171,9 +171,16 @@ function IpoRow({ r, onDetails, gmpSrc, gmpAt }) {
 function Upcoming({ rows, board, gmpSrc, gmpAt }) {
   const [sort, setSort] = useState({ key: 'open', dir: 'asc' })
   const [open, setOpen] = useState(null)       // detail drawer
-  const shown = sortRows(rows.filter(r => board === 'all' || (board === 'sme') === (r.board === 'NSE SME')).map(r => ({ ...r, amount: lotAmount(r), gmp_v: r.gmp?.gmp ?? null, gmp_pct: gmpPct(r.gmp, r.price_band) })), sort.key, sort.dir)
+  const [status, setStatus] = useSessionState('ipo.status', 'all')  // All / Open / Upcoming / Closed
+  const stOf = r => r.status === 'Open' ? 'open' : r.status === 'Closed' ? 'closed' : 'upcoming'
+  const onBoard = rows.filter(r => board === 'all' || (board === 'sme') === (r.board === 'NSE SME'))
+  const nSt = k => onBoard.filter(r => k === 'all' || stOf(r) === k).length
+  const shown = sortRows(onBoard.filter(r => status === 'all' || stOf(r) === status).map(r => ({ ...r, amount: lotAmount(r), gmp_v: r.gmp?.gmp ?? null, gmp_pct: gmpPct(r.gmp, r.price_band) })), sort.key, sort.dir)
   const sp = { sort, setSort }
-  return <div className="tbl-wrap panel">
+  return <>
+  <div className="toolbar"><Seg value={status} onChange={setStatus} options={[['all', 'All'], ['open', 'Open'], ['upcoming', 'Upcoming'], ['closed', 'Closed']]
+    .map(([value, l]) => ({ value, label: <>{l} <span className="count">{nSt(value)}</span></>, tone: value === 'open' ? 'up' : undefined }))} /></div>
+  <div className="tbl-wrap panel">
     <table className="tbl">
       <thead><tr>
         <SortTh label="Company" k="company" {...sp} defaultDir="asc" />
@@ -192,9 +199,9 @@ function Upcoming({ rows, board, gmpSrc, gmpAt }) {
       </tr></thead>
       <tbody>{shown.map(r => <IpoRow key={r.symbol} r={r} gmpSrc={gmpSrc} gmpAt={gmpAt} onDetails={() => setOpen(r)} />)}</tbody>
     </table>
-    {!shown.length && <Empty>No upcoming or open IPOs on NSE{board !== 'all' ? ' for this board' : ''}.</Empty>}
+    {!shown.length && <Empty>No {status === 'all' ? 'upcoming or open' : status} IPOs on NSE{board !== 'all' ? ' for this board' : ''}.</Empty>}
     {open && <IpoDetail row={open} onClose={() => setOpen(null)} />}
-  </div>
+  </div></>
 }
 
 function Recent({ rows, board, below, search }) {

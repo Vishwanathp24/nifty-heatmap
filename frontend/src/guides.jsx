@@ -157,6 +157,7 @@ const GUIDES = {
   },
   ipo: {
     items: [
+      ['🔎', 'Status filter', 'All / Open / Upcoming / Closed above the Upcoming IPOs table (with counts): Open = bidding now, you can apply; Upcoming = bidding starts on a later date; Closed = bidding has ended and the shares are waiting to list.'],
       ['📅', 'Upcoming IPOs', 'New companies selling shares to the public for the first time. Status shows if bidding is Upcoming, Open or Closed.'],
       ['🗓️', 'Dates', 'Subscription Period = the days you can apply. Last Day to Apply = the final day (UPI approval by the cut-off time). Listing Date = when the shares start trading.'],
       ['💰', 'Price Band, Lot, Amount / Lot', 'The price range per share, how many shares are in one lot, and how much money one lot needs. The HNI line shows the smallest amount for the HNI category.'],
