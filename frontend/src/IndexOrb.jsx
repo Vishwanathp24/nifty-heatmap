@@ -1,5 +1,5 @@
 import React from 'react'
-import { Empty } from './components.jsx'
+import { Empty, IndexLink } from './components.jsx'
 import { api, fmtNum, isNum, istTime, usePoll } from './lib.js'
 
 // ORB Scanner > Index ORB: Nifty 50, Bank Nifty and Sensex on the 5, 15, 30 and 60-minute opening ranges,
@@ -36,7 +36,7 @@ export default function IndexOrb() {
     {!d ? <Empty>{res.error || 'Loading index ORB…'}</Empty> : <div className="tbl-wrap"><table className="tbl iorb-tbl">
       <thead><tr><th>Index</th><th className="num">LTP</th>{[5, 15, 30, 60].map(m => <th key={m}>{RNG[m]} ORB</th>)}</tr></thead>
       <tbody>{d.rows.map(r => <tr key={r.name}>
-        <td className="strong">{r.name}</td>
+        <td><IndexLink name={r.name} className="strong" /></td>
         <td className="num">{r.error ? '—' : <>{fmtNum(r.ltp)} <span className={r.pct > 0 ? 'up' : r.pct < 0 ? 'down' : ''}>{isNum(r.pct) ? (r.pct > 0 ? '+' : '') + r.pct.toFixed(2) + '%' : ''}</span></>}</td>
         {r.error ? <td colSpan={4} className="muted">Data unavailable right now</td> : r.ranges.map(g => <Cell key={g.orm} g={g} />)}
       </tr>)}</tbody></table></div>}

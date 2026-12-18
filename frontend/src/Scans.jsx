@@ -5,7 +5,7 @@ import Trend, { trendMins, trendNeed, trendRows, useTrendSettings } from './Tren
 import { SectorMulti, StockDrawer } from './Scanner.jsx'
 import { INDIA, OptionsBoard } from './CryptoOptions.jsx'
 import { ChartView } from './Chart.jsx'
-import { OS_CHECKS, OS_KIND, OsPlan, osNear, osRegime } from './OptSell.jsx'
+import { OS_CHECKS, OS_KIND, OsPlan, osNear, osRegime, osScore } from './OptSell.jsx'
 import { OptionOutlook } from './Outlook.jsx'
 
 // Condition scans modelled on the Chartink screens the user follows. "Daily" = today's
@@ -397,7 +397,7 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
   const clearAll = () => {
     setSelected([])
     setDirManual(false); base.setDir(biasLabel === 'BEARISH' ? 'bear' : 'bull'); settings.setTfs('both'); settings.setRsiMin(60); settings.setAdxMin(25); settings.setUniverse('fo')
-    setSessionValue('mom.sideManual', null); setSessionValue('oic.nselist', null); setSessionValue('vol5.dirManual', null); setSessionValue('watch.sideManual', null); setM5Side(null); setVwSide(null); setVwVol(true); setOicTop(0); setVolgTop(0); setSessionValue('gl.sideManual', null)
+    setSessionValue('mom.sideManual', null); setSessionValue('oic.nselist', null); setSessionValue('vol5.dirManual', null); setSessionValue('watch.sideManual', null); setSessionValue('os.kindManual', null); setSessionValue('os.sector', ''); setM5Side(null); setVwSide(null); setVwVol(true); setOicTop(0); setVolgTop(0); setSessionValue('gl.sideManual', null)
     topCtx.setTopN?.(10); topCtx.setTopOn(true)  // back to Top 10 gainers + losers
     setCondMin({}); setTrendMin({}); setSessionValue('trend.allOnly', true)
     setResetKey(k => k + 1)  // remount the tables so search / sort / checkboxes start fresh
@@ -888,6 +888,7 @@ function TradeSetup({ data, live, onPick, picked }) {
   </>
 }
 
+const wdTone = v => !isNum(v) ? 'muted' : v >= 70 ? 'up strong' : v >= 40 ? 'amber' : 'muted'
 function OptionSelling({ data, live }) {
   const lots = usePoll(() => api('/api/fo-lots'), 3600000, [])
   const b = live?.bias?.label
@@ -908,7 +909,9 @@ function OptionSelling({ data, live }) {
   const [sector, setSector] = useSessionState('os.sector', '')
   const all = useMemo(() => withLive(data.rows, live).filter(r => r.fo && r.daily && r.tf60).map(r => {
     const k = osRegime(r), res = OS_CHECKS.map(([, , f]) => !!f(r, k)), near = k ? null : osNear(r)
-    return { ...r, kind: k, near, res, score: res.filter(Boolean).length, lot: L[r.symbol] ?? null, drsi: r.daily?.rsi, hadx: r.tf60?.adx }
+    const side = k || near?.side
+    return { ...r, kind: k, near, res, score: res.filter(Boolean).length, lot: L[r.symbol] ?? null, drsi: r.daily?.rsi, hadx: r.tf60?.adx,
+      ws: osScore(r, side, 'w'), ds: osScore(r, side, 'd') }
   }), [data, live, L])
   const sectors = useMemo(() => [...new Set(all.map(r => r.sector).filter(Boolean))].sort(), [all])
   const inSector = r => !sector || r.sector === sector
@@ -923,7 +926,8 @@ function OptionSelling({ data, live }) {
     <div className="toolbar">
       <Seg value={kind} onChange={setManual} options={[...['range', 'bull', 'bear'].map(k => ({ value: k, tone: OS_KIND[k].tone === 'neutral' ? undefined : OS_KIND[k].tone,
         label: <>{OS_KIND[k].strat} <span className="count">{n(k)}</span></> })), { value: 'wait', tone: 'amber', label: <>Wait for confirmation <span className="count">{n('wait')}</span></> }]} />
-      {!manual && <span className="muted small">follows Market Bias ({biasNote(live?.bias)})</span>}
+      {!manual ? <span className="muted small">follows Market Bias ({biasNote(live?.bias)})</span>
+        : <button className="btn sm" onClick={() => setManual(null)} title="Go back to the structure that matches Market Bias">↺ Follow Market Bias ({biasNote(live?.bias)})</button>}
       {!isWait && <label className="check-label">Min score <select value={minScore} onChange={e => setMinScore(Number(e.target.value))}>{[4, 5, 6].map(v => <option key={v} value={v}>{v} of 6</option>)}</select></label>}
       <CopyTv symbols={shown.map(r => r.symbol)} />
     </div>
@@ -944,6 +948,7 @@ function OptionSelling({ data, live }) {
           <SortTh label="LTP" k="ltp" {...sp} num />
           <SortTh label="Chg %" k="pct_prev" {...sp} num />
           <SortTh label="Score" k="score" {...sp} num title="How many of the 6 option-selling checks pass" />
+          <SortTh label="W / D" k="ds" {...sp} num title="Trend-fit scores out of 100: W = weekly candles, D = daily candles. Higher = the stock's trend fits this structure better on that timeframe. Sorts by D." />
           <SortTh label="Daily RSI" k="drsi" {...sp} num />
           <SortTh label="1H ADX" k="hadx" {...sp} num title="Hourly trend strength: under 20 = sideways" />
           <SortTh label="Lot" k="lot" {...sp} num />
@@ -958,13 +963,15 @@ function OptionSelling({ data, live }) {
           <td className="num">{fmtNum(r.ltp)}</td>
           <td className={'num ' + (r.pct_prev > 0 ? 'up' : r.pct_prev < 0 ? 'down' : '')}>{isNum(r.pct_prev) ? (r.pct_prev > 0 ? '+' : '') + r.pct_prev.toFixed(2) + '%' : '—'}</td>
           <td className="num strong">{r.score}/6</td>
+          <td className="num os-wd" title={`Weekly ${r.ws ?? '—'} / 100 · Daily ${r.ds ?? '—'} / 100: how well the trend fits ${isWait && r.near ? OS_KIND[r.near.side].strat : K.strat}`}>
+            <span className={wdTone(r.ws)}>W:{r.ws ?? '—'}</span> <span className={wdTone(r.ds)}>D:{r.ds ?? '—'}</span></td>
           <td className="num">{fmtNum(r.drsi, 1)}</td>
           <td className="num">{fmtNum(r.hadx, 1)}</td>
           <td className="num">{r.lot ?? '—'}</td>
           <td>{isWait ? <span className="small">{OS_KIND[r.near.side].strat}: needs <b>{r.near.missing[0]}</b></span>
             : <span className={'cp-pill ' + (K.tone === 'up' ? 'bull' : K.tone === 'down' ? 'bear' : '')}>{K.strat}</span>}</td>
           <td className="muted small">{isWait ? '' : open === r.symbol ? '▲ hide plan' : '▼ strike plan'}</td>
-        </tr>, !isWait && open === r.symbol && <tr key={r.symbol + '-plan'} className="os-plan-row"><td colSpan={10}><OsPlan r={r} kind={kind} lot={r.lot} /></td></tr>])}</tbody>
+        </tr>, !isWait && open === r.symbol && <tr key={r.symbol + '-plan'} className="os-plan-row"><td colSpan={11}><OsPlan r={r} kind={kind} lot={r.lot} /></td></tr>])}</tbody>
       </table>
       {!shown.length && <Empty>{isWait ? 'No F&O stock is one condition away right now.' : `No F&O stock fits a ${K.strat.toLowerCase()} with ${minScore}+ checks${sector ? ' in ' + sector : ''} right now.`}</Empty>}
     </div>

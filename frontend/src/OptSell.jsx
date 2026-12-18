@@ -23,6 +23,34 @@ export function osRegime(r) {
   if (lt(d.close, d.sma20) && lt(h.ema9, h.ema21) && d.rsi >= 30 && d.rsi <= 50 && (r.pct_prev ?? 0) < 0.5) return 'bear'
   return null
 }
+// W / D scores (0-100): how well the stock's weekly (W) and daily (D) trend fit the structure.
+//   Bull Put:  close above its average (30) + fast EMA above slow (25) + RSI 50-70 (25) + price in the top of its range (20)
+//   Bear Call: the mirror image
+//   Iron Condor: RSI 40-60 (35) + price in the middle of its range (35) + small recent move (30)
+// Daily = 20-day average, 9 / 21 EMA, 20-day range, 5-day move; Weekly = 10-week average, 5 / 10-week EMA, 26-week range, 4-week move.
+export function osScore(r, side, tf) {
+  const x = tf === 'w' ? r.weekly : r.daily
+  if (!x || !side) return null
+  const c = x.close, avg = tf === 'w' ? x.sma10 : x.sma20, f = tf === 'w' ? x.ema5 : x.ema9, sl = tf === 'w' ? x.ema10 : x.ema21
+  const hi = tf === 'w' ? x.hi26 : x.hi20, lo = tf === 'w' ? x.lo26 : x.lo20, chg = tf === 'w' ? x.chg4 : x.chg5, rsi = x.rsi
+  if (![c, avg, rsi].every(isNum)) return null
+  const pos = isNum(hi) && isNum(lo) && hi > lo ? (c - lo) / (hi - lo) : 0.5
+  const between = (v, a, b) => isNum(v) && v >= a && v <= b
+  let sc = 0
+  if (side === 'range') {
+    sc += between(rsi, 40, 60) ? 35 : between(rsi, 35, 65) ? 15 : 0
+    sc += pos >= 0.3 && pos <= 0.7 ? 35 : pos >= 0.2 && pos <= 0.8 ? 15 : 0
+    const lim = tf === 'w' ? 4 : 2
+    sc += isNum(chg) ? (Math.abs(chg) < lim ? 30 : Math.abs(chg) < lim * 2 ? 15 : 0) : 0
+  } else {
+    const up = side === 'bull'
+    sc += (up ? c > avg : c < avg) ? 30 : 0
+    sc += isNum(f) && isNum(sl) && (up ? f > sl : f < sl) ? 25 : 0
+    sc += up ? (between(rsi, 50, 70) ? 25 : between(rsi, 45, 75) ? 12 : 0) : (between(rsi, 30, 50) ? 25 : between(rsi, 25, 55) ? 12 : 0)
+    sc += up ? (pos >= 0.6 ? 20 : pos >= 0.4 ? 10 : 0) : (pos <= 0.4 ? 20 : pos <= 0.6 ? 10 : 0)
+  }
+  return sc
+}
 // "Wait for confirmation": no clean regime yet, but one side is one condition short. Returns the side and what is missing.
 export function osNear(r) {
   const d = r.daily || {}, h = r.tf60 || {}, p = r.pct_prev ?? 0

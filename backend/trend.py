@@ -274,7 +274,30 @@ def daily_metrics(d):
             "vol": d[-1]["v"], "vol_sma5": r(_sma([b["v"] for b in d], 5), 0),
             "vol_prev5": [b["v"] for b in prev5],  # volumes of the 5 sessions before today (oldest first)
             "high250": r(max(b["h"] for b in d[-250:])), "days": len(d),
+            "hi20": r(max(b["h"] for b in d[-20:])), "lo20": r(min(b["l"] for b in d[-20:])),
+            "chg5": r((c[-1] / c[-6] - 1) * 100) if len(c) > 5 and c[-6] else None,
             **{k: r(v, 2) for k, v in _momentum(d).items()}}
+
+
+def weekly_metrics(d):
+    """Weekly candles (Monday-Friday) from the daily bars, for the Option Selling W score: close, 10-week average,
+    5 / 10-week EMAs, weekly RSI 14, the 26-week high / low and the 4-week change. The current week is still forming."""
+    from datetime import date as _date
+    wk = []
+    for b in d:
+        y, w, _ = _date.fromisoformat(b["d"]).isocalendar()
+        if wk and wk[-1]["k"] == (y, w):
+            x = wk[-1]
+            x["h"], x["l"], x["c"] = max(x["h"], b["h"]), min(x["l"], b["l"]), b["c"]
+        else:
+            wk.append({"k": (y, w), "h": b["h"], "l": b["l"], "c": b["c"]})
+    if len(wk) < 20:
+        return None
+    c = [x["c"] for x in wk]
+    r = lambda v, k=2: round(v, k) if v is not None else None
+    return {"close": r(c[-1]), "sma10": r(_sma(c, 10)), "ema5": r(_ema(c, 5)), "ema10": r(_ema(c, 10)), "rsi": r(_rsi(c), 1),
+            "hi26": r(max(x["h"] for x in wk[-26:])), "lo26": r(min(x["l"] for x in wk[-26:])),
+            "chg4": r((c[-1] / c[-5] - 1) * 100) if c[-5] else None}
 
 
 def hourly_metrics(h):
@@ -505,7 +528,7 @@ class TrendScan:
             q = (self.engine.quotes or {}).get(s)
             nse_q = q if q and self.engine.session == (c15[-1]["d"] if c15 else None) else None
             d1 = with_today(self.daily[s][1], c15, nse_q)
-            row = {"15": indicators(c15), "30": indicators(to_hourly(c15, 30)), "60": indicators(h1), "m5": m5_metrics(c5), "m3": m3_metrics(c3), "daily": daily_metrics(d1),
+            row = {"15": indicators(c15), "30": indicators(to_hourly(c15, 30)), "60": indicators(h1), "m5": m5_metrics(c5), "m3": m3_metrics(c3), "daily": daily_metrics(d1), "weekly": weekly_metrics(d1),
                    "hourly": hourly_metrics(to_hourly_clock(c15)), "at": time.time()}
             now = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
             now_min = now.hour * 60 + now.minute if now.date().isoformat() == (c15[-1]["d"] if c15 else "") else CLOSE
@@ -536,7 +559,7 @@ class TrendScan:
             out.append({"symbol": s, "company": meta.get("company"), "sector": meta.get("sector"),
                         "sectors": meta.get("sectors", []), "fo": meta.get("fo"),
                         "ltp": ltp, "pct_prev": round((ltp - prev) / prev * 100, 2) if ltp and prev else None,
-                        "tf15": row["15"], "tf30": row.get("30"), "tf60": row["60"], "m5": row.get("m5"), "m3": row.get("m3"), "daily": row.get("daily"), "hourly": row.get("hourly"),
+                        "tf15": row["15"], "tf30": row.get("30"), "tf60": row["60"], "m5": row.get("m5"), "m3": row.get("m3"), "daily": row.get("daily"), "weekly": row.get("weekly"), "hourly": row.get("hourly"),
                         "since": {k: v for k, v in row.get("since", {}).items() if k != "steps"},
                         "steps": row.get("since", {}).get("steps", [])})
         return {"rows": out, "cycle": self.cycle, "fetched_at": datetime.now(timezone.utc).isoformat()}
