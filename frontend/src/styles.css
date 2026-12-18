@@ -1942,3 +1942,7 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
 .os-events.ok { background: var(--up-bg); color: #14532D } .os-events.warn { background: var(--amber-bg); color: #6d4a12 }
 .os-ev { margin-left: 6px; font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--amber-bg); color: #6d4a12; white-space: nowrap }
 .os-wd { white-space: nowrap; font-variant-numeric: tabular-nums }
+/* Premium Breakout */
+.pbo-rules { padding: 10px 14px; margin-bottom: 10px; font-size: 13px; line-height: 1.5 }
+.pbo-snap { margin-bottom: 12px } .pbo-head { padding: 8px 12px; font-size: 13px }
+.pbo-first td { background: var(--up-bg) }

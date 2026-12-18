@@ -81,6 +81,9 @@ def _start():
                           lambda: ({orm: engine.scan(5 if orm == 5 else 15, 1, orm) for orm in (5, 15, 30, 60)}, oi_change_api(), volume_gainers_api(),
                                    engine.live(market_status()), gainers_losers_api(), vol_scan.snapshot(), _safe(candle_patterns)))
     threading.Thread(target=_warm, daemon=True).start()
+    import premium_breakout
+    premium_breakout.start(lambda sym: index_options(sym), lambda: market_status()["label"] == "Market Open",
+                           lambda t, b, tag: push.send_all(t, b, tag=tag, screen="pbo"))
 
 
 def _safe(fn):
@@ -946,6 +949,15 @@ def fo_events_api():
     """Option Selling: corporate events (results / board meetings, dividends, bonus, splits) from today up to the
     monthly F&O expiry, from NSE's event calendar and corporate actions. Refreshed every 6 hours."""
     return swr("fo_events", 6 * 3600, _fo_events_build)
+
+
+@app.get("/api/premium-breakout")
+def premium_breakout_api():
+    """Intraday Scanner > Premium Breakout: Nifty / Bank Nifty CE + PE setups (premium Rs 50-100, highest OI, trigger
+    +50%, targets +10 / +20) taken at 09:20, 09:30 and every 15 minutes, and which side triggered first."""
+    import premium_breakout
+
+    return premium_breakout.snapshot()
 
 
 @app.get("/api/volscan")

@@ -242,14 +242,14 @@ function VolumeSpike({ vol, stocks, list, setList, onPick, picked }) {
   </>
 }
 
-const ALL_TABS = [['nse', 'NSE'], ['watch', 'My Watchlist'], ['setup', 'Trade Setup'], ['fno', 'F&O Stocks'], ['osell', 'Option Selling'], ['trend', 'Trending Stocks'], ['bull', 'Bullish Intraday'], ['bear', 'Bearish Intraday']]
+const ALL_TABS = [['nse', 'NSE'], ['watch', 'My Watchlist'], ['pbo', 'Premium Breakout'], ['setup', 'Trade Setup'], ['fno', 'F&O Stocks'], ['osell', 'Option Selling'], ['trend', 'Trending Stocks'], ['bull', 'Bullish Intraday'], ['bear', 'Bearish Intraday']]
 // Unused Screeners page (footer link): scans moved out of the Intraday Scanner
 const UNUSED_TABS = [['common', 'Common Stocks'], ['candle', 'Candlestick'], ['chart', 'Live Chart'], ['vol', 'Volume Spike'], ['btst', 'BTST Stocks'], ['ema', 'EMA 9/21 + RSI'], ['ixsell', 'Index Option Selling'], ['iopt', 'Index Options']]
 // Extra scanners: hidden unless "More scanners" is switched on (remembered in this browser)
 const HIDDEN_TABS = []
 const BASE_TABS = ALL_TABS.filter(([v]) => !HIDDEN_TABS.includes(v))
 // Basic mode: just these four scans
-const BASIC_TABS = [['nse', 'NSE'], ['watch', 'My Watchlist'], ['setup', 'Trade Setup'], ['bull', 'Bullish Intraday'], ['bear', 'Bearish Intraday'], ['osell', 'Option Selling']]
+const BASIC_TABS = [['nse', 'NSE'], ['watch', 'My Watchlist'], ['pbo', 'Premium Breakout'], ['setup', 'Trade Setup'], ['bull', 'Bullish Intraday'], ['bear', 'Bearish Intraday'], ['osell', 'Option Selling']]
 
 // Live Chart: NSE stock candles (Yahoo) on 1m ... 1M with the indicator table; the stock list
 // follows the sector filter.
@@ -363,7 +363,7 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
   const [nseRaw, setNseTab] = useSessionState('nse.tab', 'mom')
   const nseTab = nseSub(nseRaw)
   // Volume Gainers and IPO in Gain keep their own Top 10 / 20 switch (off at first), so the shared one is hidden there
-  const sharedTop = tab !== 'watch' && !(tab === 'nse' && ['volg', 'ipo', 'oic'].includes(nseTab)) && !['iopt', 'ixsell', 'osell', 'chart', 'fno'].includes(tab)
+  const sharedTop = tab !== 'watch' && tab !== 'pbo' && !(tab === 'nse' && ['volg', 'ipo', 'oic'].includes(nseTab)) && !['iopt', 'ixsell', 'osell', 'chart', 'fno'].includes(tab)
   const [condMin, setCondMin] = useSessionState('scan.min', {})  // Bullish / Bearish Intraday, BTST: minimum conditions met (all by default)
   // Until picked by hand: the strictest score (all conditions) that has stocks, stepping down to 3 at most
   const autoMin = id => {
@@ -453,6 +453,7 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
           <div className="toolbar"><Seg value={vwSide} onChange={setVwSide} options={[{ value: 'bull', label: 'Bullish (buy side)', tone: 'up' }, { value: 'bear', label: 'Bearish (sell side)', tone: 'down' }]} />
             <label className="check-label" title="Adds: latest 3-min volume above 1.5 × the average of the 20 candles before it"><input type="checkbox" checked={vwVol} onChange={e => setVwVol(e.target.checked)} />High-volume filter</label></div>
           <ConditionScan key={vwId + resetKey} id={vwId} data={data} min={counts['min_' + vwId] ?? minFor(vwId)} setMin={v => setCondMin(m => ({ ...m, [vwId]: v }))} {...pp} /></>)
+      : tab === 'pbo' ? <PremiumBreakout />
       : tab === 'watch' ? <MyWatchlist topN={watchTop} live={live} {...pp} />
       : tab === 'nse' ? <NseTab key={'nse' + resetKey} live={live} selected={selected} bias={biasLabel} sub={nseTab} setSub={setNseTab} volgTop={volgTop} oicTop={oicTop} {...pp} />
       : tab === 'ixsell' ? <OptionOutlook live={live} onOpen={() => unused ? openOsell?.() : setTab('osell')} cardsOutside />
@@ -1532,6 +1533,52 @@ function MyWatchlist({ topN, live, onPick, picked }) {
         </tr>)}</tbody></table>
         {!shown.length && <Empty>No stock in your list matches this view right now.</Empty>}</div></>}
     <p className="muted small">EMA 5 crossing above EMA 9 is the earliest sign of a turn up; EMA 9 above EMA 21 confirms it; all three stacked (5 &gt; 9 &gt; 21) = uptrend (the reverse for down). The latest candle is still forming in market hours. Not a buy/sell signal.</p>
+  </>
+}
+
+// Premium Breakout: the "options premium breakout (GTT)" rules tracked on Nifty / Bank Nifty. Snapshots at 09:20,
+// 09:30 and every 15 minutes pick a CE and a PE (premium Rs 50-100, highest OI), set trigger = premium x 1.5,
+// targets +10 / +20 and a reference stop -10, then follow the live premium.
+const PBO_ST = {
+  waiting: ['Waiting for trigger', 'muted'], triggered: ['Triggered: rule entry', 'up strong'], t1: ['Target 1 hit', 'up strong'],
+  t2: ['Target 2 hit', 'up strong'], stopped: ['Back to reference stop', 'down strong'], cancelled: ['Cancel: other side triggered first', 'muted'],
+}
+function PremiumBreakout() {
+  const res = usePoll(() => api('/api/premium-breakout'), 30000, [])
+  const d = res.data
+  const leg = (r, k) => {
+    const x = r[k]
+    if (!x) return <tr key={r.index + k}><td className="strong">{r.index}</td><td>{k.toUpperCase()}</td><td colSpan={9} className="muted">No liquid strike with a ₹50–100 premium</td></tr>
+    const [txt, tone] = PBO_ST[x.status] || [x.status, '']
+    const when = x.status === 'triggered' ? x.hit_at : x.status === 't1' ? x.t1_at : x.status === 't2' ? x.t2_at : x.status === 'stopped' ? x.stop_at : null
+    return <tr key={r.index + k} className={r.first === k ? 'pbo-first' : undefined}>
+      <td className="strong">{r.index} <span className="muted small">{r.expiry.slice(0, 6)}</span></td>
+      <td className={k === 'ce' ? 'up' : 'down'}><b>{fmtNum(x.strike, 0)} {k.toUpperCase()}</b></td>
+      <td className="num">{fmtNum(x.premium)}</td>
+      <td className="num strong">{fmtNum(x.trigger, 1)}</td>
+      <td className="num">{fmtNum(x.t1, 1)}</td><td className="num">{fmtNum(x.t2, 1)}</td>
+      <td className="num muted">{fmtNum(x.stop, 1)}</td>
+      <td className="num">{fmtNum(x.last)}<div className="muted small">high {fmtNum(x.high)}</div></td>
+      <td className="num muted">{fmtVol(x.oi)}</td>
+      <td className={tone}>{txt}{when ? ` ${when}` : ''}{x.hit_at && x.status !== 'triggered' ? <div className="muted small">triggered {x.hit_at}</div> : null}</td>
+    </tr>
+  }
+  return <>
+    <div className="pbo-rules panel">
+      <b>Rules tracked</b>: at 09:20, 09:30 and every 15 minutes, pick a Call and a Put with a premium of ₹50–100 (the strike with the most open interest, liquid).
+      GTT buy trigger = premium × 1.5 · Target 1 = trigger + 10 · Target 2 = trigger + 20 · reference stop = trigger − 10.
+      <b> Whichever side hits its trigger first is the rule's entry; cancel the other order.</b> Turn on 🔔 Alerts → Premium Breakout for each snapshot and every trigger / target on your phone.
+      <div className="muted small">Two separate GTT orders can both trigger in a fast market unless your broker links them (OCO). A 50% jump in premium is a big move; most snapshots never trigger. A rule tracker, not a recommendation: backtest before using real money.</div>
+    </div>
+    {!d ? <Empty>{res.error || 'Loading…'}</Empty> : !d.snaps.length ? <Empty>No snapshot yet today. The first is taken at 09:20 during market hours{d.next ? ` (next: ${d.next})` : ''}.</Empty> : <>
+      <p className="muted small qualify-line"><b>{d.snaps.length}</b> snapshots today{d.next ? ` · next at ${d.next}` : ''} · premiums from the NSE option chain (mid of bid / ask), checked every minute · newest first</p>
+      {d.snaps.map(sn => <div key={sn.time} className="tbl-wrap panel trend-wrap pbo-snap">
+        <div className="pbo-head"><b>{sn.time} snapshot</b>{sn.rows.map(r => r.first ? <span key={r.index} className="small up"> · {r.index}: {r[r.first].strike} {r.first.toUpperCase()} triggered first</span> : null)}</div>
+        <table className="tbl trend-tbl">
+          <thead><tr><th>Index</th><th>Option</th><th className="num">Premium</th><th className="num" title="GTT buy trigger = premium × 1.5">Trigger</th><th className="num">T1</th><th className="num">T2</th>
+            <th className="num" title="Reference stop = trigger − 10 (the strategy leaves the stop to you)">Ref stop</th><th className="num">Now</th><th className="num">OI</th><th>Status</th></tr></thead>
+          <tbody>{sn.rows.flatMap(r => [leg(r, 'ce'), leg(r, 'pe')])}</tbody>
+        </table></div>)}</>}
   </>
 }
 
