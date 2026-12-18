@@ -242,14 +242,14 @@ function VolumeSpike({ vol, stocks, list, setList, onPick, picked }) {
   </>
 }
 
-const ALL_TABS = [['nse', 'NSE'], ['watch', 'My Watchlist'], ['pbo', 'Premium Breakout'], ['setup', 'Trade Setup'], ['fno', 'F&O Stocks'], ['osell', 'Option Selling'], ['trend', 'Trending Stocks'], ['bull', 'Bullish Intraday'], ['bear', 'Bearish Intraday']]
+const ALL_TABS = [['nse', 'NSE'], ['watch', 'My Watchlist'], ['pbo', 'Premium Breakout'], ['setup', 'Trade Setup'], ['fno', 'F&O Stocks'], ['osell', 'Option Selling'], ['trend', 'Trending Stocks']]
 // Unused Screeners page (footer link): scans moved out of the Intraday Scanner
 const UNUSED_TABS = [['common', 'Common Stocks'], ['candle', 'Candlestick'], ['chart', 'Live Chart'], ['vol', 'Volume Spike'], ['btst', 'BTST Stocks'], ['ema', 'EMA 9/21 + RSI'], ['ixsell', 'Index Option Selling'], ['iopt', 'Index Options']]
 // Extra scanners: hidden unless "More scanners" is switched on (remembered in this browser)
 const HIDDEN_TABS = []
 const BASE_TABS = ALL_TABS.filter(([v]) => !HIDDEN_TABS.includes(v))
 // Basic mode: just these four scans
-const BASIC_TABS = [['nse', 'NSE'], ['watch', 'My Watchlist'], ['pbo', 'Premium Breakout'], ['setup', 'Trade Setup'], ['bull', 'Bullish Intraday'], ['bear', 'Bearish Intraday'], ['osell', 'Option Selling']]
+const BASIC_TABS = [['nse', 'NSE'], ['watch', 'My Watchlist'], ['pbo', 'Premium Breakout'], ['setup', 'Trade Setup'], ['osell', 'Option Selling']]
 
 // Live Chart: NSE stock candles (Yahoo) on 1m ... 1M with the indicator table; the stock list
 // follows the sector filter.
@@ -331,8 +331,8 @@ function StockLive({ stocks, selected, bias, nifty }) {
 export function BiasBanner({ bias, onPick }) {
   const label = bias?.label
   const tone = label === 'BULLISH' ? 'bull' : label === 'BEARISH' ? 'bear' : 'neutral'
-  const fit = label === 'BULLISH' ? [['trend', 'Trending Stocks (Bullish)'], ['bull', 'Bullish Intraday']]
-    : label === 'BEARISH' ? [['trend', 'Trending Stocks (Bearish)'], ['bear', 'Bearish Intraday']] : null
+  const fit = label === 'BULLISH' ? [['trend', 'Trending Stocks (Bullish)']]
+    : label === 'BEARISH' ? [['trend', 'Trending Stocks (Bearish)']] : null
   return <div className={'bias-banner ' + tone}>
     <span className={'bias-pill ' + tone}>Market Bias: {label || 'N/A'}{isNum(bias?.score) ? ` (${bias.score > 0 ? '+' : ''}${bias.score})` : ''}</span>
     <span className="bias-text">{fit ? <>Intraday Scanner tabs aligned with the market: {fit.map(([id, l], i) => <React.Fragment key={id}>{i ? ' · ' : ''}<button className="link-btn" onClick={() => onPick(id)} title="Open in Intraday Scanner">{l}</button></React.Fragment>)}</>
@@ -345,7 +345,7 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
   const [more, setMore] = usePersistentState('scans.more', false)  // show BTST, Index Options, Volume Spike, EMA 9/21 + RSI, Candlestick
   const TABS = unused ? UNUSED_TABS : basic ? BASIC_TABS : more ? ALL_TABS : BASE_TABS
   const [tabRaw, setTab] = useSessionState(unused ? 'unused.tab' : 'scans.tab', unused ? 'common' : 'setup')  // Trade Setup is the first tab
-  const tab = TABS.some(([v]) => v === tabRaw) ? tabRaw : unused ? 'common' : basic ? (sideFromBias(live?.bias) === 'bear' ? 'bear' : 'bull') : 'setup'  // a hidden tab opens the default one
+  const tab = TABS.some(([v]) => v === tabRaw) ? tabRaw : unused ? 'common' : basic ? 'nse' : 'setup'  // a hidden tab opens the default one
   useEffect(() => { if (chartReq && unused) setTab('chart') }, [chartReq])  // chart icon clicked on a stock
   const base = useTrendSettings()
   // Bullish/Bearish follows the Market Bias until the user picks one by hand
@@ -923,6 +923,25 @@ function OptionSelling({ data, live }) {
   const sp = { sort, setSort }
   const K = isWait ? { label: 'Waiting', strat: 'Wait for confirmation', tone: 'amber', what: 'watch them, do not sell yet.' } : OS_KIND[kind]
   const evIn = shown.filter(r => E[r.symbol])
+  // Bookmark: ☆ adds the stock to My Watchlist (same list, saved in this browser)
+  const [watchText, setWatchText] = usePersistentState('watch.list', '')
+  const watched = useMemo(() => new Set(watchText.toUpperCase().split(/[\s,;]+/).map(t => t.split(':').pop()).filter(Boolean)), [watchText])
+  const toggleWatch = sym => setWatchText(t => watched.has(sym)
+    ? t.split(/[\s,;]+/).filter(x => x && x.toUpperCase().split(':').pop() !== sym).join(', ')
+    : (t.trim() ? t.trim().replace(/[,\s]+$/, '') + ', ' : '') + 'NSE:' + sym)
+  // Sector summary: each sector's move today and its option-selling signals (same filters as the list)
+  const secPct = useMemo(() => Object.fromEntries((live?.sectors || []).map(x => [x.label, x.quote?.pct_prev])), [live])
+  const summary = useMemo(() => {
+    const m = {}
+    for (const r of topPass(all)) {
+      if (!r.sector) continue
+      const k = r.kind && r.score >= minScore ? r.kind : r.near ? 'wait' : null
+      if (!k) continue
+      ;(m[r.sector] = m[r.sector] || { range: [], bull: [], bear: [], wait: [] })[k].push(r.symbol)
+    }
+    return Object.entries(m).map(([sec, g]) => ({ sec, pct: secPct[sec], ...g, n: g.range.length + g.bull.length + g.bear.length + g.wait.length }))
+      .sort((a, c) => Math.abs(c.pct ?? 0) - Math.abs(a.pct ?? 0))
+  }, [all, minScore, secPct, topPass])
   return <>
     <div className="toolbar">
       <Seg value={kind} onChange={setManual} options={[...['range', 'bull', 'bear'].map(k => ({ value: k, tone: OS_KIND[k].tone === 'neutral' ? undefined : OS_KIND[k].tone,
@@ -935,6 +954,16 @@ function OptionSelling({ data, live }) {
     <div className="os-chips" role="group" aria-label="Sector">
       {['', ...sectors].map(x => <button key={x || 'all'} className={'os-chip' + (sector === x ? ' on' : '')} onClick={() => setSector(x)}>{x || 'All'}</button>)}
     </div>
+    {summary.length > 0 && <details className="panel os-summary" open><summary><b>Sector summary</b> <span className="muted small">today's sector move and its option-selling signals · tap a sector to filter</span></summary>
+      <div className="os-sum-grid">{summary.map(x => <button key={x.sec} className={'os-sum' + (sector === x.sec ? ' on' : '')} onClick={() => setSector(sector === x.sec ? '' : x.sec)}>
+        <div><b>{x.sec}</b> {isNum(x.pct) && <span className={x.pct > 0 ? 'up' : x.pct < 0 ? 'down' : ''}>{x.pct > 0 ? '+' : ''}{x.pct.toFixed(2)}%</span>}</div>
+        {x.bull.length > 0 && <div className="small"><span className="up">● Bull Put:</span> {x.bull.join(', ')}</div>}
+        {x.bear.length > 0 && <div className="small"><span className="down">● Bear Call:</span> {x.bear.join(', ')}</div>}
+        {x.range.length > 0 && <div className="small"><span className="accent">● Iron Condor:</span> {x.range.join(', ')}</div>}
+        {x.wait.length > 0 && <div className="small"><span className="amber">● Waiting:</span> {x.wait.join(', ')}</div>}
+      </button>)}</div>
+      <p className="muted small">Built from this page's own data. It does not say why a sector moved: check the news yourself.</p>
+    </details>}
     {ev.data && <div className={'os-events ' + (evIn.length ? 'warn' : 'ok')}>
       {evIn.length ? <>⚠️ <b>{evIn.length} stock{evIn.length > 1 ? 's' : ''} in this list {evIn.length > 1 ? 'have' : 'has'} a corporate event before the {expTxt} expiry</b> (marked ⚠️ below): {evIn.slice(0, 4).map(r => r.symbol).join(', ')}{evIn.length > 4 ? '…' : ''}. A results day or dividend can gap the stock through your strikes.</>
         : <>✅ No corporate events (results / board meeting / dividend / bonus / split) for the stocks in this list before the {expTxt} expiry · from NSE, checked every few hours</>}
@@ -957,7 +986,9 @@ function OptionSelling({ data, live }) {
           <th />
         </tr></thead>
         <tbody>{shown.map(r => [<tr key={r.symbol} onClick={() => !isWait && setOpen(open === r.symbol ? '' : r.symbol)} className={open === r.symbol ? 'active' : undefined}>
-          <td><StockLink symbol={r.symbol} company={r.company} className="strong" /><TopTag symbol={r.symbol} />
+          <td><button className={'os-star' + (watched.has(r.symbol) ? ' on' : '')} onClick={e => { e.stopPropagation(); toggleWatch(r.symbol) }}
+              title={watched.has(r.symbol) ? 'In My Watchlist: tap to remove' : 'Add to My Watchlist'} aria-label="Bookmark">{watched.has(r.symbol) ? '★' : '☆'}</button>
+            <StockLink symbol={r.symbol} company={r.company} className="strong" /><TopTag symbol={r.symbol} />
             {E[r.symbol] && <span className="os-ev" title={'Corporate event before expiry: ' + evTxt(E[r.symbol])}>⚠️ {E[r.symbol][0].what.replace(/^Ex-date: /, '').split(/[/(]/)[0].trim()}</span>}
             <span className="setup-dots">{OS_CHECKS.map(([k, d], i) => <i key={k} className={r.res[i] ? 'ok' : ''} title={(r.res[i] ? '✓ ' : '✗ ') + d} />)}</span></td>
           <td><button className="link-btn muted" title={`Show only ${r.sector}`} onClick={e => { e.stopPropagation(); setSector(r.sector) }}>{r.sector || '—'}</button></td>

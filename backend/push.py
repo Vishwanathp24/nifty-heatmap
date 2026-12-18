@@ -74,7 +74,7 @@ def send_all(title, body, tag="nse-bias", screen=None):
             _save()
 
 
-SCREENS = {"pbo": "Premium Breakout (Nifty / Bank Nifty options)", "iorb": "Index ORB", "intraday": "Bullish / Bearish Intraday",
+SCREENS = {"pbo": "Premium Breakout (Nifty / Bank Nifty options)", "iorb": "Index ORB",
            "orb": "ORB Scanner", "nse": "NSE (Change in OI, Volume Gainers, Gainers / Losers)", "trend": "Trending Stocks",
            "setup": "Trade Setup", "unused": "Unused Screeners"}
 

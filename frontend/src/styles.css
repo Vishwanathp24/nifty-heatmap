@@ -1946,3 +1946,10 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
 .pbo-rules { padding: 10px 14px; margin-bottom: 10px; font-size: 13px; line-height: 1.5 }
 .pbo-snap { margin-bottom: 12px } .pbo-head { padding: 8px 12px; font-size: 13px }
 .pbo-first td { background: var(--up-bg) }
+/* Option Selling: sector summary, bookmark */
+.os-summary { padding: 8px 12px; margin-bottom: 10px } .os-summary summary { cursor: pointer }
+.os-sum-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; margin: 8px 0 }
+.os-sum { font: inherit; text-align: left; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--ink); cursor: pointer; display: grid; gap: 3px }
+.os-sum.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink) }
+.os-star { font: inherit; font-size: 16px; line-height: 1; background: none; border: 0; padding: 0 6px 0 0; cursor: pointer; color: var(--muted) }
+.os-star.on { color: var(--amber) }

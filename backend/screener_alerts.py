@@ -72,8 +72,6 @@ def _vwap(r, bull):
 
 
 CHECKS = [  # (screen, key, title, test)
-    ("intraday", "bull", "🟢 Bullish Intraday", lambda r: _intraday(r, True)),
-    ("intraday", "bear", "🔴 Bearish Intraday", lambda r: _intraday(r, False)),
 ]
 ORB_STATES = {"extended": "breakout", "held": "pullback held", "failed": "failed"}
 RNG = {5: "5 Min", 15: "15 Min", 30: "30 Min", 60: "1 Hour"}
