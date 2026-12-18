@@ -249,7 +249,7 @@ const UNUSED_TABS = [['common', 'Common Stocks'], ['candle', 'Candlestick'], ['c
 const HIDDEN_TABS = []
 const BASE_TABS = ALL_TABS.filter(([v]) => !HIDDEN_TABS.includes(v))
 // Basic mode: just these four scans
-const BASIC_TABS = [['nse', 'NSE'], ['watch', 'My Watchlist'], ['bull', 'Bullish Intraday'], ['bear', 'Bearish Intraday'], ['osell', 'Option Selling']]
+const BASIC_TABS = [['nse', 'NSE'], ['watch', 'My Watchlist'], ['setup', 'Trade Setup'], ['bull', 'Bullish Intraday'], ['bear', 'Bearish Intraday'], ['osell', 'Option Selling']]
 
 // Live Chart: NSE stock candles (Yahoo) on 1m ... 1M with the indicator table; the stock list
 // follows the sector filter.
