@@ -899,6 +899,55 @@ def ema_watch_api(symbols: str = "", tf: str = "15m"):
     return ema_watch.scan(symbols, tf)
 
 
+def _monthly_expiry(today):
+    """NSE stock F&O monthly expiry: the last Tuesday of the month (next month's once this one has passed)."""
+    import calendar
+    from datetime import date, timedelta as _td
+    y, m = today.year, today.month
+    for _ in range(2):
+        last = date(y, m, calendar.monthrange(y, m)[1])
+        exp = last - _td(days=(last.weekday() - 1) % 7)
+        if exp >= today:
+            return exp
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    return exp
+
+
+def _fo_events_build():
+    from datetime import date, datetime as _dt
+    today = _dt.now(ZoneInfo("Asia/Kolkata")).date()
+    exp = _monthly_expiry(today)
+    out = []
+
+    def add(sym, d, what):
+        try:
+            dd = _dt.strptime(d, "%d-%b-%Y").date()
+        except (TypeError, ValueError):
+            return
+        if today <= dd <= exp and sym:
+            out.append({"symbol": sym, "date": dd.isoformat(), "what": what})
+    try:
+        for x in sources.nse.get(sources.NSE_API + "event-calendar") or []:
+            add(x.get("symbol"), x.get("date"), (x.get("purpose") or "Board meeting").strip())
+    except sources.SourceError:
+        pass
+    try:
+        q = f"corporates-corporateActions?index=equities&from_date={today:%d-%m-%Y}&to_date={exp:%d-%m-%Y}"
+        for x in sources.nse.get(sources.NSE_API + q) or []:
+            add(x.get("symbol"), x.get("exDate"), "Ex-date: " + (x.get("subject") or "corporate action").strip())
+    except sources.SourceError:
+        pass
+    out.sort(key=lambda e: (e["date"], e["symbol"]))
+    return {"expiry": exp.isoformat(), "events": out, "at": time.time()}
+
+
+@app.get("/api/fo-events")
+def fo_events_api():
+    """Option Selling: corporate events (results / board meetings, dividends, bonus, splits) from today up to the
+    monthly F&O expiry, from NSE's event calendar and corporate actions. Refreshed every 6 hours."""
+    return swr("fo_events", 6 * 3600, _fo_events_build)
+
+
 @app.get("/api/volscan")
 def volscan():
     """Intraday Scanner > Volume Spike: today's volume vs SMA(volume, 20) for F&O / Nifty 50 / 500 / Midcap / Smallcap."""

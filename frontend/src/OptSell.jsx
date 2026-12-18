@@ -23,6 +23,22 @@ export function osRegime(r) {
   if (lt(d.close, d.sma20) && lt(h.ema9, h.ema21) && d.rsi >= 30 && d.rsi <= 50 && (r.pct_prev ?? 0) < 0.5) return 'bear'
   return null
 }
+// "Wait for confirmation": no clean regime yet, but one side is one condition short. Returns the side and what is missing.
+export function osNear(r) {
+  const d = r.daily || {}, h = r.tf60 || {}, p = r.pct_prev ?? 0
+  if (!isNum(d.rsi) || !isNum(h.adx)) return null
+  const sides = {
+    range: [['hourly ADX under 20', h.adx < 20], ['daily RSI 40–60', d.rsi >= 40 && d.rsi <= 60], ['move under 1.5% today', Math.abs(p) < 1.5]],
+    bull: [['close above the 20-day average', gt(d.close, d.sma20)], ['hourly 9 EMA above 21 EMA', gt(h.ema9, h.ema21)], ['daily RSI 50–70', d.rsi >= 50 && d.rsi <= 70], ['not falling today', p > -0.5]],
+    bear: [['close below the 20-day average', lt(d.close, d.sma20)], ['hourly 9 EMA below 21 EMA', lt(h.ema9, h.ema21)], ['daily RSI 30–50', d.rsi >= 30 && d.rsi <= 50], ['not rising today', p < 0.5]],
+  }
+  let best = null
+  for (const [k, conds] of Object.entries(sides)) {
+    const miss = conds.filter(c => !c[1]).map(c => c[0])
+    if (miss.length === 1 && (!best || conds.length > best.total)) best = { side: k, missing: miss, total: conds.length }
+  }
+  return best
+}
 export const OS_CHECKS = [
   ['Regime', 'A clear regime: range-bound, or a steady up / down trend', (r, k) => !!k],
   ['Liquid', 'Volume at least 0.8× its 5-day average (options easier to enter and exit)', r => isNum(r.vol_ratio) && r.vol_ratio >= 0.8],

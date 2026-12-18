@@ -5,7 +5,7 @@ import Trend, { trendMins, trendNeed, trendRows, useTrendSettings } from './Tren
 import { SectorMulti, StockDrawer } from './Scanner.jsx'
 import { INDIA, OptionsBoard } from './CryptoOptions.jsx'
 import { ChartView } from './Chart.jsx'
-import { OS_CHECKS, OS_KIND, OsPlan, osRegime } from './OptSell.jsx'
+import { OS_CHECKS, OS_KIND, OsPlan, osNear, osRegime } from './OptSell.jsx'
 import { OptionOutlook } from './Outlook.jsx'
 
 // Condition scans modelled on the Chartink screens the user follows. "Daily" = today's
@@ -242,14 +242,14 @@ function VolumeSpike({ vol, stocks, list, setList, onPick, picked }) {
   </>
 }
 
-const ALL_TABS = [['nse', 'NSE'], ['watch', 'My Watchlist'], ['setup', 'Trade Setup'], ['fno', 'F&O Stocks'], ['osell', 'Option Selling'], ['trend', 'Trending Stocks'], ['bull', 'Bullish Intraday'], ['bear', 'Bearish Intraday'], ['m5', '5 Min Momentum'], ['vwap', 'VWAP Pullback'], ['vol5', 'Volume > 5 Days']]
+const ALL_TABS = [['nse', 'NSE'], ['watch', 'My Watchlist'], ['setup', 'Trade Setup'], ['fno', 'F&O Stocks'], ['osell', 'Option Selling'], ['trend', 'Trending Stocks'], ['bull', 'Bullish Intraday'], ['bear', 'Bearish Intraday']]
 // Unused Screeners page (footer link): scans moved out of the Intraday Scanner
 const UNUSED_TABS = [['common', 'Common Stocks'], ['candle', 'Candlestick'], ['chart', 'Live Chart'], ['vol', 'Volume Spike'], ['btst', 'BTST Stocks'], ['ema', 'EMA 9/21 + RSI'], ['ixsell', 'Index Option Selling'], ['iopt', 'Index Options']]
 // Extra scanners: hidden unless "More scanners" is switched on (remembered in this browser)
 const HIDDEN_TABS = []
 const BASE_TABS = ALL_TABS.filter(([v]) => !HIDDEN_TABS.includes(v))
 // Basic mode: just these four scans
-const BASIC_TABS = [['nse', 'NSE'], ['watch', 'My Watchlist'], ['bull', 'Bullish Intraday'], ['bear', 'Bearish Intraday'], ['m5', '5 Min Momentum'], ['vwap', 'VWAP Pullback'], ['vol5', 'Volume > 5 Days'], ['osell', 'Option Selling']]
+const BASIC_TABS = [['nse', 'NSE'], ['watch', 'My Watchlist'], ['bull', 'Bullish Intraday'], ['bear', 'Bearish Intraday'], ['osell', 'Option Selling']]
 
 // Live Chart: NSE stock candles (Yahoo) on 1m ... 1M with the indicator table; the stock list
 // follows the sector filter.
@@ -899,50 +899,74 @@ function OptionSelling({ data, live }) {
   const [sort, setSort] = useState({ key: 'score', dir: 'desc' })
   const topPass = useTopPass()
   const L = lots.data?.lots || {}
+  // Corporate events (results / dividend / bonus / split ...) up to the monthly expiry, from NSE
+  const ev = usePoll(() => api('/api/fo-events'), 3600000, [])
+  const E = useMemo(() => { const m = {}; for (const e of ev.data?.events || []) (m[e.symbol] = m[e.symbol] || []).push(e); return m }, [ev.data])
+  const expTxt = ev.data?.expiry ? new Date(ev.data.expiry + 'T12:00:00+05:30').toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : null
+  const evTxt = es => es.map(e => `${new Date(e.date + 'T12:00:00+05:30').toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}: ${e.what}`).join(' · ')
+  // Sector chips (on top of the shared Sector filter)
+  const [sector, setSector] = useSessionState('os.sector', '')
   const all = useMemo(() => withLive(data.rows, live).filter(r => r.fo && r.daily && r.tf60).map(r => {
-    const k = osRegime(r), res = OS_CHECKS.map(([, , f]) => !!f(r, k))
-    return { ...r, kind: k, res, score: res.filter(Boolean).length, lot: L[r.symbol] ?? null, drsi: r.daily?.rsi, hadx: r.tf60?.adx }
+    const k = osRegime(r), res = OS_CHECKS.map(([, , f]) => !!f(r, k)), near = k ? null : osNear(r)
+    return { ...r, kind: k, near, res, score: res.filter(Boolean).length, lot: L[r.symbol] ?? null, drsi: r.daily?.rsi, hadx: r.tf60?.adx }
   }), [data, live, L])
-  const n = k => topPass(all.filter(r => r.kind === k && r.score >= minScore)).length
-  const shown = topPass(sortRows(all.filter(r => r.kind === kind && r.score >= minScore), sort.key, sort.dir))
+  const sectors = useMemo(() => [...new Set(all.map(r => r.sector).filter(Boolean))].sort(), [all])
+  const inSector = r => !sector || r.sector === sector
+  const isWait = kind === 'wait'
+  const fits = (r, k) => k === 'wait' ? !!r.near : r.kind === k && r.score >= minScore
+  const n = k => topPass(all.filter(r => inSector(r) && fits(r, k))).length
+  const shown = topPass(sortRows(all.filter(r => inSector(r) && fits(r, kind)), sort.key, sort.dir))
   const sp = { sort, setSort }
-  const K = OS_KIND[kind]
+  const K = isWait ? { label: 'Waiting', strat: 'Wait for confirmation', tone: 'amber', what: 'watch them, do not sell yet.' } : OS_KIND[kind]
+  const evIn = shown.filter(r => E[r.symbol])
   return <>
     <div className="toolbar">
-      <Seg value={kind} onChange={setManual} options={['range', 'bull', 'bear'].map(k => ({ value: k, tone: OS_KIND[k].tone === 'neutral' ? undefined : OS_KIND[k].tone,
-        label: <>{OS_KIND[k].strat} <span className="count">{n(k)}</span></> }))} />
+      <Seg value={kind} onChange={setManual} options={[...['range', 'bull', 'bear'].map(k => ({ value: k, tone: OS_KIND[k].tone === 'neutral' ? undefined : OS_KIND[k].tone,
+        label: <>{OS_KIND[k].strat} <span className="count">{n(k)}</span></> })), { value: 'wait', tone: 'amber', label: <>Wait for confirmation <span className="count">{n('wait')}</span></> }]} />
       {!manual && <span className="muted small">follows Market Bias ({biasNote(live?.bias)})</span>}
-      <label className="check-label">Min score <select value={minScore} onChange={e => setMinScore(Number(e.target.value))}>{[4, 5, 6].map(v => <option key={v} value={v}>{v} of 6</option>)}</select></label>
+      {!isWait && <label className="check-label">Min score <select value={minScore} onChange={e => setMinScore(Number(e.target.value))}>{[4, 5, 6].map(v => <option key={v} value={v}>{v} of 6</option>)}</select></label>}
       <CopyTv symbols={shown.map(r => r.symbol)} />
     </div>
-    <p className="muted small qualify-line"><b>{shown.length}</b> F&amp;O stocks look <b>{K.label.toLowerCase()}</b> and pass at least {minScore} of 6 option-selling checks → <b>{K.strat}</b>: {K.what} Click a stock for its strike plan.</p>
+    <div className="os-chips" role="group" aria-label="Sector">
+      {['', ...sectors].map(x => <button key={x || 'all'} className={'os-chip' + (sector === x ? ' on' : '')} onClick={() => setSector(x)}>{x || 'All'}</button>)}
+    </div>
+    {ev.data && <div className={'os-events ' + (evIn.length ? 'warn' : 'ok')}>
+      {evIn.length ? <>⚠️ <b>{evIn.length} stock{evIn.length > 1 ? 's' : ''} in this list {evIn.length > 1 ? 'have' : 'has'} a corporate event before the {expTxt} expiry</b> (marked ⚠️ below): {evIn.slice(0, 4).map(r => r.symbol).join(', ')}{evIn.length > 4 ? '…' : ''}. A results day or dividend can gap the stock through your strikes.</>
+        : <>✅ No corporate events (results / board meeting / dividend / bonus / split) for the stocks in this list before the {expTxt} expiry · from NSE, checked every few hours</>}
+    </div>}
+    {isWait ? <p className="muted small qualify-line"><b>{shown.length}</b> F&amp;O stocks{sector ? ` in ${sector}` : ''} are <b>one condition short</b> of a clean regime: {K.what} The Needs column says what would confirm it.</p>
+      : <p className="muted small qualify-line"><b>{shown.length}</b> F&amp;O stocks{sector ? ` in ${sector}` : ''} look <b>{K.label.toLowerCase()}</b> and pass at least {minScore} of 6 option-selling checks → <b>{K.strat}</b>: {K.what} Click a stock for its strike plan.</p>}
     <div className="tbl-wrap panel trend-wrap">
       <table className="tbl trend-tbl pickable setup-tbl">
         <thead><tr>
           <SortTh label="Symbol" k="symbol" {...sp} defaultDir="asc" />
+          <SortTh label="Sector" k="sector" {...sp} defaultDir="asc" />
           <SortTh label="LTP" k="ltp" {...sp} num />
           <SortTh label="Chg %" k="pct_prev" {...sp} num />
           <SortTh label="Score" k="score" {...sp} num title="How many of the 6 option-selling checks pass" />
           <SortTh label="Daily RSI" k="drsi" {...sp} num />
           <SortTh label="1H ADX" k="hadx" {...sp} num title="Hourly trend strength: under 20 = sideways" />
           <SortTh label="Lot" k="lot" {...sp} num />
-          <th>Structure</th>
+          <th>{isWait ? 'Needs' : 'Structure'}</th>
           <th />
         </tr></thead>
-        <tbody>{shown.map(r => [<tr key={r.symbol} onClick={() => setOpen(open === r.symbol ? '' : r.symbol)} className={open === r.symbol ? 'active' : undefined}>
+        <tbody>{shown.map(r => [<tr key={r.symbol} onClick={() => !isWait && setOpen(open === r.symbol ? '' : r.symbol)} className={open === r.symbol ? 'active' : undefined}>
           <td><StockLink symbol={r.symbol} company={r.company} className="strong" /><TopTag symbol={r.symbol} />
+            {E[r.symbol] && <span className="os-ev" title={'Corporate event before expiry: ' + evTxt(E[r.symbol])}>⚠️ {E[r.symbol][0].what.replace(/^Ex-date: /, '').split(/[/(]/)[0].trim()}</span>}
             <span className="setup-dots">{OS_CHECKS.map(([k, d], i) => <i key={k} className={r.res[i] ? 'ok' : ''} title={(r.res[i] ? '✓ ' : '✗ ') + d} />)}</span></td>
+          <td><button className="link-btn muted" title={`Show only ${r.sector}`} onClick={e => { e.stopPropagation(); setSector(r.sector) }}>{r.sector || '—'}</button></td>
           <td className="num">{fmtNum(r.ltp)}</td>
           <td className={'num ' + (r.pct_prev > 0 ? 'up' : r.pct_prev < 0 ? 'down' : '')}>{isNum(r.pct_prev) ? (r.pct_prev > 0 ? '+' : '') + r.pct_prev.toFixed(2) + '%' : '—'}</td>
           <td className="num strong">{r.score}/6</td>
           <td className="num">{fmtNum(r.drsi, 1)}</td>
           <td className="num">{fmtNum(r.hadx, 1)}</td>
           <td className="num">{r.lot ?? '—'}</td>
-          <td><span className={'cp-pill ' + (K.tone === 'up' ? 'bull' : K.tone === 'down' ? 'bear' : '')}>{K.strat}</span></td>
-          <td className="muted small">{open === r.symbol ? '▲ hide plan' : '▼ strike plan'}</td>
-        </tr>, open === r.symbol && <tr key={r.symbol + '-plan'} className="os-plan-row"><td colSpan={9}><OsPlan r={r} kind={kind} lot={r.lot} /></td></tr>])}</tbody>
+          <td>{isWait ? <span className="small">{OS_KIND[r.near.side].strat}: needs <b>{r.near.missing[0]}</b></span>
+            : <span className={'cp-pill ' + (K.tone === 'up' ? 'bull' : K.tone === 'down' ? 'bear' : '')}>{K.strat}</span>}</td>
+          <td className="muted small">{isWait ? '' : open === r.symbol ? '▲ hide plan' : '▼ strike plan'}</td>
+        </tr>, !isWait && open === r.symbol && <tr key={r.symbol + '-plan'} className="os-plan-row"><td colSpan={10}><OsPlan r={r} kind={kind} lot={r.lot} /></td></tr>])}</tbody>
       </table>
-      {!shown.length && <Empty>No F&amp;O stock fits a {K.strat.toLowerCase()} with {minScore}+ checks right now.</Empty>}
+      {!shown.length && <Empty>{isWait ? 'No F&O stock is one condition away right now.' : `No F&O stock fits a ${K.strat.toLowerCase()} with ${minScore}+ checks${sector ? ' in ' + sector : ''} right now.`}</Empty>}
     </div>
     <details className="panel cp-help setup-checks" open><summary><b>The 6 checks</b> <span className="muted small">(dots next to each stock, left to right)</span></summary>
       <ol>{OS_CHECKS.map(([k, d], i) => <li key={k}><span className="setup-ck"><i className="ok" />{i + 1}. {k}</span> {d}.</li>)}</ol>
@@ -956,7 +980,7 @@ function OptionSelling({ data, live }) {
     </ul></details>
     <details className="panel cp-help"><summary><b>Option-selling checklist (read before every trade)</b></summary><ul>
       <li><b>Defined risk only:</b> naked (unhedged) selling has unlimited loss and needs ₹1–2 lakh+ margin per lot. Spreads cap the loss and need far less margin.</li>
-      <li><b>No events inside the expiry:</b> check results dates, AGMs, dividends and big news before selling. A results gap can blow through any strike. (This screen cannot see the corporate calendar.)</li>
+      <li><b>No events inside the expiry:</b> check results dates, AGMs, dividends and big news before selling. A results gap can blow through any strike. (The banner above checks NSE's corporate calendar up to the monthly expiry; still glance at the news.)</li>
       <li><b>Size by max loss:</b> keep the max loss of one trade under 1–2% of your capital, and total open risk under 5–6%.</li>
       <li><b>Sell when premiums are rich:</b> higher implied volatility (IV) = more credit for the same distance. Compare the stock's ATM IV with its usual level and with India VIX.</li>
       <li><b>Take profit early:</b> booking 50–70% of the credit and moving on is how sellers keep a high win rate.</li>

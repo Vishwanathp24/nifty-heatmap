@@ -1934,3 +1934,10 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
 .watch-input textarea { width: 100%; min-height: 48px; resize: vertical; font-family: var(--mono); font-size: 12.5px }
 .cue-arrow { display: inline-flex; align-items: center; justify-content: center; margin-left: 8px; width: 22px; height: 22px; border-radius: 50%; font-size: 11px; vertical-align: 4px }
 .cue-arrow.up { background: var(--up-bg); color: var(--up) } .cue-arrow.down { background: var(--down-bg); color: var(--down) }
+/* Option Selling: sector chips, corporate-events banner */
+.os-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px }
+.os-chip { font: inherit; font-size: 12.5px; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--panel); color: var(--ink); cursor: pointer }
+.os-chip.on { background: var(--ink); color: var(--panel); border-color: var(--ink) }
+.os-events { padding: 8px 12px; border-radius: 10px; margin: 0 0 10px; font-size: 13px }
+.os-events.ok { background: var(--up-bg); color: #14532D } .os-events.warn { background: var(--amber-bg); color: #6d4a12 }
+.os-ev { margin-left: 6px; font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--amber-bg); color: #6d4a12; white-space: nowrap }
