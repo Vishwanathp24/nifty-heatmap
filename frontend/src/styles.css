@@ -1953,3 +1953,4 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
 .os-sum.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink) }
 .os-star { font: inherit; font-size: 16px; line-height: 1; background: none; border: 0; padding: 0 6px 0 0; cursor: pointer; color: var(--muted) }
 .os-star.on { color: var(--amber) }
+.os-wd-help table { max-width: 620px; margin: 6px 0 }

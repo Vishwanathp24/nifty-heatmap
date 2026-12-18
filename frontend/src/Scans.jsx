@@ -1007,6 +1007,22 @@ function OptionSelling({ data, live }) {
       </table>
       {!shown.length && <Empty>{isWait ? 'No F&O stock is one condition away right now.' : `No F&O stock fits a ${K.strat.toLowerCase()} with ${minScore}+ checks${sector ? ' in ' + sector : ''} right now.`}</Empty>}
     </div>
+    <details className="panel cp-help os-wd-help"><summary><b>What is W / D?</b> <span className="muted small">(the trend-fit scores next to each stock)</span></summary>
+      <p>Two scores out of 100 showing how well the stock's trend fits the suggested structure: <b>W = Weekly</b> (weekly candles, the bigger picture over the last few months) and <b>D = Daily</b> (daily candles, the last few weeks).</p>
+      <table className="tbl compact"><thead><tr><th>Bull Put Spread check</th><th className="num">Points</th></tr></thead><tbody>
+        <tr><td>Price above its average (D: 20-day · W: 10-week)</td><td className="num">30</td></tr>
+        <tr><td>Fast average above slow (D: 9 over 21 EMA · W: 5 over 10-week EMA)</td><td className="num">25</td></tr>
+        <tr><td>RSI between 50 and 70: strong, not overheated</td><td className="num">25</td></tr>
+        <tr><td>Price near the top of its recent range (D: 20 days · W: 26 weeks)</td><td className="num">20</td></tr>
+      </tbody></table>
+      <p><b>Bear Call Spread</b> is the mirror image (below the averages, RSI 30–50, near the bottom of the range). <b>Iron Condor</b> rewards a calm stock: RSI near 50 (35), price in the middle of its range (35) and a small recent move (30).</p>
+      <ul>
+        <li><span className="up strong">Green 70+</span> = strong fit · <span className="amber strong">Amber 40–69</span> = partial · <span className="muted strong">Grey under 40</span> = weak.</li>
+        <li><b>Both high</b> (e.g. W:100 D:100): the trend backs the trade on both timeframes.</li>
+        <li><b>Low W, decent D</b> (e.g. W:10 D:75 on a Bear Call): only a short-term move against a different weekly trend, so riskier.</li>
+      </ul>
+      <p className="muted small">The site's own transparent formula (not another app's), a guide only and not a buy or sell signal. Hover a W / D cell for both numbers.</p>
+    </details>
     <details className="panel cp-help setup-checks" open><summary><b>The 6 checks</b> <span className="muted small">(dots next to each stock, left to right)</span></summary>
       <ol>{OS_CHECKS.map(([k, d], i) => <li key={k}><span className="setup-ck"><i className="ok" />{i + 1}. {k}</span> {d}.</li>)}</ol>
       <p className="muted small"><b>Regime:</b> Range-bound = hourly ADX under 20, daily RSI 40–60, less than 1.5% move today. Bullish = daily close above its 20-day average, hourly 9 EMA above 21 EMA, daily RSI 50–70. Bearish = the mirror. Anything else: no clear regime, so no trade.</p>
