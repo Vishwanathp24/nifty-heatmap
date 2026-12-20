@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { CopyTv, Empty, Seg, SortTh, StockLink, TopTag, useTopPass, Y52Td, Y52Th } from './components.jsx'
+import { CopyTv, Empty, NEAR52_HIGH, NEAR52_LOW, NEAR52_OPTS, near52, Seg, SortTh, StockLink, TopTag, useTopPass, Y52Td, Y52Th } from './components.jsx'
 import { fmtNum, hhmmTo12, isNum, sortRows, useSessionState } from './lib.js'
 
 // Indicator checks per timeframe. Bullish: price above VWAP / EMA 5 / EMA 9,
@@ -84,10 +84,22 @@ export function useTrendSettings(prefix = 'trend') {
 
 // crypto: link(row) renders the symbol link and hides the F&O / All switch
 // min / setMin (stocks): Min score dropdown instead of the "all conditions" checkbox.
+// Trend vs the 52-week range (crypto Trending: coins carry from_high_1y / from_low_1y)
+function trend52(bull, fh, fl) {
+  const nh = isNum(fh) && fh >= -NEAR52_HIGH, nl = isNum(fl) && fl <= NEAR52_LOW
+  if (bull && nh) return { rank: 1, tone: 'up', text: '▲ Uptrend near 52W high', tip: `Trending up within ${NEAR52_HIGH}% of its 52-week high` }
+  if (!bull && nl) return { rank: 1, tone: 'down', text: '▼ Downtrend near 52W low', tip: `Trending down within ${NEAR52_LOW}% of its 52-week low` }
+  if (bull && nl) return { rank: 2, tone: 'up', text: '▲ Turning up near 52W low', tip: `Trending up while within ${NEAR52_LOW}% of its 52-week low` }
+  if (!bull && nh) return { rank: 2, tone: 'down', text: '▼ Turning down near 52W high', tip: `Trending down while within ${NEAR52_HIGH}% of its 52-week high` }
+  return null
+}
+
 export default function Trend({ trend, settings, link, prefix = 'trend', fmtLtp = fmtNum, noun = 'stock', either = false, onPick, picked, min, setMin }) {
   const { dir, setDir, tfs, setTfs, rsiMin, setRsiMin, adxMin, setAdxMin, universe, setUniverse } = settings
   const [allOnly, setAllOnly] = useSessionState(prefix + '.allOnly', true)
   const [search, setSearch] = useState('')
+  const is52 = prefix === 'ctrend'  // crypto: 52W read column + 52W switch
+  const [f52, setF52] = useSessionState(prefix + '.f52', 'all')
   const [sort, setSort] = useState({ key: 'score', dir: 'desc' })
   const data = trend.data
   const bull = dir === 'bull'
@@ -99,7 +111,9 @@ export default function Trend({ trend, settings, link, prefix = 'trend', fmtLtp 
   const rows = useMemo(() => trendRows(data?.rows, { dir, tfs, rsiMin, adxMin, either }), [data, dir, tfs, rsiMin, adxMin, either])
   const q = search.trim().toUpperCase()
   const base = rows.filter(r => (universe === 'all' || r.fo)
-    && (!q || r.symbol.includes(q) || (r.company || '').toUpperCase().includes(q)))
+    && (!q || r.symbol.includes(q) || (r.company || '').toUpperCase().includes(q))
+    && (!is52 || near52(f52, r.from_high_1y, r.from_low_1y)))
+    .map(r => { if (!is52) return r; const x = trend52(bull, r.from_high_1y, r.from_low_1y); return { ...r, r52: x, r52_rank: x ? x.rank : 9 } })
   const full = base.filter(r => r.ok)
   const topPass = useTopPass()
   const useMin = min != null && !union
@@ -112,6 +126,8 @@ export default function Trend({ trend, settings, link, prefix = 'trend', fmtLtp 
       <Seg value={dir} onChange={setDir} options={[{ value: 'bull', label: 'Bullish', tone: 'up' }, { value: 'bear', label: 'Bearish', tone: 'down' }]} />
       <Seg value={tfs} onChange={setTfs} options={[{ value: 'both', label: '15 Min + 1 Hour' }, { value: '15', label: '15 Min only' }, ...(link ? [] : [{ value: '30', label: '30 Min only' }]), { value: '60', label: '1 Hour only' }]} />
       {!link && <CopyTv symbols={shown.map(r => r.symbol)} />}
+      {is52 && <Seg value={f52} onChange={setF52} options={NEAR52_OPTS} />}
+      {is52 && <CopyTv symbols={shown.map(r => r.symbol)} tv={s => 'OKX:' + s + 'USDT'} />}
       <label className="field-inline">RSI {bull ? '>' : '<'}
         <select value={rsiMin} onChange={e => setRsiMin(Number(e.target.value))}>
           {[50, 55, 60, 65, 70].map(v => <option key={v} value={v}>{bull ? v : 100 - v}</option>)}</select></label>
@@ -129,7 +145,7 @@ export default function Trend({ trend, settings, link, prefix = 'trend', fmtLtp 
     {<div className="tbl-wrap panel trend-wrap">
         <table className={'tbl trend-tbl' + (onPick ? ' pickable' : '')}>
           <thead>
-            <tr className="grp"><th colSpan={6} />
+            <tr className="grp"><th colSpan={is52 ? 7 : 6} />
               {use15 && <th colSpan={COLS.length} className="grp-h">15 Min</th>}
               {use30 && <th colSpan={COLS.length} className="grp-h">30 Min</th>}
               {use60 && <th colSpan={COLS.length} className="grp-h">1 Hour</th>}</tr>
@@ -139,6 +155,7 @@ export default function Trend({ trend, settings, link, prefix = 'trend', fmtLtp 
               <SortTh label="LTP" k="ltp" {...sp} num />
               <SortTh label="Chg %" k="pct_prev" {...sp} num />
               <SortTh label="Score" k="score" {...sp} num title={union ? 'Conditions met on 15 Min · on 1 Hour (out of 7 each)' : `Conditions met out of ${need}`} />
+              {is52 && <SortTh label="52W read" k="r52_rank" {...sp} defaultDir="asc" title="The trend vs the 52-week range: an uptrend near the 52W high or a downtrend near the 52W low is also at a 1-year extreme" />}
               <SortTh label="Time" k="since" {...sp} title={`Time (IST) since when the ${noun} has met every selected condition today (close of the first qualifying 15-min candle)`} />
               {use15 && COLS.map(([k, l]) => k === 'rsi' ? <SortTh key={'a' + k} label={l} k="rsi15" {...sp} num /> : k === 'adx' ? <SortTh key={'a' + k} label={l} k="adx15" {...sp} num /> : <th key={'a' + k} className="num">{l}</th>)}
               {use30 && COLS.map(([k, l]) => k === 'rsi' ? <SortTh key={'c' + k} label={l} k="rsi30" {...sp} num /> : k === 'adx' ? <SortTh key={'c' + k} label={l} k="adx30" {...sp} num /> : <th key={'c' + k} className="num">{l}</th>)}
@@ -151,6 +168,7 @@ export default function Trend({ trend, settings, link, prefix = 'trend', fmtLtp 
             <td className="num">{fmtLtp(r.ltp)}</td>
             <td className={'num ' + (r.pct_prev > 0 ? 'up' : r.pct_prev < 0 ? 'down' : '')}>{isNum(r.pct_prev) ? (r.pct_prev > 0 ? '+' : '') + r.pct_prev.toFixed(2) + '%' : '—'}</td>
             <td className={'num strong ' + (r.ok ? (bull ? 'up' : 'down') : '')}>{union ? <><span className={r.p15 === 7 ? '' : 'muted'}>{r.p15}</span> · <span className={r.p60 === 7 ? '' : 'muted'}>{r.p60}</span></> : `${r.score}/${need}`}</td>
+            {is52 && <td className={r.r52 ? r.r52.tone + ' strong small' : 'muted'} title={r.r52?.tip}>{r.r52 ? r.r52.text : '—'}</td>}
             <td className="num">{!r.ok || use30 ? '—' : r.since ? hhmmTo12(r.since) : 'just now'}</td>
             {use15 && <Cells t={r.tf15} c={r.c15} bull={bull} />}
             {use30 && <Cells t={r.tf30} c={r.c30} bull={bull} />}
