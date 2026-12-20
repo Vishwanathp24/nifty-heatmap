@@ -5,7 +5,6 @@ import favicon from './icons/favicon-64.png'
 import { api, istDate, istTime, nseTs, setSessionValue, useClock, usePersistentState, useSessionState, usePoll } from './lib.js'
 import { StockChartCtx, TopMoversCtx } from './components.jsx'
 import Overview from './Overview.jsx'
-import Heatmap from './Heatmap.jsx'
 import Scanner, { DEFAULT_FILTERS, filterRows } from './Scanner.jsx'
 import { MiniCards } from './Pcr.jsx'
 import { OutlookMini } from './Outlook.jsx'
@@ -32,6 +31,9 @@ const FiiDii = lazyPage(() => import('./FiiDii.jsx'))
 const Learning = lazyPage(() => import('./Learning.jsx'))
 const Journal = lazyPage(() => import('./Journal.jsx'))
 const IndexOrb = lazyPage(() => import('./IndexOrb.jsx'))  // ORB Scanner: Nifty / Bank Nifty / Sensex ORB with pullback
+const Heatmap = lazyPage(() => import('./Heatmap.jsx'))  // Sector Heatmap: loaded when opened
+// Fetch the Heatmap and Intraday Scanner code once the first page has loaded, so opening them later is instant
+if (typeof window !== 'undefined') window.addEventListener('load', () => setTimeout(() => { import('./Heatmap.jsx'); import('./Scans.jsx') }, 2500), { once: true })
 const Scans = lazyPage(() => import('./Scans.jsx'))  // Intraday Scanner: charts, option chain, payoff tools - loaded when opened
 
 const REFRESH_MS = 10000
@@ -463,8 +465,8 @@ function App() {
       {page !== 'crypto' && !isOF && !INFO_IDS.includes(page) && <MiniCards always={page !== 'heatmap' ? true : fullData && 'full'} bias={live.data?.bias} breadth={live.data?.breadth} fiiDii={ctx.data?.fii_dii?.data} nifty={live.data?.indices?.nifty50}><OutlookMini live={live.data} ctx={ctx.data} /></MiniCards>}
       {page === 'journal' && <div className="mini-strip"><div id="journal-account-slot" className="mini-slot" /></div>}  {/* Journal puts its sign-in / saved status here */}
       {page === 'overview' && <Overview live={live.data} ctx={ctx.data} openOptionSelling={() => { setSessionValue('scans.tab', 'osell'); setPage('trend'); window.scrollTo({ top: 0 }) }} />}
-      {page === 'heatmap' && <Heatmap live={live.data} selected={selected} setSelected={setSelected} toggle={toggleSector} goto={setPage} basic={basic} />}
       <PageBoundary page={page}><Suspense fallback={<div className="empty">Loading… (updating to the latest version if the site was just updated)</div>}>
+        {page === 'heatmap' && <Heatmap live={live.data} selected={selected} setSelected={setSelected} toggle={toggleSector} goto={setPage} basic={basic} />}
         {page === 'trend' && <Scans basic={basic} trend={trend} live={live.data} selected={selected} setSelected={setSelected} chartReq={chartReq} orbLists={orbLists} />}
         {page === 'unused' && <Scans unused openOsell={() => { setSessionValue('scans.tab', 'osell'); setPage('trend'); window.scrollTo({ top: 0 }) }} trend={trend} live={live.data} selected={selected} setSelected={setSelected} chartReq={chartReq} orbLists={orbLists} />}
         {page === 'crypto' && <Crypto crypto={crypto} />}

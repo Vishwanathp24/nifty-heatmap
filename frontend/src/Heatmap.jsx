@@ -7,6 +7,18 @@ import { api, fmtNum, fmtPct, fmtRatio, fmtSigned, fmtVol, heatClass, isNum, ist
 
 const PCT_KEY = { open: 'pct_open', prev: 'pct_prev', week: 'pct_week', month: 'pct_month', year: 'pct_year' }
 const pctOf = (s, basis) => s.quote?.[PCT_KEY[basis]]
+// 52W High / Low view: where the level sits in its 52-week range (0 = at the low, 1 = at the high)
+const pos52 = q => isNum(q?.ltp) && isNum(q?.high52) && isNum(q?.low52) && q.high52 > q.low52 ? (q.ltp - q.low52) / (q.high52 - q.low52) : null
+const NEAR_HIGH = 3, NEAR_LOW = 5  // within 3% below the 52W high / 5% above the 52W low counts as "near"
+// Reversal read for a stock or sector: near an extreme and moving away from it today
+export function rev52(fromHigh, fromLow, chg) {
+  const nh = isNum(fromHigh) && fromHigh >= -NEAR_HIGH, nl = isNum(fromLow) && fromLow <= NEAR_LOW
+  if (nl && chg > 0) return { k: 'bounce', tone: 'up', text: '▲ Bouncing from 52W low', rank: 1 }
+  if (nh && chg < 0) return { k: 'turn', tone: 'down', text: '▼ Turning from 52W high', rank: 2 }
+  if (nh) return { k: 'high', tone: 'up', text: '▲ At / near 52W high', rank: 3 }
+  if (nl) return { k: 'low', tone: 'down', text: '▼ At / near 52W low', rank: 4 }
+  return null
+}
 // Daily / Weekly / Monthly heatmap: weekly and monthly moves are larger, so the colour bands widen
 // (weekly ×2.5, monthly ×5, yearly ×10) to keep the tiles readable.
 const SCALE = { open: 1, prev: 1, week: 2.5, month: 5, year: 10 }
@@ -48,7 +60,7 @@ function DailyGrid({ rows, sp }) {
   </>
 }
 
-function SectorPanel({ sector, basis, selected, toggle, from30 }) {
+function SectorPanel({ sector, basis, selected, toggle, from30, hl }) {
   const live = useSectorStocks(sector.symbol)
   const members = live.data?.stocks || []
   const key = basis === 'open' ? 'pct_open' : 'pct_prev'
@@ -62,7 +74,11 @@ function SectorPanel({ sector, basis, selected, toggle, from30 }) {
   const [sort, setSort] = useSessionState('hm.panelSort', { key: key, dir: 'desc' })
   // Opened from Sector Rotation: sort by the 30-day move first
   useEffect(() => { if (from30) setSort({ key: 'pct_30d', dir: 'desc' }) }, [from30, sector.symbol])
-  const all = sortRows(members, sort.key, sort.dir)
+  // Opened from the 52W High / Low view: reversal candidates first
+  const [revOnly, setRevOnly] = useSessionState('hm.revOnly', false)
+  const withRev = members.map(s => { const r = rev52(s.pct_y_high, s.pct_y_low, s.pct_prev); return { ...s, rev: r, rev_rank: r ? r.rank : 9 } })
+  useEffect(() => { if (hl) setSort({ key: 'rev_rank', dir: 'asc' }) }, [hl, sector.symbol])
+  const all = sortRows(withRev.filter(s => !(hl && revOnly) || (s.rev && (s.rev.k === 'bounce' || s.rev.k === 'turn'))), sort.key, sort.dir)
   const sp = { sort, setSort }
   const list = (rows, title) => <div className="mini-list">
     <h4>{title}</h4>
@@ -92,10 +108,11 @@ function SectorPanel({ sector, basis, selected, toggle, from30 }) {
     {!live.data && !live.error && <div className="muted small">Loading constituents from NSE…</div>}
     {from30 && <DailyGrid rows={all} sp={sp} />}
     {!from30 && <>
-    <h4 className="h-copy">All stocks in {sector.label} <span className="muted small">{members.length} · live from NSE{live.at ? ' · ' + istTime(live.at) : ''} · click a symbol to open TradingView</span><CopyTv symbols={all.map(s => s.symbol)} /></h4>
+    <h4 className="h-copy">All stocks in {sector.label} <span className="muted small">{members.length} · live from NSE{live.at ? ' · ' + istTime(live.at) : ''} · click a symbol to open TradingView</span><CopyTv symbols={all.map(s => s.symbol)} />{hl && <label className="check-label small"><input type="checkbox" checked={revOnly} onChange={e => setRevOnly(e.target.checked)} />Only reversal candidates</label>}</h4>
     <div className="tbl-wrap sp-table"><table className="tbl compact">
       <thead><tr>
         <SortTh label="Symbol" k="symbol" {...sp} defaultDir="asc" />
+        {hl && <SortTh label="52W read" k="rev_rank" {...sp} defaultDir="asc" title="▲ Bouncing from 52W low = within 5% of its 52-week low and up today; ▼ Turning from 52W high = within 3% of its 52-week high and down today" />}
         <SortTh label="LTP" k="ltp" {...sp} num />
         <SortTh label="1D %" k="pct_prev" {...sp} num title="Change vs previous close" />
         <SortTh label="1W %" k="pct_1w" {...sp} num title="Price vs the close 1 week ago" />
@@ -109,6 +126,7 @@ function SectorPanel({ sector, basis, selected, toggle, from30 }) {
       </tr></thead>
       <tbody>{all.map(s => <tr key={s.symbol}>
         <td><StockLink symbol={s.symbol} company={s.company} className="strong" /></td>
+        {hl && <td className={s.rev ? s.rev.tone + ' strong small' : 'muted'}>{s.rev ? s.rev.text : '—'}</td>}
         <td className="num">{fmtNum(s.ltp)}</td><td className="num"><Pct v={s.pct_prev} /></td>
         {[s.pct_1w, s.pct_30d].map((v, i) => <td key={i} className="num">{isNum(v) ? <Pct v={v} /> : <span className="muted">…</span>}</td>)}
         <td className="num">{fmtNum(s.open)}</td><td className="num">{fmtVol(s.volume)}</td>
@@ -284,7 +302,9 @@ export default function Heatmap({ live, selected, setSelected, toggle, goto, bas
   const [sort, setSort] = useSessionState('hm.sort', 'desc')
   const [dayBasis, setBasis] = useSessionState('hm.basis2', 'prev')  // vs previous close by default, as on NSE's own heatmap
   const [period, setPeriod] = useSessionState('hm.period', 'day')
-  const basis = period === 'day' ? dayBasis : period  // what colours / sorts the tiles
+  const isHl = period === 'hl'  // 52W High / Low view
+  const basis = period === 'day' || isHl ? dayBasis : period  // what colours / sorts the tiles
+  const [hlView, setHlView] = useSessionState('hm.hlView', 'all')
   const [detail, setDetail] = useState(null)
   const [detailFrom, setDetailFrom] = useState(null)  // 'rotation' when opened from Sector Rotation
   const [stockSym, setStockSym] = useState(null)  // Top 20 row opened in the details drawer
@@ -297,10 +317,17 @@ export default function Heatmap({ live, selected, setSelected, toggle, goto, bas
     const byPct = (a, b) => (pctOf(b, basis) ?? -1e9) - (pctOf(a, basis) ?? -1e9)
     if (view === 'gain') rows = [...rows].sort(byPct).slice(0, 5)
     if (view === 'lose') rows = [...rows].sort(byPct).reverse().filter(s => isNum(pctOf(s, basis))).slice(0, 5)
+    if (isHl) {  // 52W High / Low: nearest the high first; filter near high / near low / reversal
+      const r = s => rev52(s.quote?.pct_high52, s.quote?.pct_low52, s.quote?.pct_prev)
+      if (hlView === 'high') rows = rows.filter(s => isNum(s.quote?.pct_high52) && s.quote.pct_high52 >= -NEAR_HIGH)
+      if (hlView === 'low') rows = rows.filter(s => isNum(s.quote?.pct_low52) && s.quote.pct_low52 <= NEAR_LOW)
+      if (hlView === 'rev') rows = rows.filter(s => ['bounce', 'turn'].includes(r(s)?.k))
+      return [...rows].sort((a, b) => (pos52(b.quote) ?? -1) - (pos52(a.quote) ?? -1))
+    }
     if (sort === 'alpha') return [...rows].sort((a, b) => a.label.localeCompare(b.label))
     rows = [...rows].sort(byPct)
     return sort === 'asc' ? rows.reverse() : rows
-  }, [sectors, search, view, sort, basis])
+  }, [sectors, search, view, sort, basis, isHl, hlView])
 
   if (!live) return <Empty>Loading sectors…</Empty>
   const pos = sectors.filter(s => pctOf(s, basis) > 0).map(s => s.symbol)
@@ -321,9 +348,10 @@ export default function Heatmap({ live, selected, setSelected, toggle, goto, bas
       <select value={sort} onChange={e => setSort(e.target.value)} aria-label="Sort sectors">
         <option value="desc">% Change High → Low</option><option value="asc">% Change Low → High</option><option value="alpha">Alphabetical</option>
       </select>
-      <Seg value={period} onChange={setPeriod} options={[{ value: 'day', label: 'Daily', title: "Today's move" }, { value: 'week', label: 'Weekly', title: 'Change over the last week (vs the close one week ago)' }, { value: 'month', label: 'Monthly', title: 'Change over the last month (vs the close ~30 days ago)' }, { value: 'year', label: 'Yearly', title: 'Change over the last year (vs the close one year ago)' }]} />
+      <Seg value={period} onChange={setPeriod} options={[{ value: 'day', label: 'Daily', title: "Today's move" }, { value: 'week', label: 'Weekly', title: 'Change over the last week (vs the close one week ago)' }, { value: 'month', label: 'Monthly', title: 'Change over the last month (vs the close ~30 days ago)' }, { value: 'year', label: 'Yearly', title: 'Change over the last year (vs the close one year ago)' }, { value: 'hl', label: '52W High / Low', title: 'Sectors near their 52-week high or low; open one to find reversal stocks' }]} />
+      {isHl && <Seg value={hlView} onChange={setHlView} options={[{ value: 'all', label: 'All' }, { value: 'high', label: `Near 52W high`, tone: 'up', title: `Within ${NEAR_HIGH}% below the 52-week high` }, { value: 'low', label: 'Near 52W low', tone: 'down', title: `Within ${NEAR_LOW}% above the 52-week low` }, { value: 'rev', label: 'Reversal', title: 'Bouncing off the 52W low (up today) or turning down from the 52W high (down today)' }]} />}
       {period === 'day' && <Seg value={dayBasis} onChange={setBasis} options={[{ value: 'prev', label: 'vs Prev Close', title: "Colour and sort by change vs yesterday's close (as on NSE's heatmap)" }, { value: 'open', label: 'vs Open', title: "Colour and sort by change since today's 9:15 AM open" }]} />}
-      {period !== 'day' && (() => { const d = sectors.find(x => x.quote?.[period + '_date'])?.quote?.[period + '_date']; return d && <span className="muted small">since the close on {d} · NSE</span> })()}
+      {period !== 'day' && !isHl && (() => { const d = sectors.find(x => x.quote?.[period + '_date'])?.quote?.[period + '_date']; return d && <span className="muted small">since the close on {d} · NSE</span> })()}
     </div>
     <div className="toolbar sel-bar">
       <span className="strong">Selected Sectors: {selected.length}</span>
@@ -340,7 +368,7 @@ export default function Heatmap({ live, selected, setSelected, toggle, goto, bas
         const other = basis === 'open' ? s.quote?.pct_prev : basis === 'prev' ? s.quote?.pct_open : s.quote?.pct_prev
         const isSel = selected.includes(s.symbol)
         return <div key={s.symbol} role="button" tabIndex={0}
-          className={'tile ' + heatClass(isNum(p) ? p / SCALE[basis] : p) + (isSel ? ' selected' : '') + (detail === s.symbol ? ' viewing' : '')}
+          className={'tile ' + (isHl ? heatClass(isNum(pos52(s.quote)) ? (pos52(s.quote) - 0.5) * 4 : null) : heatClass(isNum(p) ? p / SCALE[basis] : p)) + (isSel ? ' selected' : '') + (detail === s.symbol ? ' viewing' : '')}
           onClick={() => { setDetailFrom(null); setDetail(s.symbol) }} onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setDetailFrom(null), setDetail(s.symbol))}
           title={`${s.symbol} — click to see its stocks`}>
           <div className="tile-head">
@@ -354,8 +382,13 @@ export default function Heatmap({ live, selected, setSelected, toggle, goto, bas
           <div className="tile-mid">
             <div className="tile-val"><span className="c-hide">{fmtNum(s.quote?.ltp)}</span>
               <span className="c-only">{isNum(s.quote?.ltp) ? Math.round(s.quote.ltp).toLocaleString('en-IN') : '—'}</span></div>
-            <div className="tile-pct">{fmtPct(p)} <small>{BASIS_WORD[basis]}</small></div>
+            {isHl ? (() => { const q = s.quote || {}, ps = pos52(q), r = rev52(q.pct_high52, q.pct_low52, q.pct_prev)
+              return <div className="tile-pct">{isNum(ps) ? (ps >= 0.5 ? <>{fmtPct(q.pct_high52)} <small>from 52W high</small></> : <>{fmtPct(q.pct_low52)} <small>from 52W low</small></>) : '—'}
+                {r && <div className="tile-rev small">{r.text}</div>}</div> })()
+              : <div className="tile-pct">{fmtPct(p)} <small>{BASIS_WORD[basis]}</small></div>}
           </div>
+          {isNum(s.quote?.high52) && <div className="tile-52" title={`52-week high ${fmtNum(s.quote.high52)} · 52-week low ${fmtNum(s.quote.low52)} (NSE)`}>
+            52W H {Math.round(s.quote.high52).toLocaleString('en-IN')} <b>{fmtPct(s.quote.pct_high52)}</b> · L {Math.round(s.quote.low52).toLocaleString('en-IN')} <b>{fmtPct(s.quote.pct_low52)}</b></div>}
           <div className="tile-foot"><span>{basis === 'open' ? 'prev' : basis === 'prev' ? 'open' : 'today'} {fmtPct(other)}</span><span title="NSE advances / declines vs previous close (today)"><AdChips up={s.nse_breadth.up} down={s.nse_breadth.down} /></span></div>
         </div>
       })}
@@ -367,11 +400,11 @@ export default function Heatmap({ live, selected, setSelected, toggle, goto, bas
         return [['heat-dn-4', `≤ −${f(2)}%`], ['heat-dn-3', `−${f(1)} to −${f(2)}%`], ['heat-dn-2', `−${f(0.5)} to −${f(1)}%`], ['heat-dn-1', `−${f(0.1)} to −${f(0.5)}%`], ['heat-0', `±${f(0.1)}%`], ['heat-up-1', `+${f(0.1)} to +${f(0.5)}%`], ['heat-up-2', `+${f(0.5)} to +${f(1)}%`], ['heat-up-3', `+${f(1)} to +${f(2)}%`], ['heat-up-4', `≥ +${f(2)}%`]].map(([c, l]) =>
           <span key={c} className="legend-item"><i className={c} />{l}</span>) })()}
     </div>
-    {!basic && <SectorRotation sectors={sectors} period={period === 'year' ? 'month' : period} basis={period === 'day' ? 'prev' : period === 'year' ? 'month' : period} session={live.session_date} onOpen={sym => { setDetailFrom('rotation'); setDetail(sym) }} openSym={detail} />}
+    {!basic && <SectorRotation sectors={sectors} period={period === 'year' || isHl ? 'month' : period} basis={period === 'day' ? 'prev' : period === 'year' || isHl ? 'month' : period} session={live.session_date} onOpen={sym => { setDetailFrom('rotation'); setDetail(sym) }} openSym={detail} />}
     <FoMovers stocks={live.stocks} selected={selected} labels={Object.fromEntries(sectors.map(x => [x.symbol, x.label]))} onOpen={setStockSym} openSym={stockSym} />
     {stockSym && <StockDrawer stock={live.stocks.find(x => x.symbol === stockSym)} onClose={() => setStockSym(null)} />}
     <Drawer open={!!detailSector} onClose={() => setDetail(null)} wide title={detailSector?.label ? `${detailSector.label} · ${detailSector.symbol}` : ''}>
-      {detailSector && <SectorPanel sector={detailSector} basis={dayBasis} selected={selected} toggle={toggle} from30={detailFrom === 'rotation'} />}
+      {detailSector && <SectorPanel sector={detailSector} basis={dayBasis} selected={selected} toggle={toggle} from30={detailFrom === 'rotation'} hl={isHl && detailFrom !== 'rotation'} />}
     </Drawer>
   </>
 }

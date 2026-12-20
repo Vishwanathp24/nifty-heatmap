@@ -96,6 +96,7 @@ def all_indices():
             "week": f(x.get("oneWeekAgoVal")), "week_date": x.get("oneWeekAgo"),
             "month": f(x.get("oneMonthAgoVal")), "month_date": x.get("date30dAgo"),
             "year": f(x.get("oneYearAgoVal")), "year_date": x.get("date365dAgo"),
+            "year_high": f(x.get("yearHigh")), "year_low": f(x.get("yearLow")),  # 52-week high / low (NSE)
         }
     if not out:
         raise SourceError("allIndices returned no data")

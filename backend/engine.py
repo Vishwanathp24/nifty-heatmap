@@ -58,7 +58,9 @@ def quote_view(q):
             "change_open": round(ltp - opn, 2) if opn else None, "pct_open": _pct(ltp, opn),
             "pct_week": _pct(ltp, q.get("week")), "week_date": q.get("week_date"),
             "pct_month": _pct(ltp, q.get("month")), "month_date": q.get("month_date"),
-            "pct_year": _pct(ltp, q.get("year")), "year_date": q.get("year_date")}
+            "pct_year": _pct(ltp, q.get("year")), "year_date": q.get("year_date"),
+            "high52": q.get("year_high"), "low52": q.get("year_low"),
+            "pct_high52": _pct(ltp, q.get("year_high")), "pct_low52": _pct(ltp, q.get("year_low"))}
 
 
 def breadth(rows, key):
