@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react'
-import { AdChips, CopyTv, Drawer, Empty, NEAR52_OPTS, near52, orb52, Section, Seg, SortTh } from './components.jsx'
+import { AdChips, CopyTv, Drawer, Empty, move52, NEAR52_OPTS, near52, orb52, Section, Seg, SortTh } from './components.jsx'
 import { PageNote } from './guides.jsx'
 import { api, fmtPct, heatClass, isNum, istTime, setSessionValue, sortRows, tone as toneOf, tvCrypto, useSessionState } from './lib.js'
 import Trend, { useTrendSettings } from './Trend.jsx'
@@ -259,30 +259,32 @@ function Orb({ coins, bias }) {
 function MoversPanel({ title, rows, val, note }) {
   const pick = useContext(CoinPickCtx)
   return <div className="panel">
-    <div className="panel-head"><h3>{title}</h3>{note && <span className="muted small">{note}</span>}</div>
+    <div className="panel-head"><h3>{title}</h3>{note && <span className="muted small">{note}</span>}<CopyTv symbols={rows.map(c => c.symbol)} label="Copy" tv={s => 'OKX:' + s + 'USDT'} /></div>
     <div className="tbl-wrap"><table className="tbl compact">
-      <thead><tr><th>Coin</th><th>Category</th><th className="num">Price</th><th className="num">Chg %</th><th className="num hide-m">Volume</th>
+      <thead><tr><th>Coin</th><th>Category</th><th className="num">Price</th><th className="num">Chg %</th><th title="The move vs the 52-week range">52W read</th><th className="num hide-m">Volume</th>
         <th className="num hide-m" title="24h volume ÷ market cap: how much of the coin changed hands in a day">Vol / MCap</th>
         <th className="num" title="Highest price of the last 52 weeks and how far below it the price is">52W High</th><th className="num" title="Lowest price of the last 52 weeks and how far above it the price is">52W Low</th></tr></thead>
       <tbody>{rows.length ? rows.map(c => <tr key={c.symbol} {...rowOpen(pick, c)}>
         <td><CoinLink c={c} /></td><td className="muted">{c.category}</td>
         <td className="num">{fmtPx(c.price)}</td><td className="num">{pct(val(c))}</td>
+        {(r => <td className={r ? r.tone + ' strong small' : 'muted'} title={r?.tip}>{r ? r.text : '—'}</td>)(move52(val(c), c.from_high_1y, c.from_low_1y))}
         <td className="num hide-m">{fmtBig(c.volume)}</td>
         <td className={'num hide-m ' + (c.turnover >= 0.2 ? 'strong' : '')}>{isNum(c.turnover) ? (c.turnover * 100).toFixed(1) + '%' : '—'}</td>
         <C52 c={c} />
-      </tr>) : <tr><td colSpan="8" className="muted">N/A</td></tr>}</tbody>
+      </tr>) : <tr><td colSpan="9" className="muted">N/A</td></tr>}</tbody>
     </table></div>
   </div>
 }
 
 function Movers({ coins }) {
   const [basis, setBasis] = useSessionState('crypto.movers', 'day')
+  const [f52, setF52] = useSessionState('crypto.movers52', 'all')  // 52W switch: all / near the 52W high / near the 52W low
   const val = c => basis === 'day' ? dayPct(c) : c.pct_24h
-  const rows = coins.map(c => ({ ...c, turnover: c.volume && c.market_cap ? c.volume / c.market_cap : null }))
+  const rows = coins.filter(c => near52(f52, c.from_high_1y, c.from_low_1y)).map(c => ({ ...c, turnover: c.volume && c.market_cap ? c.volume / c.market_cap : null }))
   const byChg = rows.filter(c => isNum(val(c))).sort((a, b) => val(b) - val(a))
   const byVol = rows.filter(c => isNum(c.turnover)).sort((a, b) => b.turnover - a.turnover)
   return <Section className="crypto-movers" title="Top Movers" subtitle={`Top 100 coins · ${basis === 'day' ? 'change since 12:00 AM IST' : 'change over the last 24 hours'}`}
-    right={<Seg value={basis} onChange={setBasis} options={[{ value: 'day', label: 'Today' }, { value: '24h', label: 'Last 24h' }]} />}>
+    right={<><Seg value={f52} onChange={setF52} options={NEAR52_OPTS} /><Seg value={basis} onChange={setBasis} options={[{ value: 'day', label: 'Today' }, { value: '24h', label: 'Last 24h' }]} /></>}>
     <div className="movers">
       <MoversPanel title="Top 10 Gainers" rows={byChg.filter(c => val(c) > 0).slice(0, 10)} val={val} />
       <MoversPanel title="Top 10 Losers" rows={byChg.filter(c => val(c) < 0).reverse().slice(0, 10)} val={val} />

@@ -262,3 +262,14 @@ export function orb52(signal, fromHigh, fromLow) {
 // "52W" filter for ORB tables: all / near the 52W high / near the 52W low
 export const near52 = (v, fromHigh, fromLow) => v === 'high' ? isNum(fromHigh) && fromHigh >= -NEAR52_HIGH : v === 'low' ? isNum(fromLow) && fromLow <= NEAR52_LOW : true
 export const NEAR52_OPTS = [{ value: 'all', label: '52W: All', title: 'No 52-week filter' }, { value: 'high', label: 'Near 52W high', tone: 'up', title: `Within ${NEAR52_HIGH}% below the 52-week high` }, { value: 'low', label: 'Near 52W low', tone: 'down', title: `Within ${NEAR52_LOW}% above the 52-week low` }]
+// A price move vs the 52-week range (Top Movers): chg = the move shown
+export function move52(chg, fromHigh, fromLow) {
+  const nh = isNum(fromHigh) && fromHigh >= -NEAR52_HIGH, nl = isNum(fromLow) && fromLow <= NEAR52_LOW
+  if (chg > 0 && nh) return { rank: 1, tone: 'up', text: '▲ Rising near 52W high', tip: `Up and within ${NEAR52_HIGH}% of its 52-week high` }
+  if (chg < 0 && nl) return { rank: 1, tone: 'down', text: '▼ Falling near 52W low', tip: `Down and within ${NEAR52_LOW}% of its 52-week low` }
+  if (chg > 0 && nl) return { rank: 2, tone: 'up', text: '▲ Bouncing off 52W low', tip: `Up while within ${NEAR52_LOW}% of its 52-week low` }
+  if (chg < 0 && nh) return { rank: 2, tone: 'down', text: '▼ Turning from 52W high', tip: `Down while within ${NEAR52_HIGH}% of its 52-week high` }
+  if (nh) return { rank: 3, tone: 'up', text: '▲ Near 52W high', tip: `Within ${NEAR52_HIGH}% of its 52-week high` }
+  if (nl) return { rank: 3, tone: 'down', text: '▼ Near 52W low', tip: `Within ${NEAR52_LOW}% of its 52-week low` }
+  return null
+}
