@@ -5,12 +5,12 @@ import { OiCard, PcrCard } from './Pcr.jsx'
 import { BreadthPanel } from './Overview.jsx'
 import { api, fmtNum, fmtPct, fmtRatio, fmtSigned, fmtVol, heatClass, isNum, istTime, sortRows, tone, usePoll, useSessionState } from './lib.js'
 
-const PCT_KEY = { open: 'pct_open', prev: 'pct_prev', week: 'pct_week', month: 'pct_month' }
+const PCT_KEY = { open: 'pct_open', prev: 'pct_prev', week: 'pct_week', month: 'pct_month', year: 'pct_year' }
 const pctOf = (s, basis) => s.quote?.[PCT_KEY[basis]]
 // Daily / Weekly / Monthly heatmap: weekly and monthly moves are larger, so the colour bands widen
-// (weekly ×2.5, monthly ×5) to keep the tiles readable.
-const SCALE = { open: 1, prev: 1, week: 2.5, month: 5 }
-const BASIS_WORD = { open: 'vs open', prev: 'vs prev', week: '1 week', month: '1 month' }
+// (weekly ×2.5, monthly ×5, yearly ×10) to keep the tiles readable.
+const SCALE = { open: 1, prev: 1, week: 2.5, month: 5, year: 10 }
+const BASIS_WORD = { open: 'vs open', prev: 'vs prev', week: '1 week', month: '1 month', year: '1 year' }
 // % from the 1-year high / low: big moves read better as whole numbers with commas.
 const PctFar = ({ v }) => <span className={'num ' + tone(v)}>{(v > 0 ? '+' : '') + (Math.abs(v) >= 100 ? Math.round(v).toLocaleString('en-IN') : v.toFixed(2)) + '%'}</span>
 
@@ -321,7 +321,7 @@ export default function Heatmap({ live, selected, setSelected, toggle, goto, bas
       <select value={sort} onChange={e => setSort(e.target.value)} aria-label="Sort sectors">
         <option value="desc">% Change High → Low</option><option value="asc">% Change Low → High</option><option value="alpha">Alphabetical</option>
       </select>
-      <Seg value={period} onChange={setPeriod} options={[{ value: 'day', label: 'Daily', title: "Today's move" }, { value: 'week', label: 'Weekly', title: 'Change over the last week (vs the close one week ago)' }, { value: 'month', label: 'Monthly', title: 'Change over the last month (vs the close ~30 days ago)' }]} />
+      <Seg value={period} onChange={setPeriod} options={[{ value: 'day', label: 'Daily', title: "Today's move" }, { value: 'week', label: 'Weekly', title: 'Change over the last week (vs the close one week ago)' }, { value: 'month', label: 'Monthly', title: 'Change over the last month (vs the close ~30 days ago)' }, { value: 'year', label: 'Yearly', title: 'Change over the last year (vs the close one year ago)' }]} />
       {period === 'day' && <Seg value={dayBasis} onChange={setBasis} options={[{ value: 'prev', label: 'vs Prev Close', title: "Colour and sort by change vs yesterday's close (as on NSE's heatmap)" }, { value: 'open', label: 'vs Open', title: "Colour and sort by change since today's 9:15 AM open" }]} />}
       {period !== 'day' && (() => { const d = sectors.find(x => x.quote?.[period + '_date'])?.quote?.[period + '_date']; return d && <span className="muted small">since the close on {d} · NSE</span> })()}
     </div>
@@ -367,7 +367,7 @@ export default function Heatmap({ live, selected, setSelected, toggle, goto, bas
         return [['heat-dn-4', `≤ −${f(2)}%`], ['heat-dn-3', `−${f(1)} to −${f(2)}%`], ['heat-dn-2', `−${f(0.5)} to −${f(1)}%`], ['heat-dn-1', `−${f(0.1)} to −${f(0.5)}%`], ['heat-0', `±${f(0.1)}%`], ['heat-up-1', `+${f(0.1)} to +${f(0.5)}%`], ['heat-up-2', `+${f(0.5)} to +${f(1)}%`], ['heat-up-3', `+${f(1)} to +${f(2)}%`], ['heat-up-4', `≥ +${f(2)}%`]].map(([c, l]) =>
           <span key={c} className="legend-item"><i className={c} />{l}</span>) })()}
     </div>
-    {!basic && <SectorRotation sectors={sectors} period={period} basis={period === 'day' ? 'prev' : period} session={live.session_date} onOpen={sym => { setDetailFrom('rotation'); setDetail(sym) }} openSym={detail} />}
+    {!basic && <SectorRotation sectors={sectors} period={period === 'year' ? 'month' : period} basis={period === 'day' ? 'prev' : period === 'year' ? 'month' : period} session={live.session_date} onOpen={sym => { setDetailFrom('rotation'); setDetail(sym) }} openSym={detail} />}
     <FoMovers stocks={live.stocks} selected={selected} labels={Object.fromEntries(sectors.map(x => [x.symbol, x.label]))} onOpen={setStockSym} openSym={stockSym} />
     {stockSym && <StockDrawer stock={live.stocks.find(x => x.symbol === stockSym)} onClose={() => setStockSym(null)} />}
     <Drawer open={!!detailSector} onClose={() => setDetail(null)} wide title={detailSector?.label ? `${detailSector.label} · ${detailSector.symbol}` : ''}>

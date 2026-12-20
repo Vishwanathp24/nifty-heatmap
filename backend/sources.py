@@ -95,6 +95,7 @@ def all_indices():
             # reference closes for the weekly / monthly heatmap (NSE: one week ago, ~30 days ago)
             "week": f(x.get("oneWeekAgoVal")), "week_date": x.get("oneWeekAgo"),
             "month": f(x.get("oneMonthAgoVal")), "month_date": x.get("date30dAgo"),
+            "year": f(x.get("oneYearAgoVal")), "year_date": x.get("date365dAgo"),
         }
     if not out:
         raise SourceError("allIndices returned no data")
