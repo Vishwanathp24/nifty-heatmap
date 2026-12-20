@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { CopyTv, Drawer, Empty, Pct, Seg, SortTh, StockLink, TopFilter, TopTag, useTopPass, useY52Facts } from './components.jsx'
+import { CopyTv, Drawer, Empty, Pct, Seg, SortTh, StockLink, TopFilter, TopTag, useTopPass, useY52Facts, NEAR52_OPTS, near52, orb52 } from './components.jsx'
 import { PageNote } from './guides.jsx'
 import { api, fmtNum, fmtPct, fmtPrice, fmtRatio, fmtVol, heatClass, hhmmTo12, isNum, sessionLabel, sortRows, tone, tvStock, useSessionState } from './lib.js'
 
@@ -287,7 +287,10 @@ export default function Scanner({ orb, live, selected, setSelected, tf, setTf, c
   }, [bias, tabManual])  // eslint-disable-line react-hooks/exhaustive-deps
   const sectors = live?.sectors || []
 
-  const base = useMemo(() => filterRows(data?.rows || [], filters, selected), [data, selected, f]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [f52, setF52] = useSessionState('orb.f52', 'all')  // 52W filter: all / near the 52W high / near the 52W low
+  const base = useMemo(() => filterRows(data?.rows || [], filters, selected)
+    .filter(r => near52(f52, r.pct_y_high, r.pct_y_low))
+    .map(r => { const x = orb52(r.signal, r.pct_y_high, r.pct_y_low); return { ...r, r52: x, r52_rank: x ? x.rank : 9 } }), [data, selected, f, f52]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const topPass = useTopPass()
   const shown = topPass(base)  // counts follow the Top 20 choice, like the list
@@ -315,6 +318,7 @@ export default function Scanner({ orb, live, selected, setSelected, tf, setTf, c
       {selected.length > 0 && <button className="btn sm clear-sectors" onClick={() => setSelected([])} title="Clear the sector filter (also clears the heatmap selection)">✕ Clear sectors ({selected.length})</button>}
       <input className="search" placeholder="Search symbol" value={filters.search} onChange={e => setF(x => ({ ...x, search: e.target.value }))} />
       <button className="btn sm filters-toggle" onClick={() => setFiltersOpen(o => !o)}>{filtersOpen ? 'Hide filters' : 'Filters'}</button>
+      <Seg value={f52} onChange={setF52} options={NEAR52_OPTS} />
       <CopyTv symbols={rows.map(r => r.symbol)} />
       <span className="grow" />
       <EngineStatus data={data} eng={eng} error={orb.error} />
@@ -341,6 +345,7 @@ export default function Scanner({ orb, live, selected, setSelected, tf, setTf, c
           <SortTh label="Symbol" k="symbol" {...sp} defaultDir="asc" />
           <SortTh label="Sector" k="sector" {...sp} defaultDir="asc" />
           <SortTh label="Signal" k="signal" {...sp} defaultDir="asc" />
+          <SortTh label="52W read" k="r52_rank" {...sp} defaultDir="asc" title="The signal vs the 52-week range: a breakout near the 52W high or a breakdown near the 52W low is also a 1-year extreme" />
           <SortTh label="LTP" k="ltp" {...sp} num />
           <SortTh label="Chg %" k="pct_prev" {...sp} num title="Change vs previous close" />
           <th className="num">OR High</th><th className="num">OR Low</th>
@@ -360,6 +365,7 @@ export default function Scanner({ orb, live, selected, setSelected, tf, setTf, c
             <td><StockLink symbol={r.symbol} company={r.company} className="strong" /><TopTag symbol={r.symbol} /></td>
             <td className="muted" title={r.sectors.join(', ')}>{r.sector}</td>
             <td><span className={'sig ' + (r.signal === 'BREAKOUT' ? 'up' : 'down')}>{r.signal}</span>{!r.holding && <span className="inside" title="Price back inside the opening range">in range</span>}</td>
+            <td className={r.r52 ? r.r52.tone + ' strong small' : 'muted'} title={r.r52?.tip}>{r.r52 ? r.r52.text : '—'}</td>
             <td className="num">{fmtNum(r.ltp)}</td>
             <td className="num"><Pct v={r.pct_prev} /></td>
             <td className="num" title={r.or_exact ? '' : 'Approximate: from NSE 1-minute prices'}>{!r.or_exact && <span className="approx">≈</span>}{fmtNum(r.or_high)}</td>

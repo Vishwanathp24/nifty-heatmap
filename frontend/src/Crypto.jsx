@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react'
-import { AdChips, Drawer, Empty, Section, Seg, SortTh } from './components.jsx'
+import { AdChips, CopyTv, Drawer, Empty, NEAR52_OPTS, near52, orb52, Section, Seg, SortTh } from './components.jsx'
 import { PageNote } from './guides.jsx'
 import { api, fmtPct, heatClass, isNum, istTime, setSessionValue, sortRows, tone as toneOf, tvCrypto, useSessionState } from './lib.js'
 import Trend, { useTrendSettings } from './Trend.jsx'
@@ -202,9 +202,9 @@ function CategoryDrawer({ name, coins, onClose, onPick }) {
 const C52 = ({ c }) => <>
   <td className="num y52" title={isNum(c.high_1y) ? `52-week high ${fmtPx(c.high_1y)}${c.high_1y_date ? ' on ' + c.high_1y_date : ''}` : 'OKX daily history not available'}>{isNum(c.high_1y) ? <>{fmtPx(c.high_1y)} <span className={'num ' + toneOf(c.from_high_1y)}>{fmtPct(c.from_high_1y)}</span></> : <span className="muted">—</span>}</td>
   <td className="num y52" title={isNum(c.low_1y) ? `52-week low ${fmtPx(c.low_1y)}${c.low_1y_date ? ' on ' + c.low_1y_date : ''}` : 'OKX daily history not available'}>{isNum(c.low_1y) ? <>{fmtPx(c.low_1y)} <span className={'num ' + toneOf(c.from_low_1y)}>{fmtPct(c.from_low_1y)}</span></> : <span className="muted">—</span>}</td></>
-const orbSignals = (coins, orm, side, holding) => coins.map(c => ({ ...c, o: c['orb' + orm] })).filter(c => c.o?.signal)
-  .map(c => ({ ...c, signal: c.o.signal, time: c.o.time, dist: c.o.dist_pct, hold: c.o.holding }))
-  .filter(c => (side === 'all' || c.signal === side) && (!holding || c.hold))
+const orbSignals = (coins, orm, side, holding, f52 = 'all') => coins.map(c => ({ ...c, o: c['orb' + orm] })).filter(c => c.o?.signal)
+  .map(c => { const r = orb52(c.o.signal, c.from_high_1y, c.from_low_1y); return { ...c, signal: c.o.signal, time: c.o.time, dist: c.o.dist_pct, hold: c.o.holding, r52: r, r52_rank: r ? r.rank : 9 } })
+  .filter(c => (side === 'all' || c.signal === side) && (!holding || c.hold) && near52(f52, c.from_high_1y, c.from_low_1y))
 
 // Same layout as the stock ORB page: 15 Min / 1 Hour switch with signal counts, then the table.
 function Orb({ coins, bias }) {
@@ -215,26 +215,29 @@ function Orb({ coins, bias }) {
   const side = sidePick || (bias === 'BULLISH' ? 'BREAKOUT' : bias === 'BEARISH' ? 'BREAKDOWN' : 'all')
   const setSide = setSidePick
   const [holding, setHolding] = useState(true)
+  const [f52, setF52] = useSessionState('corb.f52', 'all')
   const [sort, setSort] = useState({ key: 'time', dir: 'desc' })
-  const shown = sortRows(orbSignals(coins, orm, side, holding), sort.key, sort.dir)
+  const shown = sortRows(orbSignals(coins, orm, side, holding, f52), sort.key, sort.dir)
   const sp = { sort, setSort }
   const pending = coins.some(c => c['orb' + orm] && !c['orb' + orm].complete)
   return <>
     <div className="crypto-orb-row"><div className="orb-switch" role="tablist" aria-label="Opening range">
       {[[15, '15 Min ORB', '12:00–12:15 AM'], [30, '30 Min ORB', '12:00–12:30 AM'], [60, '1 Hour ORB', '12:00–1:00 AM']].map(([v, label, range]) =>
         <button key={v} role="tab" aria-selected={orm === v} className={orm === v ? 'on' : ''} onClick={() => setOrm(v)}>
-          {label} <small>{range} IST</small><span className="count">{orbSignals(coins, v, side, holding).length}</span></button>)}
+          {label} <small>{range} IST</small><span className="count">{orbSignals(coins, v, side, holding, f52).length}</span></button>)}
     </div></div>
-    <p className="muted small qualify-line">Range = high / low from 12:00 AM IST for {orm === 15 ? '15 minutes' : '1 hour'} · signal = first 1-min candle closing beyond the range, confirmed by the next 1-min candle closing beyond the break candle’s close. Coins with OKX candles only.{pending ? ' Opening range still forming.' : ''}</p>
+    <p className="muted small qualify-line">Range = high / low from 12:00 AM IST for {orm === 15 ? '15 minutes' : orm === 30 ? '30 minutes' : '1 hour'} · signal = first 1-min candle closing beyond the range, confirmed by the next 1-min candle closing beyond the break candle’s close. Coins with OKX candles only.{pending ? ' Opening range still forming.' : ''}</p>
     <div className="toolbar">
       <Seg value={side} onChange={setSide} options={[{ value: 'all', label: 'All' }, { value: 'BREAKOUT', label: 'Breakout', tone: 'up' }, { value: 'BREAKDOWN', label: 'Breakdown', tone: 'down' }]} />
       <label className="check-label"><input type="checkbox" checked={holding} onChange={e => setHolding(e.target.checked)} />Still beyond range</label>
+      <Seg value={f52} onChange={setF52} options={NEAR52_OPTS} />
       <span className="muted small">{shown.length} signals</span>
+      <CopyTv symbols={shown.map(c => c.symbol)} tv={s => 'OKX:' + s + 'USDT'} />
     </div>
     <div className="tbl-wrap panel trend-wrap"><table className="tbl">
       <thead><tr>
         <SortTh label="#" k="rank" {...sp} num defaultDir="asc" /><SortTh label="Coin" k="symbol" {...sp} defaultDir="asc" /><SortTh label="Category" k="category" {...sp} defaultDir="asc" />
-        <SortTh label="Signal" k="signal" {...sp} defaultDir="asc" /><SortTh label="Price" k="price" {...sp} num />
+        <SortTh label="Signal" k="signal" {...sp} defaultDir="asc" /><SortTh label="52W read" k="r52_rank" {...sp} defaultDir="asc" title="The signal vs the 52-week range: a breakout near the 52W high or a breakdown near the 52W low is also a 1-year extreme" /><SortTh label="Price" k="price" {...sp} num />
         <th className="num">OR High</th><th className="num">OR Low</th><th className="num">Break Candle</th><th className="num">Break Close</th><th className="num">1-min Close</th>
         <SortTh label="Signal Time" k="time" {...sp} /><SortTh label="Dist ORB %" k="dist" {...sp} num /><th className="num" title="Breaks whose 1-min confirmation failed">Rejected</th>
         <SortTh label="52W High" k="from_high_1y" {...sp} num title="Highest price of the last 52 weeks and how far below it the price is" /><SortTh label="52W Low" k="from_low_1y" {...sp} num defaultDir="asc" title="Lowest price of the last 52 weeks and how far above it the price is" />
@@ -242,6 +245,7 @@ function Orb({ coins, bias }) {
       <tbody>{shown.map(c => <tr key={c.symbol} {...rowOpen(pick, c)}>
         <td className="num muted">{c.rank}</td><td><CoinLink c={c} /></td><td className="muted">{c.category}</td>
         <td><span className={'sig ' + (c.signal === 'BREAKOUT' ? 'up' : 'down')}>{c.signal}</span></td>
+        <td className={c.r52 ? c.r52.tone + ' strong small' : 'muted'} title={c.r52?.tip}>{c.r52 ? c.r52.text : '—'}</td>
         <td className="num">{fmtPx(c.price)}</td><td className="num">{fmtPx(c.o.high)}</td><td className="num">{fmtPx(c.o.low)}</td>
         <td className="num">{hhmm12(c.o.break_candle)}</td><td className="num">{fmtPx(c.o.break_close)}</td><td className="num">{fmtPx(c.o.confirm_close)}</td>
         <td className="num strong">{hhmm12(c.time)}</td><td className="num">{pct(c.dist)}</td><td className="num muted">{c.o.rejected?.length || 0}</td><C52 c={c} />

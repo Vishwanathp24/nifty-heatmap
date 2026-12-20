@@ -177,11 +177,11 @@ async function copyText(text) {
     try { document.execCommand('copy') } catch { /* nothing else to try */ } t.remove()
   }
 }
-export function CopyTv({ symbols, label = 'Copy for TradingView' }) {
+export function CopyTv({ symbols, label = 'Copy for TradingView', tv = tvSymbol }) {
   const [done, setDone] = useState(null)
   const [sheet, setSheet] = useState(false)
   const [copied, setCopied] = useState({})
-  const list = [...new Set(symbols)].map(tvSymbol)
+  const list = [...new Set(symbols)].map(tv)
   const copyAll = async () => { await copyText(list.join(',')); setDone(list.length); setTimeout(() => setDone(null), 2500) }
   const copyOne = async s => { await copyText(s); setCopied(c => ({ ...c, [s]: true })) }
   const n = Object.keys(copied).filter(s => list.includes(s)).length
@@ -194,7 +194,7 @@ export function CopyTv({ symbols, label = 'Copy for TradingView' }) {
         <div className="tv-sheet-h"><b>Tap a stock to copy it</b><button className="btn sm" onClick={() => setSheet(false)}>Done</button></div>
         <p className="muted small">Then open TradingView, tap + in your watchlist, paste, and come back for the next one. {n} of {list.length} copied.</p>
         <div className="tv-chips">{list.map(s => <button key={s} className={'tv-chip' + (copied[s] ? ' on' : '')} onClick={() => copyOne(s)}>
-          {copied[s] ? '✓ ' : ''}{s.replace(/^NSE:/, '')}</button>)}</div>
+          {copied[s] ? '✓ ' : ''}{s.replace(/^NSE:/, '').replace(/^OKX:(.*)USDT$/, '$1')}</button>)}</div>
         <button className="btn sm tv-all" onClick={async () => { await copyText(list.join(',')); setCopied(Object.fromEntries(list.map(s => [s, true]))) }}>Copy all as one line (desktop TradingView)</button>
       </div></div>, document.body)}
   </>
@@ -248,3 +248,17 @@ export function Y52Td({ s, ltp = s?.ltp, y: given, own = false, fmt = v => Math.
   return <><td className="num y52" title={'52-week high ' + fmt(hi)}>{fmt(hi)} <span className={'num ' + tone(ph)}>{fmtPct(ph)}</span></td>
     <td className="num y52" title={'52-week low ' + fmt(lo)}>{fmt(lo)} <span className={'num ' + tone(pl)}>{fmtPct(pl)}</span></td></>
 }
+
+// ORB signal vs the 52-week range (stock and crypto ORB tables). fromHigh ≤ 0, fromLow ≥ 0 (in %).
+export const NEAR52_HIGH = 3, NEAR52_LOW = 5
+export function orb52(signal, fromHigh, fromLow) {
+  const nh = isNum(fromHigh) && fromHigh >= -NEAR52_HIGH, nl = isNum(fromLow) && fromLow <= NEAR52_LOW
+  if (signal === 'BREAKOUT' && nh) return { k: 'hi', rank: 1, tone: 'up', text: '▲ Breakout near 52W high', tip: `Breaking out within ${NEAR52_HIGH}% of its 52-week high: also pushing into a 1-year high` }
+  if (signal === 'BREAKDOWN' && nl) return { k: 'lo', rank: 1, tone: 'down', text: '▼ Breakdown near 52W low', tip: `Breaking down within ${NEAR52_LOW}% of its 52-week low: also falling to a 1-year low` }
+  if (signal === 'BREAKOUT' && nl) return { k: 'bounce', rank: 2, tone: 'up', text: '▲ Bounce off 52W low', tip: `Breaking out while within ${NEAR52_LOW}% of its 52-week low` }
+  if (signal === 'BREAKDOWN' && nh) return { k: 'turn', rank: 2, tone: 'down', text: '▼ Turning from 52W high', tip: `Breaking down while within ${NEAR52_HIGH}% of its 52-week high` }
+  return null
+}
+// "52W" filter for ORB tables: all / near the 52W high / near the 52W low
+export const near52 = (v, fromHigh, fromLow) => v === 'high' ? isNum(fromHigh) && fromHigh >= -NEAR52_HIGH : v === 'low' ? isNum(fromLow) && fromLow <= NEAR52_LOW : true
+export const NEAR52_OPTS = [{ value: 'all', label: '52W: All', title: 'No 52-week filter' }, { value: 'high', label: 'Near 52W high', tone: 'up', title: `Within ${NEAR52_HIGH}% below the 52-week high` }, { value: 'low', label: 'Near 52W low', tone: 'down', title: `Within ${NEAR52_LOW}% above the 52-week low` }]
