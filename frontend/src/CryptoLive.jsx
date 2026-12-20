@@ -22,7 +22,7 @@ export const ChartCtx = createContext(null)
 export function ChartBtn({ symbol, id }) {
   const open = useContext(ChartCtx)
   return open ? <button className="chart-btn" title={`Open ${symbol} in the Live Chart`} aria-label={`Live chart ${symbol}`}
-    onClick={e => { e.preventDefault(); open(symbol, id) }}><svg viewBox="0 0 14 14" width="13" height="13" aria-hidden="true">
+    onClick={e => { e.preventDefault(); e.stopPropagation(); open(symbol, id) }}><svg viewBox="0 0 14 14" width="13" height="13" aria-hidden="true">
       <path d="M3 2v10M7 4v8M11 1v9" stroke="currentColor" strokeWidth="1" /><rect x="1.8" y="5" width="2.4" height="4" fill="currentColor" />
       <rect x="5.8" y="6" width="2.4" height="3.5" fill="currentColor" /><rect x="9.8" y="3" width="2.4" height="4" fill="currentColor" /></svg></button> : null
 }

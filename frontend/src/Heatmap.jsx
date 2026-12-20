@@ -404,7 +404,7 @@ export default function Heatmap({ live, selected, setSelected, toggle, goto, bas
       {!shown.length && <Empty>No sectors match.</Empty>}
     </div>
     <div className="legend">
-      <span>Colour scale ({({ open: 'vs open', prev: 'vs prev close', week: '1 week', month: '1 month' })[basis]}):</span>
+      <span>Colour scale ({({ open: 'vs open', prev: 'vs prev close', week: '1 week', month: '1 month', year: '1 year' })[basis]}):</span>
       {(() => { const k = SCALE[basis], f = v => +(v * k).toFixed(2)
         return [['heat-dn-4', `≤ −${f(2)}%`], ['heat-dn-3', `−${f(1)} to −${f(2)}%`], ['heat-dn-2', `−${f(0.5)} to −${f(1)}%`], ['heat-dn-1', `−${f(0.1)} to −${f(0.5)}%`], ['heat-0', `±${f(0.1)}%`], ['heat-up-1', `+${f(0.1)} to +${f(0.5)}%`], ['heat-up-2', `+${f(0.5)} to +${f(1)}%`], ['heat-up-3', `+${f(1)} to +${f(2)}%`], ['heat-up-4', `≥ +${f(2)}%`]].map(([c, l]) =>
           <span key={c} className="legend-item"><i className={c} />{l}</span>) })()}

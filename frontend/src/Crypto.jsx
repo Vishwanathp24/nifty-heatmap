@@ -1,7 +1,7 @@
-import React, { useMemo, useState } from 'react'
-import { AdChips, Empty, Section, Seg, SortTh } from './components.jsx'
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import { AdChips, Drawer, Empty, Section, Seg, SortTh } from './components.jsx'
 import { PageNote } from './guides.jsx'
-import { fmtPct, heatClass, isNum, istTime, setSessionValue, sortRows, tone as toneOf, tvCrypto, useSessionState } from './lib.js'
+import { api, fmtPct, heatClass, isNum, istTime, setSessionValue, sortRows, tone as toneOf, tvCrypto, useSessionState } from './lib.js'
 import Trend, { useTrendSettings } from './Trend.jsx'
 import CryptoOptions from './CryptoOptions.jsx'
 import { CgTrending, ChartBtn, ChartCtx, LiveChart, Pools } from './CryptoLive.jsx'
@@ -18,8 +18,11 @@ const fmtBig = v => !isNum(v) ? '—' : '$' + (v >= 1e12 ? (v / 1e12).toFixed(2)
 const pct = v => isNum(v) ? <span className={v > 0 ? 'up' : v < 0 ? 'down' : ''}>{v > 0 ? '+' : ''}{v.toFixed(2)}%</span> : '—'
 const bigPct = v => isNum(v) ? <span className={v > 0 ? 'up' : v < 0 ? 'down' : ''}>{v > 0 ? '+' : ''}{Math.abs(v) >= 1000 ? Math.round(v).toLocaleString('en-US') : v.toFixed(1)}%</span> : '—'
 const hhmm12 = t => { if (!t) return '—'; const [h, m] = t.split(':').map(Number); return `${(h + 11) % 12 + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
-const CoinLink = ({ c }) => <><a className="tv-link strong" href={tvCrypto(c.symbol)} target="_blank" rel="noopener noreferrer"
+const CoinLink = ({ c }) => <><a className="tv-link strong" href={tvCrypto(c.symbol)} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}
   title={`${c.name} · open OKX:${c.symbol}USDT on TradingView`}>{c.symbol}<span className="ext">↗</span></a> <ChartBtn symbol={c.symbol} id={c.id} /></>
+// Click a coin row / tile: details panel (like a stock's), from the Crypto page's CoinPickCtx
+const CoinPickCtx = createContext(null)
+const rowOpen = (pick, c) => pick ? { className: 'clickable', onClick: () => pick(c.symbol), title: 'Click for chart and details' } : {}
 const dayPct = c => isNum(c.pct_day) ? c.pct_day : c.pct_24h
 
 function Bias({ bias }) {
@@ -51,6 +54,7 @@ function MarketOverview({ data }) {
 }
 
 function Coins({ coins }) {
+  const pick = useContext(CoinPickCtx)
   const [sort, setSort] = useState({ key: 'rank', dir: 'asc' })
   const [q, setQ] = useState('')
   const rows = sortRows(coins.filter(c => !q || c.symbol.includes(q.toUpperCase()) || (c.name || '').toLowerCase().includes(q.toLowerCase()) || c.category.toLowerCase().includes(q.toLowerCase())), sort.key, sort.dir)
@@ -71,7 +75,7 @@ function Coins({ coins }) {
         <SortTh label="Market Cap" k="market_cap" {...sp} num />
         <SortTh label="24h Volume" k="volume" {...sp} num />
       </tr></thead>
-      <tbody>{rows.map(c => <tr key={c.symbol}>
+      <tbody>{rows.map(c => <tr key={c.symbol} {...rowOpen(pick, c)}>
         <td className="num muted">{c.rank}</td>
         <td><CoinLink c={c} /> <span className="muted small">{c.name}</span></td>
         <td className="muted">{c.category}</td>
@@ -85,29 +89,113 @@ function Coins({ coins }) {
   </>
 }
 
+// Heatmap laid out like the stock Sector Heatmap: filter / sort / period bar, category tiles (click = its coins),
+// then every coin as a tile. Periods: Today (since 12 AM IST), 24h, Weekly, Monthly, Yearly, 52W High / Low.
+const CPCT = { day: c => dayPct(c), h24: c => c.pct_24h, week: c => c.pct_7d, month: c => c.pct_30d, year: c => c.pct_1y }
+const CSCALE = { day: 1, h24: 1, week: 2.5, month: 5, year: 10 }  // same colour steps as the stock Sector Heatmap
+const CWORD = { day: 'today', h24: '24h', week: '1 week', month: '1 month', year: '1 year' }
+const pos52c = c => isNum(c.price) && isNum(c.high_1y) && isNum(c.low_1y) && c.high_1y > c.low_1y ? (c.price - c.low_1y) / (c.high_1y - c.low_1y) : null
+// median, so one coin's freak move (e.g. a +2000% day) does not swing its whole category
+const avg = v => { if (!v.length) return null; const a = [...v].sort((x, y) => x - y), m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2 }
+const sgn = v => isNum(v) ? (v > 0 ? '+' : '') + v.toFixed(2) + '%' : '—'
 function Heatmap({ coins }) {
-  const [sel, setSel] = useState(null)
+  const pick = useContext(CoinPickCtx)
+  const [period, setPeriod] = useSessionState('chm.period', 'day')
+  const [view, setView] = useSessionState('chm.view', 'all')
+  const [sort, setSort] = useSessionState('chm.sort', 'desc')
+  const [q, setQ] = useState('')
+  const [cat, setCat] = useState(null)  // category open in its panel
+  const isHl = period === 'hl'
+  const val = c => isHl ? pos52c(c) : CPCT[period](c)
   const cats = useMemo(() => {
     const m = {}
-    for (const c of coins) { const v = dayPct(c); if (isNum(v)) (m[c.category] ||= []).push(v) }
-    return Object.entries(m).map(([category, v]) => ({ category, pct: v.reduce((a, b) => a + b, 0) / v.length, coins: v.length, up: v.filter(x => x > 0).length, down: v.filter(x => x < 0).length }))
-      .sort((a, b) => b.pct - a.pct)
-  }, [coins])
-  const list = coins.filter(c => !sel || c.category === sel).sort((a, b) => (dayPct(b) ?? -1e9) - (dayPct(a) ?? -1e9))
+    for (const c of coins) (m[c.category] ||= []).push(c)
+    return Object.entries(m).map(([category, list]) => {
+      const v = list.map(val).filter(isNum), d = list.map(dayPct).filter(isNum)
+      const ranked = list.filter(c => isNum(CPCT[isHl ? 'day' : period](c))).sort((a, b) => CPCT[isHl ? 'day' : period](b) - CPCT[isHl ? 'day' : period](a))
+      return { category, list, v: avg(v), h24: avg(list.map(c => c.pct_24h).filter(isNum)), up: d.filter(x => x > 0).length, down: d.filter(x => x < 0).length,
+        best: ranked[0], worst: ranked.length > 1 ? ranked[ranked.length - 1] : null }
+    })
+  }, [coins, period])
+  const byV = (a, b) => (b.v ?? -1e9) - (a.v ?? -1e9)
+  let shown = cats.filter(c => !q || c.category.toLowerCase().includes(q.toLowerCase()) || c.list.some(x => x.symbol.includes(q.toUpperCase())))
+  if (!isHl && view === 'pos') shown = shown.filter(c => c.v > 0)
+  if (!isHl && view === 'neg') shown = shown.filter(c => c.v < 0)
+  if (!isHl && view === 'gain') shown = [...shown].sort(byV).slice(0, 5)
+  if (!isHl && view === 'lose') shown = [...shown].sort(byV).reverse().slice(0, 5)
+  shown = sort === 'alpha' ? [...shown].sort((a, b) => a.category.localeCompare(b.category)) : [...shown].sort(byV)
+  if (sort === 'asc') shown.reverse()
+  const coinList = coins.filter(c => !q || c.symbol.includes(q.toUpperCase()) || (c.name || '').toLowerCase().includes(q.toLowerCase()))
+    .sort((a, b) => (val(b) ?? -1e9) - (val(a) ?? -1e9))
+  const tone52 = p => isNum(p) ? heatClass((p - 0.5) * 4) : heatClass(null)
+  const catPct = c => isHl ? <>{isNum(c.v) ? Math.round(c.v * 100) + '%' : '—'} <small>of 52W range</small></> : <>{sgn(c.v)} <small>{CWORD[period]}</small></>
   return <>
-    <div className="heatmap">{cats.map(c => <button key={c.category} className={'tile ' + heatClass(c.pct) + (sel === c.category ? ' selected' : '')}
-      onClick={() => setSel(s => s === c.category ? null : c.category)} title="Click to show its coins">
-      <div className="tile-name">{c.category}</div>
-      <div className="tile-pct">{c.pct > 0 ? '+' : ''}{c.pct.toFixed(2)}%</div>
-      <div className="tile-sub"><AdChips up={c.up} down={c.down} /> · {c.coins} coins</div>
-    </button>)}</div>
-    <h3 className="sub-h">{sel ? `${sel} coins` : 'All coins'} · today % since 12:00 AM IST {sel && <button className="btn sm" onClick={() => setSel(null)}>✕ Show all</button>}</h3>
-    <div className="heatmap coins">{list.map(c => <a key={c.symbol} className={'tile ' + heatClass(dayPct(c))} href={tvCrypto(c.symbol)} target="_blank" rel="noopener noreferrer" title={c.name}>
-      <div className="tile-name">{c.symbol}</div>
-      <div className="tile-pct">{isNum(dayPct(c)) ? (dayPct(c) > 0 ? '+' : '') + dayPct(c).toFixed(2) + '%' : '—'}</div>
-      <div className="tile-sub">{fmtPx(c.price)}</div>
-    </a>)}</div>
+    <div className="toolbar">
+      <input className="search" placeholder="Search category / coin" value={q} onChange={e => setQ(e.target.value)} />
+      {!isHl && <Seg value={view} onChange={setView} options={[{ value: 'all', label: 'All' }, { value: 'pos', label: 'Positive', tone: 'up' }, { value: 'neg', label: 'Negative', tone: 'down' }, { value: 'gain', label: 'Top Gainers', tone: 'up' }, { value: 'lose', label: 'Top Losers', tone: 'down' }]} />}
+      {!isHl && <select value={sort} onChange={e => setSort(e.target.value)} aria-label="Sort categories">
+        <option value="desc">% Change High → Low</option><option value="asc">% Change Low → High</option><option value="alpha">Alphabetical</option></select>}
+      <Seg value={period} onChange={setPeriod} options={[{ value: 'day', label: 'Today', title: 'Since 12:00 AM IST' }, { value: 'h24', label: '24h', title: 'Last 24 hours' },
+        { value: 'week', label: 'Weekly', title: 'vs the daily close 7 days ago' }, { value: 'month', label: 'Monthly', title: 'vs the daily close 30 days ago' },
+        { value: 'year', label: 'Yearly', title: 'vs the daily close one year ago' }, { value: 'hl', label: '52W High / Low', title: 'Where each coin sits between its 52-week low and high' }]} />
+    </div>
+    <div className="heatmap">{shown.map(c => <div key={c.category} role="button" tabIndex={0} className={'tile ' + (isHl ? tone52(c.v) : heatClass(isNum(c.v) ? c.v / CSCALE[period] : null))}
+      onClick={() => setCat(c.category)} onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setCat(c.category))} title={`${c.category} — click to see its coins`}>
+      <div className="tile-head"><span className="tile-name">{c.category}</span><span className="tile-count">{c.list.length} coins</span></div>
+      <div className="tile-mid"><div className="tile-val" title="Total market cap of the category">{fmtBig(c.list.reduce((a, x) => a + (x.market_cap || 0), 0))}</div><div className="tile-pct" title="Median of its coins">{catPct(c)}</div></div>
+      {(c.best || c.worst) && <div className="tile-52">{c.best && <div>▲ {c.best.symbol} <b>{sgn(CPCT[isHl ? 'day' : period](c.best))}</b></div>}{c.worst && <div>▼ {c.worst.symbol} <b>{sgn(CPCT[isHl ? 'day' : period](c.worst))}</b></div>}</div>}
+      <div className="tile-foot"><span>24h {sgn(c.h24)}</span><span title="Coins up / down today (since 12 AM IST)"><AdChips up={c.up} down={c.down} /></span></div>
+    </div>)}</div>
+    <h3 className="sub-h">All coins · {isHl ? 'nearest the 52-week high first' : CWORD[period]}</h3>
+    <div className="heatmap coins">{coinList.map(c => { const v = val(c); return <div key={c.symbol} role="button" tabIndex={0}
+      className={'tile ' + (isHl ? tone52(v) : heatClass(isNum(v) ? v / CSCALE[period] : null))} title={c.name + ' · click for details'}
+      onClick={() => pick?.(c.symbol)} onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), pick?.(c.symbol))}>
+      <div className="tile-head"><span className="tile-name">{c.symbol}</span><ChartBtn symbol={c.symbol} id={c.id} /></div>
+      <div className="tile-mid"><div className="tile-val">{fmtPx(c.price)}</div>
+        <div className="tile-pct">{isHl ? (isNum(c.from_high_1y) ? <>{sgn(v >= 0.5 ? c.from_high_1y : c.from_low_1y)} <small>{v >= 0.5 ? 'from 52W high' : 'from 52W low'}</small></> : '—') : <>{sgn(v)} <small>{CWORD[period]}</small></>}</div></div>
+      {isNum(c.high_1y) && <div className="tile-52"><div>52W H {fmtPx(c.high_1y)} <b>{sgn(c.from_high_1y)}</b></div><div>52W L {fmtPx(c.low_1y)} <b>{sgn(c.from_low_1y)}</b></div></div>}
+      <div className="tile-foot"><span>{period === 'h24' ? 'today ' + sgn(dayPct(c)) : '24h ' + sgn(c.pct_24h)}</span></div>
+    </div> })}</div>
+    <div className="legend">
+      <span>Colour scale ({isHl ? 'place in the 52-week range' : CWORD[period]}):</span>
+      {(isHl ? [['heat-dn-4', 'at the 52W low'], ['heat-dn-3', 'bottom 25%'], ['heat-dn-1', 'lower half'], ['heat-0', 'middle'], ['heat-up-1', 'upper half'], ['heat-up-3', 'top 25%'], ['heat-up-4', 'at the 52W high']]
+        : (() => { const k = CSCALE[period], f = v => +(v * k).toFixed(2)
+          return [['heat-dn-4', `≤ −${f(2)}%`], ['heat-dn-3', `−${f(1)} to −${f(2)}%`], ['heat-dn-2', `−${f(0.5)} to −${f(1)}%`], ['heat-dn-1', `−${f(0.1)} to −${f(0.5)}%`], ['heat-0', `±${f(0.1)}%`], ['heat-up-1', `+${f(0.1)} to +${f(0.5)}%`], ['heat-up-2', `+${f(0.5)} to +${f(1)}%`], ['heat-up-3', `+${f(1)} to +${f(2)}%`], ['heat-up-4', `≥ +${f(2)}%`]] })())
+        .map(([c, l]) => <span key={c} className="legend-item"><i className={c} />{l}</span>)}
+    </div>
+    {cat && <CategoryDrawer name={cat} coins={cats.find(c => c.category === cat)?.list || []} onClose={() => setCat(null)} onPick={sym => { setCat(null); pick?.(sym) }} />}
   </>
+}
+
+// Category panel (like a sector's): breadth and every coin with Today / 24h / 1W / 1M / 1Y / 52W
+function CategoryDrawer({ name, coins, onClose, onPick }) {
+  const [sort, setSort] = useSessionState('chm.catSort', { key: 'pct_day', dir: 'desc' })
+  const sp = { sort, setSort }
+  const rows = sortRows(coins, sort.key, sort.dir)
+  const d = coins.map(dayPct).filter(isNum), up = d.filter(x => x > 0).length, down = d.filter(x => x < 0).length
+  return <Drawer open onClose={onClose} wide title={<span className="strong">{name} <span className="muted small">{coins.length} coins</span></span>}>
+    <div className="breadth-stats">
+      <div><div className="k">Up today</div><div className="big up">{up}</div></div>
+      <div><div className="k">Down today</div><div className="big down">{down}</div></div>
+      <div><div className="k">Median today</div><div className="big">{sgn(avg(d))}</div></div>
+      <div><div className="k">Median 24h</div><div className="big">{sgn(avg(coins.map(c => c.pct_24h).filter(isNum)))}</div></div>
+    </div>
+    <div className="tbl-wrap sp-table"><table className="tbl compact">
+      <thead><tr>
+        <SortTh label="Coin" k="symbol" {...sp} defaultDir="asc" /><SortTh label="Price" k="price" {...sp} num />
+        <SortTh label="Today %" k="pct_day" {...sp} num title="Since 12:00 AM IST" /><SortTh label="24h %" k="pct_24h" {...sp} num />
+        <SortTh label="1W %" k="pct_7d" {...sp} num /><SortTh label="1M %" k="pct_30d" {...sp} num /><SortTh label="1Y %" k="pct_1y" {...sp} num />
+        <SortTh label="52W High" k="from_high_1y" {...sp} num /><SortTh label="52W Low" k="from_low_1y" {...sp} num defaultDir="asc" />
+        <SortTh label="Market Cap" k="market_cap" {...sp} num />
+      </tr></thead>
+      <tbody>{rows.map(c => <tr key={c.symbol} className="clickable" onClick={() => onPick(c.symbol)} title="Click for chart and details">
+        <td><CoinLink c={c} /></td><td className="num">{fmtPx(c.price)}</td>
+        {[c.pct_day, c.pct_24h, c.pct_7d, c.pct_30d, c.pct_1y].map((v, i) => <td key={i} className="num">{pct(v)}</td>)}
+        <C52 c={c} /><td className="num">{fmtBig(c.market_cap)}</td>
+      </tr>)}</tbody>
+    </table></div>
+    <p className="muted small">Click a coin for its details panel. Market data only, not a buy / sell recommendation.</p>
+  </Drawer>
 }
 
 // 52W High / Low cells for a coin (OKX 1-year daily candles; the live price folded in on the server)
@@ -120,6 +208,7 @@ const orbSignals = (coins, orm, side, holding) => coins.map(c => ({ ...c, o: c['
 
 // Same layout as the stock ORB page: 15 Min / 1 Hour switch with signal counts, then the table.
 function Orb({ coins, bias }) {
+  const pick = useContext(CoinPickCtx)
   const [orm, setOrm] = useSessionState('corb.orm', 15)
   // Breakout / Breakdown follows the Crypto Bias until the user picks one by hand (kept for the visit).
   const [sidePick, setSidePick] = useSessionState('corb.side', null)
@@ -150,7 +239,7 @@ function Orb({ coins, bias }) {
         <SortTh label="Signal Time" k="time" {...sp} /><SortTh label="Dist ORB %" k="dist" {...sp} num /><th className="num" title="Breaks whose 1-min confirmation failed">Rejected</th>
         <SortTh label="52W High" k="from_high_1y" {...sp} num title="Highest price of the last 52 weeks and how far below it the price is" /><SortTh label="52W Low" k="from_low_1y" {...sp} num defaultDir="asc" title="Lowest price of the last 52 weeks and how far above it the price is" />
       </tr></thead>
-      <tbody>{shown.map(c => <tr key={c.symbol}>
+      <tbody>{shown.map(c => <tr key={c.symbol} {...rowOpen(pick, c)}>
         <td className="num muted">{c.rank}</td><td><CoinLink c={c} /></td><td className="muted">{c.category}</td>
         <td><span className={'sig ' + (c.signal === 'BREAKOUT' ? 'up' : 'down')}>{c.signal}</span></td>
         <td className="num">{fmtPx(c.price)}</td><td className="num">{fmtPx(c.o.high)}</td><td className="num">{fmtPx(c.o.low)}</td>
@@ -164,13 +253,14 @@ function Orb({ coins, bias }) {
 // Top Movers across the top 100 coins (whatever the Show filter), laid out like the stock
 // Overview's Top Movers: gainers, losers and high volume (24h volume / market cap = turnover).
 function MoversPanel({ title, rows, val, note }) {
+  const pick = useContext(CoinPickCtx)
   return <div className="panel">
     <div className="panel-head"><h3>{title}</h3>{note && <span className="muted small">{note}</span>}</div>
     <div className="tbl-wrap"><table className="tbl compact">
       <thead><tr><th>Coin</th><th>Category</th><th className="num">Price</th><th className="num">Chg %</th><th className="num hide-m">Volume</th>
         <th className="num hide-m" title="24h volume ÷ market cap: how much of the coin changed hands in a day">Vol / MCap</th>
         <th className="num" title="Highest price of the last 52 weeks and how far below it the price is">52W High</th><th className="num" title="Lowest price of the last 52 weeks and how far above it the price is">52W Low</th></tr></thead>
-      <tbody>{rows.length ? rows.map(c => <tr key={c.symbol}>
+      <tbody>{rows.length ? rows.map(c => <tr key={c.symbol} {...rowOpen(pick, c)}>
         <td><CoinLink c={c} /></td><td className="muted">{c.category}</td>
         <td className="num">{fmtPx(c.price)}</td><td className="num">{pct(val(c))}</td>
         <td className="num hide-m">{fmtBig(c.volume)}</td>
@@ -216,7 +306,8 @@ export default function Crypto({ crypto }) {
   const data = crypto.data
   const coins = useMemo(() => (data?.coins || []).filter(c => c.rank <= top), [data, top])
   const cyc = data?.cycle
-  return <ChartCtx.Provider value={openChart}><div className="trend-page crypto-page">
+  const [coinSym, setCoinSym] = useState(null)  // coin open in the details panel
+  return <ChartCtx.Provider value={openChart}><CoinPickCtx.Provider value={setCoinSym}><div className="trend-page crypto-page">
     <div className="page-title"><h1>Crypto</h1>
       <span className="muted small">{data ? `Top 100 coins by market cap · prices in USD · day starts 12:00 AM IST · updated ${istTime(data.fetched_at)} IST` : 'Loading…'}
         {cyc?.state === 'running' ? ` · scanning candles ${cyc.done}/${cyc.total}` : ''}</span></div>
@@ -234,7 +325,7 @@ export default function Crypto({ crypto }) {
       {tab === 'overview' && <><Coins coins={coins} />{top === 5 && <Movers coins={data.coins} />}</>}
       {tab === 'movers' && <Movers coins={data.coins} />}
       {tab === 'heatmap' && <Heatmap coins={coins} />}
-      {tab === 'trend' && (coins.some(c => c.tf15) ? <Trend trend={{ data: { rows: coins.filter(c => c.tf15) } }} settings={settings} prefix="ctrend" link={c => <CoinLink c={c} />} fmtLtp={fmtPx} noun="coin" either />
+      {tab === 'trend' && (coins.some(c => c.tf15) ? <Trend trend={{ data: { rows: coins.filter(c => c.tf15) } }} settings={settings} prefix="ctrend" link={c => <CoinLink c={c} />} fmtLtp={fmtPx} noun="coin" either onPick={c => setCoinSym(c.symbol)} picked={coinSym} />
         : <Empty>Loading candles for the indicator scan… ({cyc?.done || 0}/{cyc?.total || '…'})</Empty>)}
       {tab === 'orb' && <Orb coins={coins} bias={biasLabel} />}
       {tab === 'options' && <CryptoOptions bias={data.bias} />}
@@ -243,5 +334,64 @@ export default function Crypto({ crypto }) {
       {tab === 'pools' && <Pools />}
       <PageNote>Crypto trades 24×7; “today” runs from 12:00 AM IST. Prices: OKX (USDT ≈ USD), or CoinGecko for coins OKX doesn’t list (those have no Trending / ORB data). Market cap, ATH / ATL, dominance: CoinGecko · Fear &amp; Greed: alternative.me. Market data only, not a buy/sell recommendation.</PageNote>
     </>}
-  </div></ChartCtx.Provider>
+    {coinSym && data && <CoinDrawer c={data.coins.find(x => x.symbol === coinSym)} onClose={() => setCoinSym(null)} onChart={() => { const c = data.coins.find(x => x.symbol === coinSym); setCoinSym(null); openChart(coinSym, c?.id) }} />}
+  </div></CoinPickCtx.Provider></ChartCtx.Provider>
+}
+
+// ---- Coin details panel (opened from any coin row): facts, today's 15-min chart with the opening ranges ----
+const hm12 = t => { if (!t) return '—'; const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
+function CoinChart({ c }) {
+  const [d, setD] = useState(null), [err, setErr] = useState('')
+  useEffect(() => {
+    let alive = true
+    const load = () => api(`/api/crypto/candles?symbol=${encodeURIComponent(c.symbol)}&tf=15m&id=${encodeURIComponent(c.id || '')}`).then(x => alive && (setD(x), setErr(''))).catch(e => alive && setErr(e.message))
+    load(); const t = setInterval(load, 30000)
+    return () => { alive = false; clearInterval(t) }
+  }, [c.symbol])
+  if (err) return <div className="alert">{err}</div>
+  if (!d) return <Empty>Loading candles…</Empty>
+  // today since 12:00 AM IST (IST = UTC + 5:30)
+  const now = Date.now(), ist = now + 19800000, start = ist - (ist % 86400000) - 19800000
+  let cs = (d.candles || []).filter(k => k.t >= start)
+  if (cs.length < 8) cs = (d.candles || []).slice(-48)
+  if (!cs.length) return <Empty>No candles.</Empty>
+  const W = 720, H = 240, P = 8, o15 = c.orb15, o60 = c.orb60
+  const lv = [...cs.flatMap(k => [k.h, k.l]), ...[o15?.high, o15?.low, o60?.high, o60?.low].filter(isNum)]
+  const hi = Math.max(...lv), lo = Math.min(...lv), y = v => P + (hi - v) / (hi - lo || 1) * (H - 2 * P)
+  const bw = (W - 2 * P) / cs.length, x = i => P + i * bw + bw / 2
+  const band = (o, cls) => o && isNum(o.high) && <rect className={cls} x={P} width={W - 2 * P} y={y(o.high)} height={Math.max(1, y(o.low) - y(o.high))} />
+  return <div className="coin-chart"><svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={`${c.symbol} 15-minute candles today`}>
+    {band(o60, 'cc-or60')}{band(o15, 'cc-or15')}
+    {cs.map((k, i) => <g key={k.t} className={k.c >= k.o ? 'up' : 'down'}>
+      <line x1={x(i)} x2={x(i)} y1={y(k.h)} y2={y(k.l)} />
+      <rect x={x(i) - bw * 0.35} width={bw * 0.7} y={y(Math.max(k.o, k.c))} height={Math.max(1, Math.abs(y(k.o) - y(k.c)))} /></g>)}
+    {isNum(c.price) && <line className="cc-last" x1={P} x2={W - P} y1={y(c.price)} y2={y(c.price)} />}
+  </svg><div className="muted small">15-minute candles since 12:00 AM IST · shaded: pink = 15 Min opening range, light blue = 1 Hour opening range · dashed = live price</div></div>
+}
+
+function CoinDrawer({ c, onClose, onChart }) {
+  if (!c) return null
+  const orb = (o, label) => [[`ORB ${label}`, o?.signal ? <span className={'sig ' + (o.signal === 'BREAKOUT' ? 'up' : 'down')}>{o.signal} {hm12(o.time)}</span> : <span className="muted">{o ? (o.complete ? 'No signal' : 'Range forming') : 'N/A'}</span>],
+    [`OR ${label} High / Low`, o && isNum(o.high) ? `${fmtPx(o.high)} / ${fmtPx(o.low)}` : 'N/A']]
+  const t = c.tf15 || {}
+  const p52 = (lvl, v, date) => isNum(lvl) ? <span title={date ? 'on ' + date : ''}>{fmtPx(lvl)} <span className={toneOf(v)}>({fmtPct(v)})</span></span> : 'N/A'
+  const facts = [
+    ['Category', c.category], ['Rank (market cap)', c.rank ? '#' + c.rank : 'N/A'],
+    ['Price', fmtPx(c.price)], ['Today % (since 12 AM IST)', pct(c.pct_day)],
+    ['24h %', pct(c.pct_24h)], ['Day Open (12 AM IST)', isNum(c.day_open) ? fmtPx(c.day_open) : 'N/A'],
+    ['Market Cap', fmtBig(c.market_cap)], ['24h Volume', fmtBig(c.volume)],
+    ['52W High', p52(c.high_1y, c.from_high_1y, c.high_1y_date)], ['52W Low', p52(c.low_1y, c.from_low_1y, c.low_1y_date)],
+    ['All-time High', isNum(c.ath) ? <span title={c.ath_date ? 'on ' + c.ath_date : ''}>{fmtPx(c.ath)} <span className={toneOf(c.from_ath)}>({fmtPct(c.from_ath)})</span></span> : 'N/A'], ['ATH Date', c.ath_date || 'N/A'],
+    ...orb(c.orb15, '15 Min'), ...orb(c.orb30, '30 Min'), ...orb(c.orb60, '1 Hour'),
+    ['RSI (15 min)', isNum(t.rsi) ? t.rsi.toFixed(1) : 'N/A'], ['ADX (15 min)', isNum(t.adx) ? t.adx.toFixed(1) : 'N/A'],
+    ['Supertrend (15 min)', t.st_dir ? <span className={t.st_dir > 0 ? 'up' : 'down'}>{t.st_dir > 0 ? 'Up' : 'Down'}</span> : 'N/A'], ['VWAP (today)', isNum(t.vwap) ? fmtPx(t.vwap) : 'N/A'],
+  ]
+  return <Drawer open onClose={onClose} wide title={<span><CoinLink c={c} /> <span className="muted small">{c.name}</span></span>}>
+    <div className="facts-grid">{facts.map(([k, v]) => <div key={k}><div className="k">{k}</div><div className="v">{v}</div></div>)}</div>
+    <h4>Today on 15-minute candles</h4>
+    {c.okx ? <CoinChart c={c} /> : <div className="muted small">{c.symbol} is not on OKX, so there is no intraday chart here (open the Live Chart for CoinGecko prices).</div>}
+    <div className="toolbar"><a className="btn primary" href={tvCrypto(c.symbol)} target="_blank" rel="noopener noreferrer">Open TradingView ↗</a>
+      <button className="btn" onClick={onChart}>Open in Live Chart</button></div>
+    <p className="muted small">Market data only, not a buy / sell recommendation.</p>
+  </Drawer>
 }

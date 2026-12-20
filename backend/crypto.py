@@ -95,6 +95,19 @@ def _hhmm(m):
     return f"{m // 60:02d}:{m % 60:02d}"
 
 
+def _closes_ago(d1, days):
+    """{"7d": close, "30d": ..., "1y": ...}: the last daily close on or before today − n days (IST dates)."""
+    if not d1:
+        return {}
+    today = (datetime.now(timezone.utc) + IST).date()
+    out = {}
+    for n in days:
+        cut = (today - timedelta(days=n)).isoformat()
+        before = [b["c"] for b in d1 if b["d"] <= cut]
+        out["1y" if n == 365 else f"{n}d"] = before[-1] if before else None
+    return out
+
+
 def orb(c1, orm, last):
     """Opening range 12:00 AM IST + orm minutes (1-min candles); break = first 1-min close
     beyond it, confirmed by the next 1-min close beyond the break close."""
@@ -298,6 +311,8 @@ class CryptoData:
                                "low_1y": min(b["l"] for b in d1) if d1 else None,
                                "high_1y": max(b["h"] for b in d1) if d1 else None,
                                "high_1y_date": max(d1, key=lambda b: b["h"])["d"] if d1 else None,
+                               # closes 7 / 30 / 365 days ago (IST dates) for the heatmap's Weekly / Monthly / Yearly
+                               "ago": _closes_ago(d1, (7, 30, 365)),
                                "low_1y_date": min(d1, key=lambda b: b["l"])["d"] if d1 else None,
                                "orb": {orm: orb(c1, orm, last) for orm in OR_MINUTES}}
                         with self.lock:
@@ -348,6 +363,7 @@ class CryptoData:
                 "from_low_1y": round((price - low1y) / low1y * 100, 2) if price and low1y else None,
                 "high_1y": high1y, "high_1y_date": row.get("high_1y_date"),
                 "from_high_1y": round((price - high1y) / high1y * 100, 2) if price and high1y else None,
+                **{f"pct_{k}": round((price - v) / v * 100, 2) if price and v else None for k, v in (row.get("ago") or {}).items()},
                 "tf15": row.get("tf15"), "tf60": row.get("tf60"), "steps": row.get("steps", []), "since": {},
                 "orb15": (row.get("orb") or {}).get(15), "orb30": (row.get("orb") or {}).get(30), "orb60": (row.get("orb") or {}).get(60),
             })

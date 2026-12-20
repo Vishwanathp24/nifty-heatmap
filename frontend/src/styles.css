@@ -23,7 +23,7 @@
   --accent-bg: #EAF0FD;
   --radius: 4px;
   --heat-0: #DDE0E5;
-  --heat-up-1: #C6E7D2; --heat-up-2: #8FCEA7; --heat-up-3: #3D9A64; --heat-up-4: #18663C;
+  --heat-up-1: #C6E7D2; --heat-up-2: #8FCEA7; --heat-up-3: #4FAE76; --heat-up-4: #2E8B57;
   --heat-dn-1: #F4CDCD; --heat-dn-2: #E99C9C; --heat-dn-3: #C35050; --heat-dn-4: #88252B;
   color-scheme: light;
 }
@@ -478,13 +478,9 @@ th .arrow { font-size: 9px; margin-left: 4px; opacity: .6 }
 @keyframes live-pulse { 0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, .6) } 70% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0) } 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0) } }
 
 /* Crypto tab */
-.crypto-page .tile { text-align: left; font: inherit; color: inherit; text-decoration: none }
-.crypto-page .tile-pct { font-size: 17px; font-weight: 700; margin-top: 4px }
+.crypto-page a.tile, .crypto-page button.tile { text-align: left; font: inherit; color: inherit; text-decoration: none }
 .crypto-page .tile-sub { font-size: 11.5px; opacity: .8; margin-top: auto }
-.crypto-page .heatmap.coins { grid-template-columns: repeat(10, minmax(0, 1fr)) }
-@media (max-width: 1100px) { .crypto-page .heatmap.coins { grid-template-columns: repeat(5, minmax(0, 1fr)) } }
-@media (max-width: 600px) { .crypto-page .heatmap.coins { grid-template-columns: repeat(3, minmax(0, 1fr)) } }
-.crypto-page .heatmap.coins .tile { min-height: 64px }
+
 .crypto-page .sub-h { display: flex; align-items: center; gap: 10px; font-size: 14px; margin: 14px 0 8px }
 
 .crypto-market { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px }
@@ -1961,3 +1957,9 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
   .app:not(.full-data) .heatmap .tile-52 b { font-weight: 700 }
 }
 .y52 { white-space: nowrap } .y52 .num { font-size: .92em; margin-left: 3px }
+.coin-chart svg { display: block; background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius); margin: 6px 0 4px }
+.coin-chart g line { stroke-width: 1 } .coin-chart g.up line { stroke: var(--up) } .coin-chart g.down line { stroke: var(--down) }
+.coin-chart g.up rect { fill: var(--up) } .coin-chart g.down rect { fill: var(--down) }
+.coin-chart .cc-or15 { fill: rgba(236, 72, 153, .12) } .coin-chart .cc-or60 { fill: rgba(59, 130, 246, .10) }
+.coin-chart .cc-last { stroke: var(--muted); stroke-dasharray: 4 3; stroke-width: 1 }
+.tile-count { font-size: 11px; opacity: .85; white-space: nowrap }
