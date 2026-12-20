@@ -242,14 +242,14 @@ function VolumeSpike({ vol, stocks, list, setList, onPick, picked }) {
   </>
 }
 
-const ALL_TABS = [['nse', 'NSE'], ['watch', 'My Watchlist'], ['pbo', 'Premium Breakout'], ['setup', 'Trade Setup'], ['fno', 'F&O Stocks'], ['osell', 'Option Selling'], ['trend', 'Trending Stocks']]
+const ALL_TABS = [['watch', 'My Watchlist'], ['nse', 'NSE'], ['pbo', 'Premium Breakout'], ['setup', 'Trade Setup'], ['fno', 'F&O Stocks'], ['osell', 'Option Selling'], ['trend', 'Trending Stocks']]
 // Unused Screeners page (footer link): scans moved out of the Intraday Scanner
 const UNUSED_TABS = [['common', 'Common Stocks'], ['candle', 'Candlestick'], ['chart', 'Live Chart'], ['vol', 'Volume Spike'], ['btst', 'BTST Stocks'], ['ema', 'EMA 9/21 + RSI'], ['ixsell', 'Index Option Selling'], ['iopt', 'Index Options']]
 // Extra scanners: hidden unless "More scanners" is switched on (remembered in this browser)
 const HIDDEN_TABS = []
 const BASE_TABS = ALL_TABS.filter(([v]) => !HIDDEN_TABS.includes(v))
 // Basic mode: just these four scans
-const BASIC_TABS = [['nse', 'NSE'], ['watch', 'My Watchlist'], ['pbo', 'Premium Breakout'], ['setup', 'Trade Setup'], ['osell', 'Option Selling']]
+const BASIC_TABS = [['watch', 'My Watchlist'], ['nse', 'NSE'], ['pbo', 'Premium Breakout'], ['setup', 'Trade Setup'], ['osell', 'Option Selling']]
 
 // Live Chart: NSE stock candles (Yahoo) on 1m ... 1M with the indicator table; the stock list
 // follows the sector filter.
@@ -345,7 +345,7 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
   const [more, setMore] = usePersistentState('scans.more', false)  // show BTST, Index Options, Volume Spike, EMA 9/21 + RSI, Candlestick
   const TABS = unused ? UNUSED_TABS : basic ? BASIC_TABS : more ? ALL_TABS : BASE_TABS
   const [tabRaw, setTab] = useSessionState(unused ? 'unused.tab' : 'scans.tab', unused ? 'common' : 'setup')  // Trade Setup is the first tab
-  const tab = TABS.some(([v]) => v === tabRaw) ? tabRaw : unused ? 'common' : basic ? 'nse' : 'setup'  // a hidden tab opens the default one
+  const tab = TABS.some(([v]) => v === tabRaw) ? tabRaw : unused ? 'common' : basic ? 'watch' : 'setup'  // a hidden tab opens the default one
   useEffect(() => { if (chartReq && unused) setTab('chart') }, [chartReq])  // chart icon clicked on a stock
   const base = useTrendSettings()
   // Bullish/Bearish follows the Market Bias until the user picks one by hand
@@ -951,9 +951,8 @@ function OptionSelling({ data, live }) {
       {!isWait && <label className="check-label">Min score <select value={minScore} onChange={e => setMinScore(Number(e.target.value))}>{[4, 5, 6].map(v => <option key={v} value={v}>{v} of 6</option>)}</select></label>}
       <CopyTv symbols={shown.map(r => r.symbol)} />
     </div>
-    <div className="os-chips" role="group" aria-label="Sector">
-      {['', ...sectors].map(x => <button key={x || 'all'} className={'os-chip' + (sector === x ? ' on' : '')} onClick={() => setSector(x)}>{x || 'All'}</button>)}
-    </div>
+    {sector && <div className="os-chips"><span className="small">Showing <b>{sector}</b> only</span>
+      <button className="btn sm" onClick={() => setSector('')} title="Show every sector again">↺ Reset (all sectors)</button></div>}
     {summary.length > 0 && <details className="panel os-summary" open><summary><b>Sector summary</b> <span className="muted small">today's sector move and its option-selling signals · tap a sector to filter</span></summary>
       <div className="os-sum-grid">{summary.map(x => <button key={x.sec} className={'os-sum' + (sector === x.sec ? ' on' : '')} onClick={() => setSector(sector === x.sec ? '' : x.sec)}>
         <div><b>{x.sec}</b> {isNum(x.pct) && <span className={x.pct > 0 ? 'up' : x.pct < 0 ? 'down' : ''}>{x.pct > 0 ? '+' : ''}{x.pct.toFixed(2)}%</span>}</div>
