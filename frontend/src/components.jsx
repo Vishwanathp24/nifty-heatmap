@@ -224,14 +224,24 @@ function useY52(symbol) {
   }, [symbol])
   return Y52.map[symbol]
 }
-export function Y52Th() {
-  return <><th className="num" title="52-week high (today included) and how far below it the price is: (LTP − 52W high) ÷ 52W high × 100">52W High</th>
-    <th className="num" title="52-week low (today included) and how far above it the price is: (LTP − 52W low) ÷ 52W low × 100">52W Low</th></>
+export function Y52Th({ note = '' }) {
+  return <><th className="num" title={'52-week high (today included) and how far below it the price is: (LTP − 52W high) ÷ 52W high × 100' + note}>52W High</th>
+    <th className="num" title={'52-week low (today included) and how far above it the price is: (LTP − 52W low) ÷ 52W low × 100' + note}>52W Low</th></>
+}
+// Two facts for a stock drawer: ['52W High', '1,234 (−2.00%)'], ['52W Low', ...]
+export function useY52Facts(s) {
+  const y = useY52(s?.symbol), ltp = s?.ltp
+  if (!y || !isNum(ltp)) return [['52W High', '…'], ['52W Low', '…']]
+  const hi = Math.max(y[0], s.high || s.day_high || 0, ltp), lo = Math.min(y[1], ...[s.low || s.day_low, ltp].filter(v => v > 0))
+  const ph = (ltp - hi) / hi * 100, pl = (ltp - lo) / lo * 100
+  return [['52W High', <span title="(LTP − 52W high) ÷ 52W high × 100">{fmtNum(hi)} <span className={tone(ph)}>({fmtPct(ph)})</span></span>],
+    ['52W Low', <span title="(LTP − 52W low) ÷ 52W low × 100">{fmtNum(lo)} <span className={tone(pl)}>({fmtPct(pl)})</span></span>]]
 }
 // s: a stock row with symbol and ltp (today's high / low folded in when the row has them)
 export function Y52Td({ s, ltp = s?.ltp }) {
   const y = useY52(s?.symbol)
-  if (!y || !isNum(ltp)) return <><td className="num muted">…</td><td className="num muted">…</td></>
+  if (!isNum(ltp)) return <><td className="num muted">—</td><td className="num muted">—</td></>
+  if (!y) return <><td className="num muted">…</td><td className="num muted">…</td></>
   const hi = Math.max(y[0], s.high || s.day_high || 0, ltp), lo = Math.min(y[1], ...[s.low || s.day_low, ltp].filter(v => v > 0))
   const ph = (ltp - hi) / hi * 100, pl = (ltp - lo) / lo * 100
   return <><td className="num y52" title={'52-week high ' + fmtNum(hi)}>{Math.round(hi).toLocaleString('en-IN')} <span className={'num ' + tone(ph)}>{fmtPct(ph)}</span></td>

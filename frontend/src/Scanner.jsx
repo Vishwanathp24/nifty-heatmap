@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { CopyTv, Drawer, Empty, Pct, Seg, SortTh, StockLink, TopFilter, TopTag, useTopPass } from './components.jsx'
+import { CopyTv, Drawer, Empty, Pct, Seg, SortTh, StockLink, TopFilter, TopTag, useTopPass, useY52Facts } from './components.jsx'
 import { PageNote } from './guides.jsx'
 import { api, fmtNum, fmtPct, fmtPrice, fmtRatio, fmtVol, heatClass, hhmmTo12, isNum, sessionLabel, sortRows, tone, tvStock, useSessionState } from './lib.js'
 
@@ -236,12 +236,14 @@ function SignalDrawer({ row, tf, confirm3, orm, onClose }) {
     const t = setInterval(load, 30000)
     return () => { alive = false; clearInterval(t) }
   }, [row?.symbol, tf, confirm3, orm])
+  const y52f = useY52Facts(row)
   if (!row) return null
   const s = data?.signal || row
   const facts = [
     ['Sector', s.sector], ['Signal', <span className={'sig ' + (s.signal === 'BREAKOUT' ? 'up' : 'down')}>{s.signal}</span>],
     ['Current Price', fmtPrice(row.ltp)], ['Change % (vs prev close)', <Pct v={row.pct_prev} />],
     ['Opening Range High', fmtPrice(s.or_high)], ['Opening Range Low', fmtPrice(s.or_low)],
+    ...y52f,
     ...(s.break_candle ? [[`Break Candle (${tf}-min close)`, `${fmtPrice(s.break_candle.price)} at ${hhmmTo12(s.break_candle.time)}`]] : []),
     [s.break_candle ? '3-min Confirmation Close' : 'Break Price (candle close)', fmtPrice(s.break_price)], [s.break_candle ? 'Confirmed At' : 'Break Time', hhmmTo12(s.break_time)],
     ['Volume Ratio @ break', s.vol_ratio != null ? `${fmtRatio(s.vol_ratio)} (${s.vol_sessions} session${s.vol_sessions === 1 ? '' : 's'})` : 'N/A — not recorded'],
@@ -443,6 +445,7 @@ export function StockDrawer({ stock, onClose }) {
     const t = setInterval(load, 30000)
     return () => { alive = false; clearInterval(t) }
   }, [stock?.symbol])
+  const y52f = useY52Facts(stock)
   if (!stock) return null
   const orbSig = x => x ? <span className={'sig ' + (x.signal === 'BREAKOUT' ? 'up' : 'down')}>{x.signal} {hhmmTo12(x.break_time)}</span> : <span className="muted">{data ? 'No signal' : '…'}</span>
   const sig = data?.signal
@@ -451,6 +454,7 @@ export function StockDrawer({ stock, onClose }) {
     ['Change % (vs prev close)', <Pct v={stock.pct_prev} />], ['Change', <span className={tone(stock.change)}>{isNum(stock.change) ? (stock.change > 0 ? '+' : '') + fmtNum(stock.change) : 'N/A'}</span>],
     ['Open', fmtPrice(stock.open)], ['Prev Close', fmtPrice(stock.prev_close)],
     ['Day High', fmtPrice(stock.high)], ['Day Low', fmtPrice(stock.low)],
+    ...y52f,
     ['Volume', fmtVol(stock.volume)], ['Vol vs 5D', <span title={stock.vol_basis}>{fmtRatio(stock.vol_ratio)}</span>],
     ['ORB 1 Hour', orbSig(sig)],
     ['OR 1 Hour High / Low', sig ? `${fmtNum(sig.or_high)} / ${fmtNum(sig.or_low)}` : 'N/A'],

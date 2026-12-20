@@ -1054,7 +1054,7 @@ function OiChange({ topN, live, selected, bias, head }) {
         <SortTh label="LTP" k="ltp" {...sp} num />
         <SortTh label="Prev close" k="prev" {...sp} num />
         <SortTh label="Chg %" k="pct" {...sp} num />
-      </tr></thead>
+      <Y52Th note=" · of the stock itself (its live price), not of the option or future in the row" /></tr></thead>
       <tbody>{shown.map((r, i) => <tr key={r.symbol + r.inst + r.expiry + r.strike + r.opt + i}>
         <td>{sec[r.symbol] ? <StockLink symbol={r.symbol} company={sec[r.symbol].company} className="strong" /> : <b>{r.symbol}</b>}</td>
         <td>{(rd => rd ? <span className={'nse-read ' + (rd.up ? 'up' : 'down')}><b>{rd.text}</b> <span className="muted">· {rd.why}</span></span> : <span className="muted">—</span>)(oiReading(r))}</td>
@@ -1069,7 +1069,7 @@ function OiChange({ topN, live, selected, bias, head }) {
         <td className="num strong">{fmtNum(r.ltp)}</td>
         <td className="num muted">{fmtNum(r.prev)}</td>
         <td className={'num ' + (r.pct > 0 ? 'up' : r.pct < 0 ? 'down' : '')}>{sg(r.pct)}</td>
-      </tr>)}</tbody></table>
+      <Y52Td s={sec[r.symbol] || { symbol: r.symbol }} ltp={sec[r.symbol]?.ltp} /></tr>)}</tbody></table>
       {!shown.length && <Empty>No stock option or stock future in NSE's top 25 for this list right now (the rest are index contracts).</Empty>}</div>}
     <p className="muted small">Exactly NSE's Change in OI list, stock contracts only. Each row is one contract. Reading = what it says about the stock: ▲ up or ▼ down; Strong = new money coming in (OI rising), Weak = people leaving (OI falling). For a put the price is the premium, which rises when the stock falls, so puts read the other way round. Rise in OI = new positions opened; Slide in OI = positions closed. Not a buy/sell signal.</p>
   </>
@@ -1251,7 +1251,7 @@ function IpoTracker({ live, selected, head, onPick, picked }) {
         <SortTh label="LTP" k="ltp" {...sp} num />
         <SortTh label="Gain / loss" k="gain" {...sp} num title="LTP minus the issue price, per share" />
         <SortTh label="% vs issue" k="gain_pct" {...sp} num />
-      </tr></thead>
+      <Y52Th note=" · for a stock listed less than a year ago: the high / low since listing" /></tr></thead>
       <tbody>{shown.map(r => <tr key={r.symbol + r.listed} onClick={() => onPick(px[r.symbol] || r)} className={picked === r.symbol ? 'active' : undefined}>
         <td><StockLink symbol={r.symbol} company={r.company} className="strong" /><TopTag symbol={r.symbol} /></td>
         <td>{(rd => rd ? <span className={'nse-read ' + (rd.up ? 'up' : 'down')}><b>{rd.text}</b> <span className="muted">· {rd.why}</span></span> : <span className="muted">—</span>)(ipoReading(r))}</td>
@@ -1263,7 +1263,7 @@ function IpoTracker({ live, selected, head, onPick, picked }) {
         <td className="num strong">{fmtNum(r.ltp)}</td>
         <td className={'num ' + (r.gain > 0 ? 'up' : r.gain < 0 ? 'down' : '')}>{isNum(r.gain) ? (r.gain > 0 ? '+' : '') + fmtNum(r.gain) : '—'}</td>
         <td className={'num strong ' + (r.gain_pct > 0 ? 'up' : r.gain_pct < 0 ? 'down' : '')}>{sg(r.gain_pct)}</td>
-      </tr>)}</tbody></table>
+      <Y52Td s={px[r.symbol] || r} ltp={r.ltp} /></tr>)}</tbody></table>
       {!shown.length && <Empty>No IPO matches these filters.</Empty>}</div>}
     <p className="muted small">Same data as NSE's IPO tracker (gain from issue price). SME IPOs are small companies with thin trading. Past listing gains, not a buy/sell signal.</p>
   </>
