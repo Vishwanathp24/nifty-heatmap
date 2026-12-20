@@ -388,7 +388,8 @@ export default function Heatmap({ live, selected, setSelected, toggle, goto, bas
               : <div className="tile-pct">{fmtPct(p)} <small>{BASIS_WORD[basis]}</small></div>}
           </div>
           {isNum(s.quote?.high52) && <div className="tile-52" title={`52-week high ${fmtNum(s.quote.high52)} · 52-week low ${fmtNum(s.quote.low52)} (NSE)`}>
-            52W H {Math.round(s.quote.high52).toLocaleString('en-IN')} <b>{fmtPct(s.quote.pct_high52)}</b> · L {Math.round(s.quote.low52).toLocaleString('en-IN')} <b>{fmtPct(s.quote.pct_low52)}</b></div>}
+            <div>52W H {Math.round(s.quote.high52).toLocaleString('en-IN')} <b>{fmtPct(s.quote.pct_high52)}</b></div>
+            <div>52W L {Math.round(s.quote.low52).toLocaleString('en-IN')} <b>{fmtPct(s.quote.pct_low52)}</b></div></div>}
           <div className="tile-foot"><span>{basis === 'open' ? 'prev' : basis === 'prev' ? 'open' : 'today'} {fmtPct(other)}</span><span title="NSE advances / declines vs previous close (today)"><AdChips up={s.nse_breadth.up} down={s.nse_breadth.down} /></span></div>
         </div>
       })}
