@@ -1535,11 +1535,11 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
 .ad-chips .up { color: var(--up); background: var(--up-bg); border-color: #bfe3cd } .ad-chips .down { color: var(--down); background: var(--down-bg); border-color: #efc6c6 }
 .card > .ad-chips { display: flex; margin: 3px 0 1px }
 .mcard .mv .ad-chips > span { font-size: 11px }
-.tile .ad-chips > span { font-size: 10px; padding: 0 4px; background: rgba(255, 255, 255, .85) }
+.tile .ad-chips > span { font-size: 12px; padding: 0 5px; background: rgba(255, 255, 255, .85) }
 /* Compact heatmap tiles: smaller Adv / Dec chips so they fit beside the % and the value */
 @media (max-width: 600px), (pointer: coarse) and (max-width: 1366px) {
   .app:not(.full-data) .heatmap .tile-foot .ad-chips { gap: 2px; flex-wrap: nowrap }
-  .app:not(.full-data) .heatmap .tile-foot .ad-chips > span { font-size: 9.5px; padding: 0 3px; border-radius: 4px }
+  .app:not(.full-data) .heatmap .tile-foot .ad-chips > span { font-size: 12px; padding: 0 4px; border-radius: 5px }
 }
 @media (max-width: 600px), (pointer: coarse) and (max-width: 1366px) {  /* phone / tablet tiles: % change + ↑ / ↓ chips on line 2 (no room for the index value) */
   .app:not(.full-data) .heatmap .tile:has(.tile-foot .ad-chips) .tile-val { display: none }
@@ -1548,7 +1548,7 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
 @media (max-width: 360px) {
   .app:not(.full-data) .heatmap .tile { padding: 6px 6px; column-gap: 4px }
   .app:not(.full-data) .heatmap .tile-pct { font-size: 13.5px }
-  .app:not(.full-data) .heatmap .tile-foot .ad-chips > span { font-size: 9px; padding: 0 2px }
+  .app:not(.full-data) .heatmap .tile-foot .ad-chips > span { font-size: 11px; padding: 0 3px }
 }
 /* compact Pre-Open F&O: Adv / Dec chips beside the % */
 @media (max-width: 600px), (pointer: coarse) and (max-width: 1366px) {
