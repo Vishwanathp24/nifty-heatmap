@@ -128,7 +128,7 @@ function Heatmap({ coins }) {
   const coinList = coins.filter(c => !q || c.symbol.includes(q.toUpperCase()) || (c.name || '').toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => (val(b) ?? -1e9) - (val(a) ?? -1e9))
   const tone52 = p => isNum(p) ? heatClass((p - 0.5) * 4) : heatClass(null)
-  const catPct = c => isHl ? <>{isNum(c.v) ? Math.round(c.v * 100) + '%' : '—'} <small>of 52W range</small></> : <>{sgn(c.v)} <small>{CWORD[period]}</small></>
+  const catPct = c => isHl ? <>{isNum(c.v) ? Math.round(c.v * 100) + '%' : '—'} <small className="keep">of 52W range</small></> : <>{sgn(c.v)} <small>{CWORD[period]}</small></>
   return <>
     <div className="toolbar">
       <input className="search" placeholder="Search category / coin" value={q} onChange={e => setQ(e.target.value)} />
@@ -152,7 +152,7 @@ function Heatmap({ coins }) {
       onClick={() => pick?.(c.symbol)} onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), pick?.(c.symbol))}>
       <div className="tile-head"><span className="tile-name">{c.symbol}</span><ChartBtn symbol={c.symbol} id={c.id} /></div>
       <div className="tile-mid"><div className="tile-val">{fmtPx(c.price)}</div>
-        <div className="tile-pct">{isHl ? (isNum(c.from_high_1y) ? <>{sgn(v >= 0.5 ? c.from_high_1y : c.from_low_1y)} <small>{v >= 0.5 ? 'from 52W high' : 'from 52W low'}</small></> : '—') : <>{sgn(v)} <small>{CWORD[period]}</small></>}</div></div>
+        <div className="tile-pct">{isHl ? (isNum(c.from_high_1y) ? <>{sgn(v >= 0.5 ? c.from_high_1y : c.from_low_1y)} <small className="keep">{v >= 0.5 ? 'from high' : 'from low'}</small></> : '—') : <>{sgn(v)} <small>{CWORD[period]}</small></>}</div></div>
       {isNum(c.high_1y) && <div className="tile-52"><div>52W H {fmtPx(c.high_1y)} <b>{sgn(c.from_high_1y)}</b></div><div>52W L {fmtPx(c.low_1y)} <b>{sgn(c.from_low_1y)}</b></div></div>}
       <div className="tile-foot"><span>{period === 'h24' ? 'today ' + sgn(dayPct(c)) : '24h ' + sgn(c.pct_24h)}</span></div>
     </div> })}</div>

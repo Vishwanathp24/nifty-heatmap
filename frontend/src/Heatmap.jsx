@@ -391,7 +391,7 @@ export default function Heatmap({ live, selected, setSelected, toggle, goto, bas
             <div className="tile-val"><span className="c-hide">{fmtNum(s.quote?.ltp)}</span>
               <span className="c-only">{isNum(s.quote?.ltp) ? Math.round(s.quote.ltp).toLocaleString('en-IN') : '—'}</span></div>
             {isHl ? (() => { const q = s.quote || {}, ps = pos52(q), r = rev52(q.pct_high52, q.pct_low52, q.pct_prev)
-              return <div className="tile-pct">{isNum(ps) ? (ps >= 0.5 ? <>{fmtPct(q.pct_high52)} <small>from 52W high</small></> : <>{fmtPct(q.pct_low52)} <small>from 52W low</small></>) : '—'}
+              return <div className="tile-pct">{isNum(ps) ? (ps >= 0.5 ? <>{fmtPct(q.pct_high52)} <small className="keep">from 52W high</small></> : <>{fmtPct(q.pct_low52)} <small className="keep">from 52W low</small></>) : '—'}
                 {r && <div className="tile-rev small">{r.text}</div>}</div> })()
               : <div className="tile-pct">{fmtPct(p)} <small>{BASIS_WORD[basis]}</small></div>}
           </div>
