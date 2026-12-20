@@ -155,7 +155,7 @@ export default function Trend({ trend, settings, link, prefix = 'trend', fmtLtp 
             {use15 && <Cells t={r.tf15} c={r.c15} bull={bull} />}
             {use30 && <Cells t={r.tf30} c={r.c30} bull={bull} />}
             {use60 && <Cells t={r.tf60} c={r.c60} bull={bull} />}
-          <Y52Td s={r} /></tr>)}</tbody>
+          <Y52Td s={r} {...(prefix === 'ctrend' ? { own: true, y: isNum(r.high_1y) ? [r.high_1y, r.low_1y] : null, fmt: fmtLtp } : {})} /></tr>)}</tbody>
         </table>
         {!shown.length && <Empty>No {noun} meets every condition right now. Untick “Only {noun}s meeting all conditions” to see the closest ones (sort by Score).</Empty>}
       </div>}

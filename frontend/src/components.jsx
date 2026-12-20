@@ -238,12 +238,13 @@ export function useY52Facts(s) {
     ['52W Low', <span title="(LTP − 52W low) ÷ 52W low × 100">{fmtNum(lo)} <span className={tone(pl)}>({fmtPct(pl)})</span></span>]]
 }
 // s: a stock row with symbol and ltp (today's high / low folded in when the row has them)
-export function Y52Td({ s, ltp = s?.ltp }) {
-  const y = useY52(s?.symbol)
+// y: [high, low] given by the caller (crypto: from its own 1-year candles, no stock lookup); fmt: level format
+export function Y52Td({ s, ltp = s?.ltp, y: given, own = false, fmt = v => Math.round(v).toLocaleString('en-IN') }) {
+  const fetched = useY52(own ? null : s?.symbol), y = own ? given : fetched
   if (!isNum(ltp)) return <><td className="num muted">—</td><td className="num muted">—</td></>
   if (!y) return <><td className="num muted">…</td><td className="num muted">…</td></>
   const hi = Math.max(y[0], s.high || s.day_high || 0, ltp), lo = Math.min(y[1], ...[s.low || s.day_low, ltp].filter(v => v > 0))
   const ph = (ltp - hi) / hi * 100, pl = (ltp - lo) / lo * 100
-  return <><td className="num y52" title={'52-week high ' + fmtNum(hi)}>{Math.round(hi).toLocaleString('en-IN')} <span className={'num ' + tone(ph)}>{fmtPct(ph)}</span></td>
-    <td className="num y52" title={'52-week low ' + fmtNum(lo)}>{Math.round(lo).toLocaleString('en-IN')} <span className={'num ' + tone(pl)}>{fmtPct(pl)}</span></td></>
+  return <><td className="num y52" title={'52-week high ' + fmt(hi)}>{fmt(hi)} <span className={'num ' + tone(ph)}>{fmtPct(ph)}</span></td>
+    <td className="num y52" title={'52-week low ' + fmt(lo)}>{fmt(lo)} <span className={'num ' + tone(pl)}>{fmtPct(pl)}</span></td></>
 }

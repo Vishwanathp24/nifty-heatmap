@@ -24,7 +24,7 @@ CG = "https://api.coingecko.com/api/v3/"
 UA = {"User-Agent": "Mozilla/5.0"}
 IST = timedelta(hours=5, minutes=30)
 TOP_N = 100
-OR_MINUTES = (15, 60)
+OR_MINUTES = (15, 30, 60)
 TF, CONFIRM = 1, 1  # ORB on 1-min candles: 1-min break candle, next 1-min close beyond the break close
 
 CATEGORIES = {
@@ -296,6 +296,8 @@ class CryptoData:
                         row = {"tf15": indicators(c15), "tf60": indicators(h1), "steps": trend_steps(c15, h1),
                                "day_open": c1[0]["o"] if c1 and c1[0]["ts"] == since else None,
                                "low_1y": min(b["l"] for b in d1) if d1 else None,
+                               "high_1y": max(b["h"] for b in d1) if d1 else None,
+                               "high_1y_date": max(d1, key=lambda b: b["h"])["d"] if d1 else None,
                                "low_1y_date": min(d1, key=lambda b: b["l"])["d"] if d1 else None,
                                "orb": {orm: orb(c1, orm, last) for orm in OR_MINUTES}}
                         with self.lock:
@@ -328,9 +330,11 @@ class CryptoData:
             row, t = rows.get(s, {}), tick.get(s)
             price = t["last"] if t else m.get("current_price")
             day_open = row.get("day_open")
-            ath, low1y = m.get("ath"), row.get("low_1y")
+            ath, low1y, high1y = m.get("ath"), row.get("low_1y"), row.get("high_1y")
             if low1y and price:
                 low1y = min(low1y, price)
+            if high1y and price:
+                high1y = max(high1y, price)
             cat = CATEGORY_OF.get(s, "Other")
             coins.append({
                 "symbol": s, "id": m.get("id"), "name": m.get("name"), "company": m.get("name"), "rank": rank, "cg_rank": m.get("market_cap_rank"),
@@ -342,8 +346,10 @@ class CryptoData:
                 "ath": ath, "ath_date": (m.get("ath_date") or "")[:10], "low_1y": low1y, "low_1y_date": row.get("low_1y_date"),
                 "from_ath": round((price - ath) / ath * 100, 2) if price and ath else None,
                 "from_low_1y": round((price - low1y) / low1y * 100, 2) if price and low1y else None,
+                "high_1y": high1y, "high_1y_date": row.get("high_1y_date"),
+                "from_high_1y": round((price - high1y) / high1y * 100, 2) if price and high1y else None,
                 "tf15": row.get("tf15"), "tf60": row.get("tf60"), "steps": row.get("steps", []), "since": {},
-                "orb15": (row.get("orb") or {}).get(15), "orb60": (row.get("orb") or {}).get(60),
+                "orb15": (row.get("orb") or {}).get(15), "orb30": (row.get("orb") or {}).get(30), "orb60": (row.get("orb") or {}).get(60),
             })
         for c in coins:
             c["pct_prev"] = c["pct_day"] if c["pct_day"] is not None else c["pct_24h"]

@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import { AdChips, Empty, Section, Seg, SortTh } from './components.jsx'
 import { PageNote } from './guides.jsx'
-import { heatClass, isNum, istTime, setSessionValue, sortRows, tvCrypto, useSessionState } from './lib.js'
+import { fmtPct, heatClass, isNum, istTime, setSessionValue, sortRows, tone as toneOf, tvCrypto, useSessionState } from './lib.js'
 import Trend, { useTrendSettings } from './Trend.jsx'
 import CryptoOptions from './CryptoOptions.jsx'
 import { CgTrending, ChartBtn, ChartCtx, LiveChart, Pools } from './CryptoLive.jsx'
@@ -66,7 +66,8 @@ function Coins({ coins }) {
         <SortTh label="Today %" k="pct_day" {...sp} num title="Change since 12:00 AM IST" />
         <SortTh label="24h %" k="pct_24h" {...sp} num />
         <SortTh label="From ATH %" k="from_ath" {...sp} num title="How far below the all-time high" />
-        <SortTh label="From 1Y Low %" k="from_low_1y" {...sp} num title="How far above the lowest price of the last 365 days" />
+        <SortTh label="52W High" k="from_high_1y" {...sp} num title="Highest price of the last 52 weeks and how far below it the price is: (price − 52W high) ÷ 52W high × 100" />
+        <SortTh label="52W Low" k="from_low_1y" {...sp} num defaultDir="asc" title="Lowest price of the last 52 weeks and how far above it the price is: (price − 52W low) ÷ 52W low × 100" />
         <SortTh label="Market Cap" k="market_cap" {...sp} num />
         <SortTh label="24h Volume" k="volume" {...sp} num />
       </tr></thead>
@@ -77,7 +78,7 @@ function Coins({ coins }) {
         <td className="num">{fmtPx(c.price)}</td>
         <td className="num strong">{pct(c.pct_day)}</td><td className="num">{pct(c.pct_24h)}</td>
         <td className="num" title={isNum(c.ath) ? `ATH ${fmtPx(c.ath)} on ${c.ath_date}` : ''}>{bigPct(c.from_ath)}</td>
-        <td className="num" title={isNum(c.low_1y) ? `1-year low ${fmtPx(c.low_1y)} on ${c.low_1y_date}` : 'OKX daily history not available'}>{bigPct(c.from_low_1y)}</td>
+        <C52 c={c} />
         <td className="num">{fmtBig(c.market_cap)}</td><td className="num">{fmtBig(c.volume)}</td>
       </tr>)}</tbody>
     </table></div>
@@ -109,6 +110,10 @@ function Heatmap({ coins }) {
   </>
 }
 
+// 52W High / Low cells for a coin (OKX 1-year daily candles; the live price folded in on the server)
+const C52 = ({ c }) => <>
+  <td className="num y52" title={isNum(c.high_1y) ? `52-week high ${fmtPx(c.high_1y)}${c.high_1y_date ? ' on ' + c.high_1y_date : ''}` : 'OKX daily history not available'}>{isNum(c.high_1y) ? <>{fmtPx(c.high_1y)} <span className={'num ' + toneOf(c.from_high_1y)}>{fmtPct(c.from_high_1y)}</span></> : <span className="muted">—</span>}</td>
+  <td className="num y52" title={isNum(c.low_1y) ? `52-week low ${fmtPx(c.low_1y)}${c.low_1y_date ? ' on ' + c.low_1y_date : ''}` : 'OKX daily history not available'}>{isNum(c.low_1y) ? <>{fmtPx(c.low_1y)} <span className={'num ' + toneOf(c.from_low_1y)}>{fmtPct(c.from_low_1y)}</span></> : <span className="muted">—</span>}</td></>
 const orbSignals = (coins, orm, side, holding) => coins.map(c => ({ ...c, o: c['orb' + orm] })).filter(c => c.o?.signal)
   .map(c => ({ ...c, signal: c.o.signal, time: c.o.time, dist: c.o.dist_pct, hold: c.o.holding }))
   .filter(c => (side === 'all' || c.signal === side) && (!holding || c.hold))
@@ -127,7 +132,7 @@ function Orb({ coins, bias }) {
   const pending = coins.some(c => c['orb' + orm] && !c['orb' + orm].complete)
   return <>
     <div className="crypto-orb-row"><div className="orb-switch" role="tablist" aria-label="Opening range">
-      {[[15, '15 Min ORB', '12:00–12:15 AM'], [60, '1 Hour ORB', '12:00–1:00 AM']].map(([v, label, range]) =>
+      {[[15, '15 Min ORB', '12:00–12:15 AM'], [30, '30 Min ORB', '12:00–12:30 AM'], [60, '1 Hour ORB', '12:00–1:00 AM']].map(([v, label, range]) =>
         <button key={v} role="tab" aria-selected={orm === v} className={orm === v ? 'on' : ''} onClick={() => setOrm(v)}>
           {label} <small>{range} IST</small><span className="count">{orbSignals(coins, v, side, holding).length}</span></button>)}
     </div></div>
@@ -143,13 +148,14 @@ function Orb({ coins, bias }) {
         <SortTh label="Signal" k="signal" {...sp} defaultDir="asc" /><SortTh label="Price" k="price" {...sp} num />
         <th className="num">OR High</th><th className="num">OR Low</th><th className="num">Break Candle</th><th className="num">Break Close</th><th className="num">1-min Close</th>
         <SortTh label="Signal Time" k="time" {...sp} /><SortTh label="Dist ORB %" k="dist" {...sp} num /><th className="num" title="Breaks whose 1-min confirmation failed">Rejected</th>
+        <SortTh label="52W High" k="from_high_1y" {...sp} num title="Highest price of the last 52 weeks and how far below it the price is" /><SortTh label="52W Low" k="from_low_1y" {...sp} num defaultDir="asc" title="Lowest price of the last 52 weeks and how far above it the price is" />
       </tr></thead>
       <tbody>{shown.map(c => <tr key={c.symbol}>
         <td className="num muted">{c.rank}</td><td><CoinLink c={c} /></td><td className="muted">{c.category}</td>
         <td><span className={'sig ' + (c.signal === 'BREAKOUT' ? 'up' : 'down')}>{c.signal}</span></td>
         <td className="num">{fmtPx(c.price)}</td><td className="num">{fmtPx(c.o.high)}</td><td className="num">{fmtPx(c.o.low)}</td>
         <td className="num">{hhmm12(c.o.break_candle)}</td><td className="num">{fmtPx(c.o.break_close)}</td><td className="num">{fmtPx(c.o.confirm_close)}</td>
-        <td className="num strong">{hhmm12(c.time)}</td><td className="num">{pct(c.dist)}</td><td className="num muted">{c.o.rejected?.length || 0}</td>
+        <td className="num strong">{hhmm12(c.time)}</td><td className="num">{pct(c.dist)}</td><td className="num muted">{c.o.rejected?.length || 0}</td><C52 c={c} />
       </tr>)}</tbody>
     </table>{!shown.length && <Empty>No ORB signals match{holding ? ' (untick “Still beyond range” to include signals that have reversed)' : ''}.</Empty>}</div>
   </>
@@ -162,13 +168,15 @@ function MoversPanel({ title, rows, val, note }) {
     <div className="panel-head"><h3>{title}</h3>{note && <span className="muted small">{note}</span>}</div>
     <div className="tbl-wrap"><table className="tbl compact">
       <thead><tr><th>Coin</th><th>Category</th><th className="num">Price</th><th className="num">Chg %</th><th className="num hide-m">Volume</th>
-        <th className="num hide-m" title="24h volume ÷ market cap: how much of the coin changed hands in a day">Vol / MCap</th></tr></thead>
+        <th className="num hide-m" title="24h volume ÷ market cap: how much of the coin changed hands in a day">Vol / MCap</th>
+        <th className="num" title="Highest price of the last 52 weeks and how far below it the price is">52W High</th><th className="num" title="Lowest price of the last 52 weeks and how far above it the price is">52W Low</th></tr></thead>
       <tbody>{rows.length ? rows.map(c => <tr key={c.symbol}>
         <td><CoinLink c={c} /></td><td className="muted">{c.category}</td>
         <td className="num">{fmtPx(c.price)}</td><td className="num">{pct(val(c))}</td>
         <td className="num hide-m">{fmtBig(c.volume)}</td>
         <td className={'num hide-m ' + (c.turnover >= 0.2 ? 'strong' : '')}>{isNum(c.turnover) ? (c.turnover * 100).toFixed(1) + '%' : '—'}</td>
-      </tr>) : <tr><td colSpan="6" className="muted">N/A</td></tr>}</tbody>
+        <C52 c={c} />
+      </tr>) : <tr><td colSpan="8" className="muted">N/A</td></tr>}</tbody>
     </table></div>
   </div>
 }
