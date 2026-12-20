@@ -138,7 +138,7 @@ const GUIDES = {
     crypto: true,
     items: [
       ['🔀', 'Opening Crypto', 'Pick Crypto in the Basic | Advanced | Crypto switch at the top. Pick Basic or Advanced to go back to the Indian market pages.'],
-      ['🌐', 'Market Overview', 'The size of the whole crypto market, Bitcoin\'s share, the Fear & Greed meter (0 = very scared, 100 = very greedy) and Altcoin Season.'],
+      ['🌐', 'Market Overview', 'The size of the whole crypto market, Bitcoin\'s share, the Fear & Greed meter (0 = very scared, 100 = very greedy), Altcoin Season and the 52-Week Range card (how many top-100 coins are within 3% of their 52-week high / 5% of their 52-week low, and how far Bitcoin is from its high). The coin list has a 52W read column (▲ Rising near 52W high, ▼ Falling near 52W low, ▲ Bouncing off 52W low, ▼ Turning from 52W high), a 52W switch (All / Near 52W high / Near 52W low) and Copy for TradingView.'],
       ['🟩', 'Heatmap', 'Laid out like the stock Sector Heatmap, with the same colours. Category tiles show the median move of their coins (so one freak coin does not swing the whole group), total market cap, the best and worst coin, 24h and coins up / down. Filter All / Positive / Negative / Top Gainers / Top Losers, sort, and pick the period: Today (since 12:00 AM IST), 24h, Weekly, Monthly, Yearly or 52W High / Low (greener = nearer its 1-year high). Click a category for its coins with Today / 24h / 1W / 1M / 1Y / 52W; click a coin tile for its details panel.'],
       ['🚀', 'Top Movers', 'Coins that went up the most, went down the most, and were traded the most.'],
       ['📈', 'Trending', 'Coins that pass a list of trend checks (average lines, Supertrend, RSI, ADX). More checks passed = stronger trend.'],

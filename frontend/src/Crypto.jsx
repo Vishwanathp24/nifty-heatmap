@@ -38,7 +38,7 @@ function Bias({ bias }) {
 function MarketOverview({ data }) {
   const g = data.global, fg = data.fear_greed, alt = data.altseason
   const fgTone = !fg ? '' : fg.value < 45 ? 'down' : fg.value > 55 ? 'up' : ''
-  return <div className="crypto-market">
+  return <div className="crypto-market cm6">
     <div className="cm-card"><div className="cm-k">Total Market Cap</div><div className="cm-v">{fmtBig(g?.mcap)}</div><div className="cm-n">{pct(g?.mcap_change_24h)} <span className="muted">24h</span></div></div>
     <div className="cm-card" title="Sum of the 24h trading volume of the top 100 coins (CoinGecko's all-coin total is inflated by low-quality exchanges)"><div className="cm-k">24h Volume</div><div className="cm-v">{fmtBig(data.coins.reduce((t, c) => t + (c.volume || 0), 0))}</div><div className="cm-n muted">top 100 coins</div></div>
     <div className="cm-card"><div className="cm-k">Dominance</div><div className="cm-v">BTC {isNum(g?.btc_dom) ? g.btc_dom.toFixed(1) + '%' : '—'}</div><div className="cm-n muted">ETH {isNum(g?.eth_dom) ? g.eth_dom.toFixed(1) + '%' : '—'}</div></div>
@@ -46,6 +46,11 @@ function MarketOverview({ data }) {
       <div className={'cm-v ' + fgTone}>{fg ? fg.value : '—'} <span className="cm-lab">{fg?.label}</span></div>
       <div className="meter fg"><span style={{ left: (fg?.value ?? 0) + '%' }} /></div>
       <div className="cm-n muted">{isNum(fg?.yesterday) ? `yesterday ${fg.yesterday}` : 'alternative.me'}</div></div>
+    {(() => { const cs = data.coins.filter(c => isNum(c.from_high_1y)), nh = cs.filter(c => near52('high', c.from_high_1y, c.from_low_1y)).length, nl = cs.filter(c => near52('low', c.from_high_1y, c.from_low_1y)).length
+      const btc = data.coins.find(c => c.symbol === 'BTC')
+      return <div className="cm-card" title="Top-100 coins within 3% of their 52-week high / within 5% of their 52-week low (OKX daily candles)"><div className="cm-k">52-Week Range</div>
+        <div className="cm-v"><span className="up">{nh}</span> <span className="cm-lab">near high</span> · <span className="down">{nl}</span> <span className="cm-lab">near low</span></div>
+        <div className="cm-n muted">{btc && isNum(btc.from_high_1y) ? <>BTC {pct(btc.from_high_1y)} from its 52W high</> : `${cs.length} coins with a year of data`}</div></div> })()}
     <div className="cm-card"><div className="cm-k">Altcoin Season Index</div>
       <div className="cm-v">{alt ? alt.value : '—'} <span className="cm-lab">{alt?.label || 'calculating…'}</span></div>
       <div className="meter alt"><span style={{ left: (alt?.value ?? 0) + '%' }} /></div>
@@ -57,10 +62,13 @@ function Coins({ coins }) {
   const pick = useContext(CoinPickCtx)
   const [sort, setSort] = useState({ key: 'rank', dir: 'asc' })
   const [q, setQ] = useState('')
-  const rows = sortRows(coins.filter(c => !q || c.symbol.includes(q.toUpperCase()) || (c.name || '').toLowerCase().includes(q.toLowerCase()) || c.category.toLowerCase().includes(q.toLowerCase())), sort.key, sort.dir)
+  const [f52, setF52] = useSessionState('crypto.coins52', 'all')  // 52W switch
+  const rows = sortRows(coins.filter(c => (!q || c.symbol.includes(q.toUpperCase()) || (c.name || '').toLowerCase().includes(q.toLowerCase()) || c.category.toLowerCase().includes(q.toLowerCase())) && near52(f52, c.from_high_1y, c.from_low_1y))
+    .map(c => { const r = move52(dayPct(c), c.from_high_1y, c.from_low_1y); return { ...c, r52: r, r52_rank: r ? r.rank : 9 } }), sort.key, sort.dir)
   const sp = { sort, setSort }
   return <>
-    <div className="toolbar"><input className="search" placeholder="Search coin / category" value={q} onChange={e => setQ(e.target.value)} /></div>
+    <div className="toolbar"><input className="search" placeholder="Search coin / category" value={q} onChange={e => setQ(e.target.value)} />
+      <Seg value={f52} onChange={setF52} options={NEAR52_OPTS} /><CopyTv symbols={rows.map(c => c.symbol)} tv={s => 'OKX:' + s + 'USDT'} /></div>
     <div className="tbl-wrap panel trend-wrap"><table className="tbl">
       <thead><tr>
         <SortTh label="#" k="rank" {...sp} num defaultDir="asc" title="Rank by market cap (stablecoins, gold and fund tokens excluded)" />
@@ -70,6 +78,7 @@ function Coins({ coins }) {
         <SortTh label="Today %" k="pct_day" {...sp} num title="Change since 12:00 AM IST" />
         <SortTh label="24h %" k="pct_24h" {...sp} num />
         <SortTh label="From ATH %" k="from_ath" {...sp} num title="How far below the all-time high" />
+        <SortTh label="52W read" k="r52_rank" {...sp} defaultDir="asc" title="Today's move vs the 52-week range" />
         <SortTh label="52W High" k="from_high_1y" {...sp} num title="Highest price of the last 52 weeks and how far below it the price is: (price − 52W high) ÷ 52W high × 100" />
         <SortTh label="52W Low" k="from_low_1y" {...sp} num defaultDir="asc" title="Lowest price of the last 52 weeks and how far above it the price is: (price − 52W low) ÷ 52W low × 100" />
         <SortTh label="Market Cap" k="market_cap" {...sp} num />
@@ -82,6 +91,7 @@ function Coins({ coins }) {
         <td className="num">{fmtPx(c.price)}</td>
         <td className="num strong">{pct(c.pct_day)}</td><td className="num">{pct(c.pct_24h)}</td>
         <td className="num" title={isNum(c.ath) ? `ATH ${fmtPx(c.ath)} on ${c.ath_date}` : ''}>{bigPct(c.from_ath)}</td>
+        <td className={c.r52 ? c.r52.tone + ' strong small' : 'muted'} title={c.r52?.tip}>{c.r52 ? c.r52.text : '—'}</td>
         <C52 c={c} />
         <td className="num">{fmtBig(c.market_cap)}</td><td className="num">{fmtBig(c.volume)}</td>
       </tr>)}</tbody>
