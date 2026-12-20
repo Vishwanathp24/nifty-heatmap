@@ -94,13 +94,17 @@ export function Pools() {
   const res = usePoll(() => api('/api/crypto/pools'), 60000, [])
   const d = res.data
   const [risk, setRisk] = useSessionState('cpools.risk', 'all')
+  const [f52, setF52] = useSessionState('cpools.f52', 'all')  // 52W switch
   const [sort, setSort] = useState({ key: 'volume', dir: 'desc' })
-  const rows = useMemo(() => d ? sortRows(d.rows.filter(r => risk === 'all' || r.risk === risk), sort.key, sort.dir) : [], [d, risk, sort])
+  const rows = useMemo(() => d ? sortRows(d.rows.filter(r => (risk === 'all' || r.risk === risk) && near52(f52, r.from_high_1y, r.from_low_1y))
+    .map(r => { const x = move52(r.pct_24h, r.from_high_1y, r.from_low_1y); return { ...r, r52: x, r52_rank: x ? x.rank : 9 } }), sort.key, sort.dir) : [], [d, risk, sort, f52])
+  const since = r => r.days_1y < 365 ? `since launch (${r.days_1y}d of data)` : 'last 52 weeks'
   const sp = { sort, setSort }
   const n = k => d ? d.rows.filter(r => r.risk === k).length : 0
   return <div>
     <div className="toolbar">
       <Seg value={risk} onChange={setRisk} options={[{ value: 'all', label: 'All' }, { value: 'ok', label: `No flags (${n('ok')})`, tone: 'up' }, { value: 'watch', label: `1 flag (${n('watch')})` }, { value: 'high', label: `2+ flags (${n('high')})`, tone: 'down' }]} />
+      <Seg value={f52} onChange={setF52} options={NEAR52_OPTS} />
       <span className="muted small">GeckoTerminal trending on-chain pools (all networks) · refreshes every minute{d ? ` · updated ${istTime(d.fetched_at)} IST` : ''}</span>
     </div>
     {!d ? <Empty>{res.error || 'Loading DEX pools…'}</Empty> : <>
@@ -108,6 +112,9 @@ export function Pools() {
         <thead><tr>
           <SortTh label="Pool" k="name" {...sp} defaultDir="asc" /><SortTh label="Network · DEX" k="network" {...sp} defaultDir="asc" />
           <SortTh label="Price" k="price" {...sp} num /><SortTh label="1h %" k="pct_1h" {...sp} num /><SortTh label="24h %" k="pct_24h" {...sp} num />
+          <SortTh label="52W High" k="from_high_1y" {...sp} num title="Highest daily price of the last 52 weeks, or since the pool launched if younger (GeckoTerminal), and how far below it the price is" />
+          <SortTh label="52W Low" k="from_low_1y" {...sp} num title="Lowest daily price of the last 52 weeks, or since launch, and how far above it the price is" />
+          <SortTh label="52W read" k="r52_rank" {...sp} defaultDir="asc" title="The 24h move vs the 52-week range" />
           <SortTh label="Liquidity" k="liquidity" {...sp} num title="USD locked in the pool; low liquidity = big price impact and easy to manipulate" />
           <SortTh label="24h Volume" k="volume" {...sp} num /><SortTh label="Buys / Sells 24h" k="buys" {...sp} num />
           <SortTh label="Age" k="age_h" {...sp} num defaultDir="asc" /><SortTh label="Safety check" k="risk" {...sp} defaultDir="asc" />
@@ -116,6 +123,10 @@ export function Pools() {
           <td><a className="tv-link strong" href={r.url} target="_blank" rel="noopener noreferrer">{r.name}<span className="ext">↗</span></a></td>
           <td className="muted small">{r.network} · {r.dex}</td>
           <td className="num">{fmtPx(r.price)}</td><td className="num">{pct(r.pct_1h, 1)}</td><td className="num">{pct(r.pct_24h, 1)}</td>
+          {isNum(r.high_1y) ? <><td className="num y52" title={'High ' + since(r)}>{fmtPx(r.high_1y)} {pct(r.from_high_1y, 1)}{r.days_1y < 365 && <sup className="muted">*</sup>}</td>
+            <td className="num y52" title={'Low ' + since(r)}>{fmtPx(r.low_1y)} {pct(r.from_low_1y, 1)}{r.days_1y < 365 && <sup className="muted">*</sup>}</td></>
+            : <td colSpan={2} className="muted small" title="Loading from GeckoTerminal (a few pools per minute)">loading…</td>}
+          <td className={r.r52 ? r.r52.tone + ' strong small' : 'muted'} title={r.r52?.tip}>{r.r52 ? r.r52.text : '—'}</td>
           <td className="num">{fmtBig(r.liquidity)}</td><td className="num">{fmtBig(r.volume)}</td>
           <td className="num">{r.buys.toLocaleString('en-US')} / {r.sells.toLocaleString('en-US')}</td>
           <td className="num">{!isNum(r.age_h) ? '—' : r.age_h < 48 ? r.age_h.toFixed(0) + 'h' : (r.age_h / 24).toFixed(0) + 'd'}</td>
@@ -125,6 +136,7 @@ export function Pools() {
       <div className="note-box small">
         <b>Safety check</b> (from CoinGecko's bot-screening rules, shown as warnings only): liquidity under ${d.rules.min_liquidity / 1000}K, 24h volume under ${d.rules.min_volume / 1000}K,
         fewer than {d.rules.min_buys} buys in 24h, almost no sells (possible honeypot — tokens that can be bought but not sold), pool younger than {d.rules.new_hours}h, or volume far above liquidity (possible wash trading).
+        <div><b>52W High / Low</b> = highest / lowest daily price of the pool's token over the last 52 weeks (GeckoTerminal daily candles). * = the pool is younger than a year, so it is the high / low since launch. New pools load a few per minute.</div>
         <div className="muted">“No flags” does not mean safe: DEX tokens can still be scams or lose most of their value quickly.</div>
       </div>
     </>}

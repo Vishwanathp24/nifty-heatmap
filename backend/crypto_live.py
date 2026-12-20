@@ -141,6 +141,24 @@ class CryptoLive:
         self.y52[sym] = (time.time(), val)
         return val
 
+    def _pool_hl(self, pid, allow=True):
+        """((high, low, days of history), fetched_now) from GeckoTerminal daily candles (≤ 365 days), cached 6h per pool."""
+        hit = self.y52.get("pool:" + str(pid))
+        if hit and time.time() - hit[0] < 6 * 3600:
+            return hit[1], 0
+        if not pid or "_" not in pid or not allow:
+            return (hit[1] if hit else None), 0
+        net, addr = pid.split("_", 1)
+        try:
+            d = _get(GT + f"networks/{net}/pools/{addr}/ohlcv/day", {"aggregate": 1, "limit": 365, "currency": "usd", "token": "base"})
+            ol = ((d.get("data") or {}).get("attributes") or {}).get("ohlcv_list") or []
+            val = (max(x[2] for x in ol), min(x[3] for x in ol if x[3] > 0), len(ol)) if ol else None
+        except Exception:  # rate-limited / down: retry in ~5 min instead of 6h
+            self.y52["pool:" + str(pid)] = (time.time() - 6 * 3600 + 300, None)
+            return None, 1
+        self.y52["pool:" + str(pid)] = (time.time(), val)
+        return val, 1
+
     # -- DEX pools + safety check ---------------------------------------------------------
     def pools(self):
         return self._cached("pools", 60, self._pools)
@@ -181,7 +199,15 @@ class CryptoLive:
                          "fdv": _f(a.get("fdv_usd")), "buys": buys, "sells": sells,
                          "pct_1h": _f(pc.get("h1")), "pct_24h": _f(pc.get("h24")), "age_h": round(age_h, 1) if age_h is not None else None,
                          "flags": flags, "risk": "high" if len(flags) >= 2 else "watch" if flags else "ok",
-                         "url": "https://www.geckoterminal.com/" + (p.get("id") or "").replace("_", "/pools/", 1)})
+                         "url": "https://www.geckoterminal.com/" + (p.get("id") or "").replace("_", "/pools/", 1), "pid": p.get("id")})
+        fetched = 0
+        for r in rows:  # 52-week (or since-launch) high / low of the base token from GeckoTerminal daily candles
+            y, fresh = self._pool_hl(r.pop("pid"), allow=fetched < 6)  # at most 6 new look-ups per refresh (GeckoTerminal rate limit)
+            fetched += fresh
+            if y and isinstance(r["price"], (int, float)) and r["price"] > 0:
+                hi, lo = max(y[0], r["price"]), min(y[1], r["price"])
+                r.update(high_1y=hi, low_1y=lo, from_high_1y=round((r["price"] - hi) / hi * 100, 2),
+                         from_low_1y=round((r["price"] - lo) / lo * 100, 2), days_1y=y[2])
         return {"rows": rows, "rules": {"min_liquidity": MIN_LIQ, "min_volume": MIN_VOL, "min_buys": MIN_BUYS, "new_hours": NEW_HOURS},
                 "fetched_at": now.isoformat()}
 
