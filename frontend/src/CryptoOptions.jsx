@@ -37,7 +37,7 @@ const pcrLabel = v => !isNum(v) ? '' : M.key === 'iopt' ? pcrZone(v).label : v >
 // Option chain around ATM (± 10 strikes), laid out like a broker chain: calls on the left, strike
 // (with IV) in the middle, puts on the right; in-the-money side shaded, a line where spot sits,
 // OI bars scaled to the largest OI shown. OI is in units (contracts × lot size) for index options.
-function ChainTable({ exp, spot, lot, extra }) {
+function ChainTable({ exp, spot, lot, extra, y52 }) {
   const all = exp.chain || []
   if (!all.length) return <section className="opt-sec chain-card"><h3>Option chain</h3><Empty>No option chain for this expiry.</Empty></section>
   const atmI = all.reduce((b, r, i) => Math.abs(r.k - spot) < Math.abs(all[b].k - spot) ? i : b, 0)
@@ -67,6 +67,14 @@ function ChainTable({ exp, spot, lot, extra }) {
   }
   const ltp = o => <td className="num strong">{px(o?.mark)}<div className="ch-sub">{pc(o?.chg_pct)}</div></td>
   const spotAt = rows.findIndex(r => r.k > spot)  // spot line goes above this row
+  // 52-week high / low lines (crypto): drawn between strikes when inside the strikes shown, else noted in the header
+  const [yH, yL] = y52 || []
+  const inView = v => isNum(v) && rows.length && v >= rows[0].k && v <= rows[rows.length - 1].k
+  const yAt = v => inView(v) ? rows.findIndex(r => r.k > v) : -2
+  const hAt = yAt(yH), lAt = yAt(yL)
+  const yLine = (v, hi) => <tr className={'ch-spot ch-52 ' + (hi ? 'hi' : 'lo')}><td colSpan={9}><span>52W {hi ? 'high' : 'low'} {px(v)}</span></td></tr>
+  const yOut = y52 && [isNum(yH) && !inView(yH) && `52W high ${money(yH)} (${sgn((yH - spot) / spot * 100)} from spot) is ${yH > spot ? 'above' : 'below'} the strikes shown`,
+    isNum(yL) && !inView(yL) && `52W low ${money(yL)} (${sgn((yL - spot) / spot * 100)}) is ${yL < spot ? 'below' : 'above'} the strikes shown`].filter(Boolean)
   // Near-the-money OI: calls from ATM up 5 strikes, puts from ATM down 5 strikes (ATM + 5 each side).
   const sum = (list, side, key) => list.reduce((t, r) => t + (r[side]?.[key] || 0), 0)
   const cRows = all.slice(atmI, atmI + 6), pRows = all.slice(Math.max(0, atmI - 5), atmI + 1)
@@ -77,7 +85,7 @@ function ChainTable({ exp, spot, lot, extra }) {
   const share = v => (v / (cOi + pOi) * 100).toFixed(1) + '%'  // side's share of near-the-money OI
   const chgPct = (oi, chg) => oi - chg > 0 ? (chg > 0 ? '+' : '') + (chg / (oi - chg) * 100).toFixed(1) + '%' : '—'  // vs OI before today's change
   return <section className="opt-sec chain-card">
-    <div className="opt-sec-h"><div><h3>Option chain</h3><div className="muted small">Expiry {exp.expiry_ist} · ATM ± 10 strikes · OI in {lot ? 'units (contracts × lot ' + lot + ')' : 'contracts'}</div></div></div>
+    <div className="opt-sec-h"><div><h3>Option chain</h3><div className="muted small">Expiry {exp.expiry_ist} · ATM ± 10 strikes · OI in {lot ? 'units (contracts × lot ' + lot + ')' : 'contracts'}</div>{yOut?.length > 0 && <div className="muted small">{yOut.join(' · ')}</div>}</div></div>
     {extra}
     {cOi > 0 && pOi > 0 && <div className="near-oi">
       <div className="near-oi-row">
@@ -102,19 +110,21 @@ function ChainTable({ exp, spot, lot, extra }) {
           <th className="ch-k">Strike <span className="muted">(IV)</span></th>
           <th className="num">LTP</th><th className="num">Delta</th><th className="num">OI Chg</th><th className="num">OI</th></tr></thead>
       <tbody>{rows.map((r, i) => <React.Fragment key={r.k}>
+        {i === hAt && yLine(yH, true)}{i === lAt && yLine(yL, false)}
         {i === spotAt && <tr className="ch-spot"><td colSpan={9}><span>{px(spot)}</span></td></tr>}
         <tr className={(r.k === all[atmI].k ? 'ch-atm' : '')}>
           {[oiCell(r.call, 'call'), oiChg(r.call, 'call'), <td key="d" className="num">{isNum(r.call?.delta) ? r.call.delta.toFixed(2) : '—'}</td>, ltp(r.call)].map((c, j) => React.cloneElement(c, { key: 'c' + j, className: c.props.className + (r.k < spot ? ' itm' : '') }))}
           <td className="ch-k"><b>{r.k.toLocaleString(M.locale)}</b><div className="ch-sub muted">{isNum(r.call?.iv) || isNum(r.put?.iv) ? ((r.call?.iv || 0) && (r.put?.iv || 0) ? ((r.call.iv + r.put.iv) / 2).toFixed(1) : (r.call?.iv || r.put?.iv).toFixed(1)) : '—'}</div></td>
           {[ltp(r.put), <td key="d" className="num">{isNum(r.put?.delta) ? r.put.delta.toFixed(2) : '—'}</td>, oiChg(r.put, 'put'), oiCell(r.put, 'put')].map((c, j) => React.cloneElement(c, { key: 'p' + j, className: c.props.className + (r.k > spot ? ' itm' : '') }))}
         </tr></React.Fragment>)}
-        {spotAt === -1 && <tr className="ch-spot"><td colSpan={9}><span>{px(spot)}</span></td></tr>}</tbody>
+        {spotAt === -1 && <tr className="ch-spot"><td colSpan={9}><span>{px(spot)}</span></td></tr>}
+        {hAt === -1 && yLine(yH, true)}{lAt === -1 && yLine(yL, false)}</tbody>
     </table></div>
     <div className="muted small">Shaded = in the money. Bars = OI relative to the largest OI shown (red calls, green puts). Boxed OI = highest call OI (red, resistance) / put OI (green, support); boxed OI Chg = biggest build-up (green) / unwinding (red) on each side. OI is NSE's figure (after the close: the official end-of-day OI). LTP and OI change vs the previous close. Market data, not a signal.</div>
   </section>
 }
 
-export function OptionsBoard({ market, bias }) {
+export function OptionsBoard({ market, bias, y52s }) {
   M = market; setMoney(market)  // formatters read the active market (one board renders at a time)
   const [sym, setSym] = useSessionState(market.key + '.sym', market.symbols[0][0])
   const [code, setCode] = useState(null)
@@ -132,6 +142,14 @@ export function OptionsBoard({ market, bias }) {
   const sel = exps.find(e => e.code === code) || exps[0]
   const near = exps[0]
   const spotD = d.spot >= 10000 ? 0 : d.spot >= 10 ? 2 : 4
+  // 52-week range of the underlying (crypto: OKX daily candles from the coin list); y52 = [high, low]
+  const y52 = y52s?.[sym]?.every(isNum) ? [Math.max(y52s[sym][0], d.spot), Math.min(y52s[sym][1], d.spot)] : null
+  const fromH = y52 && (d.spot - y52[0]) / y52[0] * 100, fromL = y52 && (d.spot - y52[1]) / y52[1] * 100
+  const pos = y52 && y52[0] > y52[1] ? (d.spot - y52[1]) / (y52[0] - y52[1]) : null
+  // Does the expected move to this expiry reach the 52W high / low?
+  const reach = e => { if (!y52 || !isNum(e.move)) return null
+    const up = d.spot + e.move >= y52[0], dn = d.spot - e.move <= y52[1]
+    return up && dn ? { tone: '', text: 'Both in range' } : up ? { tone: 'up', text: '▲ 52W high in range' } : dn ? { tone: 'down', text: '▼ 52W low in range' } : { tone: 'muted', text: 'Neither' } }
   // "How to read this" — collapsed by default; click to open.
   const notes = <details className="note-box small copt-notes">
       <summary>How to read this <span className="muted">(click to open)</span></summary>
@@ -139,6 +157,7 @@ export function OptionsBoard({ market, bias }) {
       <div>· <b>Max pain</b> = expiry price where option buyers lose the most; price sometimes gravitates toward it into expiry, with no guarantee.</div>
       <div>· <b>{market.vol} / ATM IV</b> = how expensive options are. High IV = bigger expected move and richer premiums; low IV = cheaper options.</div>
       <div>· <b>Expected move</b> = ±1 standard deviation range (~68% of outcomes) priced in by options to that expiry.</div>
+      {y52 && <div>· <b>52-Week Range</b> = where spot sits between the 1-year low (0%) and high (100%). In the chain, the 52W high / low lines show where those levels fall among the strikes; <b>52W in move?</b> says whether the expected move to that expiry reaches them.</div>}
       <div>· <b>25Δ skew</b> positive = puts dearer than calls (demand for downside protection); negative = upside calls in demand.</div>
       <div className="muted">Market data to understand the set-up, not a buy/sell recommendation. {market.expiryNote}</div>
     </details>
@@ -160,6 +179,10 @@ export function OptionsBoard({ market, bias }) {
       <div className="cm-card" title="One standard deviation (~68% of outcomes) move implied by at-the-money option IV, to the nearest expiry.">
         <div className="cm-k">Expected Move · {near.code}</div><div className="cm-v">±{money(near.move)}</div>
         <div className="cm-n muted">±{near.move_pct}% · {money(d.spot - (near.move || 0))} – {money(d.spot + (near.move || 0))}</div></div>
+      {y52 && <div className="cm-card" title="Highest and lowest daily price of the last 52 weeks (OKX daily candles) and where spot sits between them">
+        <div className="cm-k">52-Week Range</div><div className="cm-v">{Math.round(pos * 100)}% <span className="cm-lab">of range</span></div>
+        <div className="meter alt"><span style={{ left: Math.round(pos * 100) + '%' }} /></div>
+        <div className="cm-n muted">H {money(y52[0])} <span className="down">{sgn(fromH)}</span> · L {money(y52[1])} <span className="up">{sgn(fromL)}</span></div></div>}
     </div>
 
     <section className={'opt-sec' + (pnl ? ' exp-with-pnl' : '')}>  {/* Expiries table, then Trade P&L as a horizontal strip in the same card */}
@@ -172,6 +195,7 @@ export function OptionsBoard({ market, bias }) {
         <th className="num">Call OI</th><th className="num">Put OI</th><th className="num" title="At-the-money implied volatility">ATM IV</th>
         <th className="num" title="±1 standard deviation move to expiry implied by ATM IV">Expected Move</th>
         <th className="num" title="IV of the 25-delta put minus the 25-delta call. Positive = downside protection costs more (caution); negative = calls in demand.">25Δ Skew</th>
+        {y52 && <th title="Does spot ± the expected move to this expiry reach the 52-week high or low?">52W in move?</th>}
       </tr></thead>
       <tbody>{exps.map(e => <tr key={e.code} className={'clickable' + (e.code === sel.code ? ' row-sel' : '')} onClick={() => setCode(e.code)}>
         <td className="strong">{e.expiry_ist}</td><td className="num">{e.days < 1 ? (e.days * 24).toFixed(0) + 'h' : e.days.toFixed(1)}</td>
@@ -181,6 +205,7 @@ export function OptionsBoard({ market, bias }) {
         <td className="num">{isNum(e.atm_iv) ? e.atm_iv.toFixed(1) + '%' : '—'}</td>
         <td className="num">±{money(e.move)} <span className="muted small">({e.move_pct}%)</span></td>
         <td className={'num ' + (e.skew_25d > 0 ? 'down' : e.skew_25d < 0 ? 'up' : '')}>{isNum(e.skew_25d) ? sgn(e.skew_25d, 1, '') : '—'}</td>
+        {y52 && (r => <td className={r ? r.tone + ' small' : 'muted'}>{r ? r.text : '—'}</td>)(reach(e))}
       </tr>)}</tbody>
     </table></div>
     </div>
@@ -188,11 +213,12 @@ export function OptionsBoard({ market, bias }) {
     </section>
 
 
-    <OptionTools key={sym} d={d} exp={sel} market={market} bias={bias} side={<ChainTable exp={sel} spot={d.spot} lot={market.lot} extra={market.key === 'iopt' && sym === 'NIFTY' ? <RuleSummary d={d} exp={near} /> : null} />} chartNote={notes} />
+    <OptionTools key={sym} d={d} exp={sel} market={market} bias={bias} side={<ChainTable exp={sel} spot={d.spot} lot={market.lot} y52={y52} extra={market.key === 'iopt' && sym === 'NIFTY' ? <RuleSummary d={d} exp={near} /> : null} />} chartNote={notes} />
 
   </div>
 }
 
-export default function CryptoOptions({ bias }) {
-  return <OptionsBoard market={CRYPTO} bias={bias} />
+export default function CryptoOptions({ bias, coins }) {
+  const y52s = Object.fromEntries((coins || []).filter(c => CRYPTO.symbols.some(s => s[0] === c.symbol)).map(c => [c.symbol, [c.high_1y, c.low_1y]]))
+  return <OptionsBoard market={CRYPTO} bias={bias} y52s={y52s} />
 }

@@ -1970,3 +1970,6 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
   .crypto-page .toolbar .seg button { white-space: nowrap; flex: 0 0 auto }
 }
 @media (max-width: 900px) { .crypto-market.cm6 .cm-card:last-child { grid-column: auto } }
+.ch-52 td span { background: var(--panel, #fff) !important; font-weight: 700 }
+.ch-52.hi td { border-top: 2px dashed #2E8B57 !important } .ch-52.hi td span { color: #2E8B57 !important; border-color: #2E8B57 !important }
+.ch-52.lo td { border-top: 2px dashed #C0392B !important } .ch-52.lo td span { color: #C0392B !important; border-color: #C0392B !important }

@@ -344,7 +344,7 @@ export default function Crypto({ crypto }) {
       {tab === 'trend' && (coins.some(c => c.tf15) ? <Trend trend={{ data: { rows: coins.filter(c => c.tf15) } }} settings={settings} prefix="ctrend" link={c => <CoinLink c={c} />} fmtLtp={fmtPx} noun="coin" either onPick={c => setCoinSym(c.symbol)} picked={coinSym} />
         : <Empty>Loading candles for the indicator scan… ({cyc?.done || 0}/{cyc?.total || '…'})</Empty>)}
       {tab === 'orb' && <Orb coins={coins} bias={biasLabel} />}
-      {tab === 'options' && <CryptoOptions bias={data.bias} />}
+      {tab === 'options' && <CryptoOptions bias={data.bias} coins={data.coins} />}
       {tab === 'chart' && <LiveChart coins={coins} allCoins={data.coins} bias={biasLabel} />}
       {tab === 'cgtrend' && <CgTrending coins={data.coins} />}
       {tab === 'pools' && <Pools />}
