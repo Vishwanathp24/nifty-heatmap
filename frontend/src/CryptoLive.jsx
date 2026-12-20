@@ -47,7 +47,9 @@ export function LiveChart({ coins, allCoins = coins, bias }) {
     fmt={fmtPx} fmtShort={pxShort} pollMs={5000} indSource="OKX candles; 3h built from 1h"
     fallback={d => d.source === 'CoinGecko'}
     sourceLine={d => d.source === 'CoinGecko' ? `CoinGecko ${sym}/USD · ${d.bar} candles (${sym} is not on OKX) · refreshes every 2 min` : `OKX ${sym}/USDT · refreshes every 5 sec`}
-    head={coin && <span className="muted small">Today {isNum(coin.pct_day) ? (coin.pct_day > 0 ? '+' : '') + coin.pct_day.toFixed(2) + '%' : '—'} · 24h {isNum(coin.pct_24h) ? (coin.pct_24h > 0 ? '+' : '') + coin.pct_24h.toFixed(2) + '%' : '—'}</span>}
+    head={coin && <span className="muted small">Today {isNum(coin.pct_day) ? (coin.pct_day > 0 ? '+' : '') + coin.pct_day.toFixed(2) + '%' : '—'} · 24h {isNum(coin.pct_24h) ? (coin.pct_24h > 0 ? '+' : '') + coin.pct_24h.toFixed(2) + '%' : '—'}
+      {isNum(coin.high_1y) && <> · 52W H {pxShort(coin.high_1y)} {pct(coin.from_high_1y)} · 52W L {pxShort(coin.low_1y)} {pct(coin.from_low_1y)}</>}</span>}
+    y52={coin && isNum(coin.high_1y) && isNum(coin.low_1y) ? [coin.high_1y, coin.low_1y] : null}
     bias={bias} biasName="Crypto Bias" chainUrl={['BTC', 'ETH', 'SOL', 'XRP'].includes(sym) ? s => '/api/crypto/options?ccy=' + s : null}
     optMarket={CRYPTO}
     optNote={['BTC', 'ETH', 'SOL', 'XRP'].includes(sym) ? `${sym} options trade on Deribit — strikes below come from its live chain (payoff calculator in the Options tab).` : `${sym} has no listed options on Deribit (BTC, ETH, SOL and XRP do).`}

@@ -52,7 +52,7 @@ const istMon = t => fix(new Date(t).toLocaleDateString('en-GB', { ...IST, month:
 const istYear = t => new Date(t).toLocaleDateString('en-GB', { ...IST, year: 'numeric' })
 const istFull = t => fix(new Date(t).toLocaleDateString('en-GB', { ...IST, day: '2-digit', month: 'short', year: 'numeric' }))
 
-export function CandleChart({ candles, tf, fmt, onNeedOlder, loadingOlder, height }) {
+export function CandleChart({ candles, tf, fmt, onNeedOlder, loadingOlder, height, y52 }) {
   const box = useRef(null)
   const [w, setW] = useState(900)
   const [hover, setHover] = useState(null)
@@ -89,6 +89,7 @@ export function CandleChart({ candles, tf, fmt, onNeedOlder, loadingOlder, heigh
   const sv = stAll && stAll.slice(len - o - n, len - o)
   // Pivots: each day's high / low / close from the loaded candles; a day's levels use the day before it.
   const [pivOn, setPivOn] = usePersistentState('lc.pivots', true)
+  const [y52On, setY52On] = usePersistentState('lc.y52', true)  // 52-week high / low lines (when the page passes y52 = [high, low])
   const dayPiv = useMemo(() => {
     if (!pivOn || LONG_TF.has(tf)) return {}
     const days = []
@@ -194,6 +195,8 @@ export function CandleChart({ candles, tf, fmt, onNeedOlder, loadingOlder, heigh
         <input type="checkbox" checked={pivOn} onChange={e => setPivOn(e.target.checked)} aria-label="Show Fibonacci pivots" />Pivots (Fib)</label>
       <label className={'lc-ema-opt lc-st-opt' + (stOn ? '' : ' off')} title="Supertrend (ATR 11, multiplier 2): green below price = uptrend, red above = downtrend; Buy / Sell where it flips">
         <input type="checkbox" checked={stOn} onChange={e => setStOn(e.target.checked)} aria-label="Show Supertrend" />Supertrend</label>
+      {y52 && <label className={'lc-ema-opt lc-52-opt' + (y52On ? '' : ' off')} title="52-week high (green) and low (red) lines; when a level is off the price view, an arrow at the top / bottom shows how far away it is">
+        <input type="checkbox" checked={y52On} onChange={e => setY52On(e.target.checked)} aria-label="Show 52-week high and low" />52W H / L</label>}
       {emaCfg.some((e, k) => e.p !== EMA_DEFAULT[k].p || !e.on) && <button className="btn sm" onClick={() => setEmaCfg(EMA_DEFAULT)} title="Back to EMA 5, 9 and 15, all on">Reset</button>}
     </div>
     <div className="lc-ohlc small">{h && <><b>{fmtT(h.t)}</b> O {fmt(h.o)} · H {fmt(h.h)} · L {fmt(h.l)} · C <b className={h.c >= h.o ? 'up' : 'down'}>{fmt(h.c)}</b> {pctEl(chg)} · Vol {h.v.toLocaleString('en-US', { maximumFractionDigits: 2 })}
@@ -246,6 +249,14 @@ export function CandleChart({ candles, tf, fmt, onNeedOlder, loadingOlder, heigh
       })()}
       {ev.map((e, k) => e && <polyline key={'ema' + k} className={'lc-ema s' + k} points={e.map((v, i) => v == null ? '' : `${x(i)},${y(v)}`).filter(Boolean).join(' ')} />)}
       </g>
+      {y52 && y52On && last && [[y52[0], 'hi', '52W high'], [y52[1], 'lo', '52W low']].filter(([v]) => isNum(v)).map(([v, k, name]) => {
+        const away = (v - last.c) / last.c * 100, tip = `${name} ${fmt(v)} · ${away > 0 ? '+' : ''}${away.toFixed(2)}% from the last price`
+        if (v <= yMax && v >= yMin) return <g key={'y52' + k} className={'lc-52 ' + k}><title>{tip}</title>
+          <line x1={L} x2={w - R} y1={y(v)} y2={y(v)} /><text x={L + 4} y={y(v) + (k === 'hi' ? -4 : 12)}>{name} {fmt(v)}</text></g>
+        const top = v > yMax  // off the view: a small arrow tag at the edge
+        return <g key={'y52' + k} className={'lc-52 off ' + k}><title>{tip} (off the current price view)</title>
+          <text x={L + 4} y={top ? T + 12 : H - VOL - B - 6}>{top ? '↑' : '↓'} {name} {fmt(v)} ({away > 0 ? '+' : ''}{away.toFixed(1)}%)</text></g>
+      })}
       {hover != null && <line x1={x(hover)} x2={x(hover)} y1={T} y2={H - B} className="lc-cross" />}
       {last && last.c <= yMax && last.c >= yMin && <g><line x1={L} x2={w - R} y1={y(last.c)} y2={y(last.c)} className={'lc-last ' + (last.c >= last.o ? 'up' : 'down')} />
         <rect x={w - R + 2} y={y(last.c) - 9} width={R - 4} height={18} rx="3" className={'lc-tag ' + (last.c >= last.o ? 'up' : 'down')} />
@@ -322,7 +333,7 @@ function SymbolPicker({ opts, value, onPick, label }) {
 // Chart page body: symbol dropdown + timeframe buttons + chart + indicator table.
 // candlesUrl(sym, tf, before?) / indUrl(sym) build the API calls; fallback(d) marks data without
 // older history or indicators (crypto coins charted from CoinGecko).
-export function ChartView({ prefix, opts, sym, onPick, candlesUrl, indUrl, fmt, fmtShort, pollMs, sourceLine, indSource, head, note, fallback = () => false, label = 'Symbol', bias, biasName = 'Market Bias', optNote, chainUrl, premFmt, optMarket }) {
+export function ChartView({ prefix, opts, sym, onPick, candlesUrl, indUrl, fmt, fmtShort, pollMs, sourceLine, indSource, head, note, fallback = () => false, label = 'Symbol', bias, biasName = 'Market Bias', optNote, chainUrl, premFmt, optMarket, y52 }) {
   // Option chain for the strategy card and the payoff calculator (symbols with listed options only).
   const cUrl = chainUrl ? chainUrl(sym) : null
   const chain = usePoll(() => cUrl ? api(cUrl) : Promise.resolve(null), 60000, [cUrl])
@@ -375,7 +386,7 @@ export function ChartView({ prefix, opts, sym, onPick, candlesUrl, indUrl, fmt, 
     {!d ? <Empty>{res.error || `Loading ${sym} candles…`}</Empty> : <>
       <div className="lc-head"><span className="lc-px">{fmt(last?.c)}</span>{head}</div>
       <div className="lc-top">  {/* candle chart | trade P&L calculator */}
-        <CandleChart key={key} candles={cs} tf={tf} fmt={fmt} onNeedOlder={loadOlder} loadingOlder={hist.loading} height={sideH ? sideH - 32 : null} />
+        <CandleChart key={key} candles={cs} tf={tf} fmt={fmt} onNeedOlder={loadOlder} loadingOlder={hist.loading} height={sideH ? sideH - 32 : null} y52={y52} />
         <div ref={sideRef} className="lc-top-side">
         {(() => { const ap = atmPremium(exp, bias); const lot = cd?.lot || cd?.contract || optMarket?.lot || 1
           return <PnlCalc id={prefix + ':' + sym} name={sym} lot={lot} buy={ap?.price ?? (isNum(last?.c) ? +last.c.toFixed(2) : '')} buyLabel={ap ? ap.label : 'last price'} /> })()}

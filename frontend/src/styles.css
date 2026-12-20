@@ -1973,3 +1973,6 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
 .ch-52 td span { background: var(--panel, #fff) !important; font-weight: 700 }
 .ch-52.hi td { border-top: 2px dashed #2E8B57 !important } .ch-52.hi td span { color: #2E8B57 !important; border-color: #2E8B57 !important }
 .ch-52.lo td { border-top: 2px dashed #C0392B !important } .ch-52.lo td span { color: #C0392B !important; border-color: #C0392B !important }
+.lc-52 line { stroke-width: 1.5; stroke-dasharray: 6 4 } .lc-52 text { font-size: 10.5px; font-weight: 700 }
+.lc-52.hi line { stroke: var(--up) } .lc-52.hi text { fill: var(--up) } .lc-52.lo line { stroke: var(--down) } .lc-52.lo text { fill: var(--down) }
+.lc-52.off text { opacity: .85 } .lc-52-opt { color: var(--ink-2) }
