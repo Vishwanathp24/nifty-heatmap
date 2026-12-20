@@ -350,6 +350,8 @@ export default function Scanner({ orb, live, selected, setSelected, tf, setTf, c
             : <SortTh label="Vol Ratio" k="vol_ratio" {...sp} num title="Cum Vol / 5D Avg at break time (time-adjusted)" />}
           <SortTh label="Dist ORB %" k="distance_pct" {...sp} num title="Breakout: (LTP − OR High) / OR High · Breakdown: (OR Low − LTP) / OR Low" />
           <th className="num">Day High</th><th className="num">Day Low</th>
+          <SortTh label="52W High" k="pct_y_high" {...sp} num title="52-week high (today included) and how far below it the price is: (LTP − 52W high) ÷ 52W high × 100" />
+          <SortTh label="52W Low" k="pct_y_low" {...sp} num defaultDir="asc" title="52-week low (today included) and how far above it the price is: (LTP − 52W low) ÷ 52W low × 100" />
         </tr></thead>
         <tbody>
           {rows.map(r => <tr key={r.symbol} onClick={() => setDrawer(r)} className={(data?.live && r.age_min <= 15 ? 'fresh ' : '') + (drawer?.symbol === r.symbol ? 'active' : '')}>
@@ -367,6 +369,8 @@ export default function Scanner({ orb, live, selected, setSelected, tf, setTf, c
             <td className={'num ' + tone(r.distance_pct)}>{fmtPct(r.distance_pct)}</td>
             <td className="num">{fmtNum(r.day_high)}</td>
             <td className="num">{fmtNum(r.day_low)}</td>
+            {[['y_high', 'pct_y_high', '52-week high '], ['y_low', 'pct_y_low', '52-week low ']].map(([k, pk, t]) => <td key={k} className="num y52" title={isNum(r[k]) ? t + fmtNum(r[k]) : 'Loading 1-year history…'}>
+              {isNum(r[k]) ? <>{Math.round(r[k]).toLocaleString('en-IN')} <span className={'num ' + tone(r[pk])}>{fmtPct(r[pk])}</span></> : <span className="muted">…</span>}</td>)}
           </tr>)}
         </tbody>
       </table>

@@ -303,9 +303,15 @@ def context():
 @app.get("/api/orb")
 def orb(tf: int = 15, confirm: int = 1, orm: int = 60):
     try:
-        return engine.scan(tf, confirm if confirm in (0, 1, 2) else 1, orm)
+        res = engine.scan(tf, confirm if confirm in (0, 1, 2) else 1, orm)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    if isinstance(res, dict) and res.get("rows"):
+        import yearhl
+
+        # 52-week high / low and % from each (today's day high / low folded in), on copies of the rows
+        res = {**res, "rows": yearhl.levels([{**r, "high": r.get("day_high"), "low": r.get("day_low")} for r in res["rows"]])}
+    return res
 
 
 @app.get("/api/orb/candles")
