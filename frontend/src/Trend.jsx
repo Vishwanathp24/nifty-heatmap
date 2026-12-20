@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { CopyTv, Empty, Seg, SortTh, StockLink, TopTag, useTopPass } from './components.jsx'
+import { CopyTv, Empty, Seg, SortTh, StockLink, TopTag, useTopPass, Y52Td, Y52Th } from './components.jsx'
 import { fmtNum, hhmmTo12, isNum, sortRows, useSessionState } from './lib.js'
 
 // Indicator checks per timeframe. Bullish: price above VWAP / EMA 5 / EMA 9,
@@ -143,7 +143,7 @@ export default function Trend({ trend, settings, link, prefix = 'trend', fmtLtp 
               {use15 && COLS.map(([k, l]) => k === 'rsi' ? <SortTh key={'a' + k} label={l} k="rsi15" {...sp} num /> : k === 'adx' ? <SortTh key={'a' + k} label={l} k="adx15" {...sp} num /> : <th key={'a' + k} className="num">{l}</th>)}
               {use30 && COLS.map(([k, l]) => k === 'rsi' ? <SortTh key={'c' + k} label={l} k="rsi30" {...sp} num /> : k === 'adx' ? <SortTh key={'c' + k} label={l} k="adx30" {...sp} num /> : <th key={'c' + k} className="num">{l}</th>)}
               {use60 && COLS.map(([k, l]) => k === 'rsi' ? <SortTh key={'b' + k} label={l} k="rsi60" {...sp} num /> : k === 'adx' ? <SortTh key={'b' + k} label={l} k="adx60" {...sp} num /> : <th key={'b' + k} className="num">{l}</th>)}
-            </tr>
+            <Y52Th /></tr>
           </thead>
           <tbody>{shown.map(r => <tr key={r.symbol} onClick={onPick && (() => onPick(r))} className={picked === r.symbol ? 'active' : undefined}>
             <td>{link ? link(r) : <><StockLink symbol={r.symbol} company={r.company} className="strong" /><TopTag symbol={r.symbol} /></>}</td>
@@ -155,7 +155,7 @@ export default function Trend({ trend, settings, link, prefix = 'trend', fmtLtp 
             {use15 && <Cells t={r.tf15} c={r.c15} bull={bull} />}
             {use30 && <Cells t={r.tf30} c={r.c30} bull={bull} />}
             {use60 && <Cells t={r.tf60} c={r.c60} bull={bull} />}
-          </tr>)}</tbody>
+          <Y52Td s={r} /></tr>)}</tbody>
         </table>
         {!shown.length && <Empty>No {noun} meets every condition right now. Untick “Only {noun}s meeting all conditions” to see the closest ones (sort by Score).</Empty>}
       </div>}

@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { fmtPct, isNum, tone, tvIndex, tvStock, tvSymbol } from './lib.js'
+import { api, fmtNum, fmtPct, isNum, tone, tvIndex, tvStock, tvSymbol } from './lib.js'
 
 // Every chart link opens a new tab and stops propagation, so clicking it never
 // selects a card, opens a drawer or touches any dashboard state.
@@ -198,4 +198,42 @@ export function CopyTv({ symbols, label = 'Copy for TradingView' }) {
         <button className="btn sm tv-all" onClick={async () => { await copyText(list.join(',')); setCopied(Object.fromEntries(list.map(s => [s, true]))) }}>Copy all as one line (desktop TradingView)</button>
       </div></div>, document.body)}
   </>
+}
+
+// 52-week high / low for every stock table: one shared store, symbols batched into /api/y52 requests.
+// Missing symbols (history still loading on the server) are asked again after 20 s; all refresh every 30 min.
+const Y52 = { map: {}, asked: {}, want: new Set(), subs: new Set(), timer: null }
+function y52Flush() {
+  Y52.timer = null
+  const syms = [...Y52.want].slice(0, 400); syms.forEach(x => Y52.want.delete(x))
+  if (!syms.length) return
+  api('/api/y52?symbols=' + encodeURIComponent(syms.join(','))).then(d => {
+    Object.assign(Y52.map, d)
+    const now = Date.now(); syms.forEach(x => { if (!d[x]) Y52.asked[x] = now - 30 * 60000 + 20000 })
+    Y52.subs.forEach(f => f(n => n + 1))
+  }).catch(() => { const now = Date.now(); syms.forEach(x => { Y52.asked[x] = now - 30 * 60000 + 20000 }) })
+  if (Y52.want.size) Y52.timer = setTimeout(y52Flush, 50)
+}
+function useY52(symbol) {
+  const [, tick] = useState(0)
+  useEffect(() => { Y52.subs.add(tick); return () => { Y52.subs.delete(tick) } }, [])
+  useEffect(() => {
+    if (!symbol) return
+    const ask = () => { if (Date.now() - (Y52.asked[symbol] || 0) > 30 * 60000) { Y52.asked[symbol] = Date.now(); Y52.want.add(symbol); if (!Y52.timer) Y52.timer = setTimeout(y52Flush, 30) } }
+    ask(); const t = setInterval(ask, 20000); return () => clearInterval(t)
+  }, [symbol])
+  return Y52.map[symbol]
+}
+export function Y52Th() {
+  return <><th className="num" title="52-week high (today included) and how far below it the price is: (LTP − 52W high) ÷ 52W high × 100">52W High</th>
+    <th className="num" title="52-week low (today included) and how far above it the price is: (LTP − 52W low) ÷ 52W low × 100">52W Low</th></>
+}
+// s: a stock row with symbol and ltp (today's high / low folded in when the row has them)
+export function Y52Td({ s, ltp = s?.ltp }) {
+  const y = useY52(s?.symbol)
+  if (!y || !isNum(ltp)) return <><td className="num muted">…</td><td className="num muted">…</td></>
+  const hi = Math.max(y[0], s.high || s.day_high || 0, ltp), lo = Math.min(y[1], ...[s.low || s.day_low, ltp].filter(v => v > 0))
+  const ph = (ltp - hi) / hi * 100, pl = (ltp - lo) / lo * 100
+  return <><td className="num y52" title={'52-week high ' + fmtNum(hi)}>{Math.round(hi).toLocaleString('en-IN')} <span className={'num ' + tone(ph)}>{fmtPct(ph)}</span></td>
+    <td className="num y52" title={'52-week low ' + fmtNum(lo)}>{Math.round(lo).toLocaleString('en-IN')} <span className={'num ' + tone(pl)}>{fmtPct(pl)}</span></td></>
 }

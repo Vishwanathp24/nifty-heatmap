@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { AdChips, AdText, BreadthBar, CopyTv, Empty, IndexLink, Pct, Section, StockLink } from './components.jsx'
+import { AdChips, AdText, BreadthBar, CopyTv, Empty, IndexLink, Pct, Section, StockLink, Y52Td, Y52Th } from './components.jsx'
 import { OiChange, PcrInBias, useOiChange } from './Pcr.jsx'
 import { PageGuide } from './guides.jsx'
 import { StockDrawer } from './Scanner.jsx'
@@ -113,7 +113,7 @@ function MoversTable({ title, rows, note, onOpen, openSym }) {
   return <div className="panel">
     <div className="panel-head"><h3>{title}</h3>{note && <span className="muted small">{note}</span>}<CopyTv symbols={rows.map(s => s.symbol)} label="Copy" /></div>
     <div className="tbl-wrap"><table className="tbl compact">
-      <thead><tr><th>Symbol</th><th>Sector</th><th className="num">LTP</th><th className="num" title="vs previous close">Chg %</th><th className="num hide-m">Volume</th><th className="num hide-m" title="Volume vs 5-day average: time-adjusted vs recorded sessions during market hours; full day vs NSE bhavcopy 5-day average after the close">Vol vs 5D</th></tr></thead>
+      <thead><tr><th>Symbol</th><th>Sector</th><th className="num">LTP</th><th className="num" title="vs previous close">Chg %</th><th className="num hide-m">Volume</th><th className="num hide-m" title="Volume vs 5-day average: time-adjusted vs recorded sessions during market hours; full day vs NSE bhavcopy 5-day average after the close">Vol vs 5D</th><Y52Th /></tr></thead>
       <tbody>{rows.length ? rows.map(s => <tr key={s.symbol} className={'clickable' + (openSym === s.symbol ? ' active' : '')} onClick={() => onOpen(s.symbol)} title="Click for chart and details">
         <td><StockLink symbol={s.symbol} company={s.company} className="strong" /></td>
         <td className="muted">{s.sector}</td>
@@ -121,7 +121,8 @@ function MoversTable({ title, rows, note, onOpen, openSym }) {
         <td className="num"><Pct v={s.pct_prev} /></td>
         <td className="num hide-m">{fmtVol(s.volume)}</td>
         <td className={'num hide-m ' + (s.vol_ratio >= 1.5 ? 'strong' : '')}>{fmtRatio(s.vol_ratio)}</td>
-      </tr>) : <tr><td colSpan="6" className="muted">N/A</td></tr>}</tbody>
+        <Y52Td s={s} />
+      </tr>) : <tr><td colSpan="8" className="muted">N/A</td></tr>}</tbody>
     </table></div>
   </div>
 }
@@ -190,6 +191,7 @@ const HOW_TO = [
   ['⚖️', 'Nifty PCR (OI)', 'Shown inside the Market Bias panel. Compares two kinds of option bets on Nifty. Around 1 = balanced. Very high (above 1.5) = everyone is too sure the market will go up, so it may cool down. Very low (below 0.7) = everyone is too scared, so it may bounce back. It counts the 10 strikes on each side of the current Nifty level (the same strikes as the OI Change panel and most option-chain sites); the line under it also shows the figure for all strikes. The small dial icon beside the number shows where PCR sits: needle left (green, below 0.7) = bounce zone, amber (0.7 to 1.0) = bearish to neutral, green (1.0 to 1.5) = healthy bullish, right (red, above 1.5) = overbought risk. The arrow words say it simply: ▲ May go up (below 0.7), ▼ Weak, may dip (0.7 to 1.0), ▲ Going up steady (1.0 to 1.3), ▲ Up, may slow down (1.3 to 1.5), ▼ May fall (above 1.5). These are chances, not promises, and not a buy or sell signal.'],
   ['🧱', 'Nifty OI Change', 'Where big option traders put new money today. More new puts = they are building a "floor" under Nifty (Bullish). More new calls = they are building a "ceiling" over Nifty (Bearish). OI lean tag: CE side ▲ = put writers lead the fresh OI (60%+) and Nifty is not falling since the open, so the OI favours the upside; PE side ▼ = call writers lead and Nifty is not rising; Wait = close to even, or price or Market Bias points the other way. It is a reading of option writers\' positions, not a buy or sell call: confirm with the price chart.'],
   ['🚀', 'Top Movers', 'The stocks that went up the most, went down the most, and were traded the most today. Click a stock for its chart, 1-day / 1-week / 1-month change and last 30 days. The Copy button copies these symbols for a TradingView watchlist (NSE:SYMBOL, comma-separated: in TradingView click + Add symbol, paste, Enter).'],
+  ['🏔️', '52W High / 52W Low (stock lists)', 'The stock lists end with each stock\'s 52-week high and low and how far the price is from each: (LTP − 52W high) ÷ 52W high × 100 and (LTP − 52W low) ÷ 52W low × 100. Near 0% on 52W High = close to a 1-year high; near 0% on 52W Low = close to a 1-year low.'],
 ]
 
 // Live check for the 3 steps: Market Bias, Nifty OI Change and F&O breadth (most stocks) each read

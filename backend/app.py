@@ -550,6 +550,15 @@ def sector_rotation_median_api():
     return rotation.median()
 
 
+@app.get("/api/y52")
+def y52_api(symbols: str = ""):
+    """52-week high / low for any stock list (all stock tables): {symbol: [high, low]}; missing ones load in the background."""
+    import yearhl
+
+    syms = [x.strip().upper() for x in symbols.split(",") if x.strip()][:400]
+    return {r["symbol"]: [r["y_high"], r["y_low"]] for r in yearhl.levels([{"symbol": x} for x in syms]) if r.get("y_high")}
+
+
 @app.get("/api/stock-history")
 def stock_history_api(symbols: str = ""):
     """Top 20 Gainers / Losers: recent daily closes for up to 60 stocks (comma-separated symbols)."""
