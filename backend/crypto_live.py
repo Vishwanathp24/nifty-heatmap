@@ -69,6 +69,7 @@ def _agg3h(h1):
 
 class CryptoLive:
     def __init__(self):
+        self.y52 = {}  # symbol -> (fetched, (52W high, 52W low) or None)
         self.lock = threading.Lock()
         self.cache = {}  # key -> (epoch, payload)
         self.failed = {}  # key -> (epoch, exception): don't retry a failing source on every poll
@@ -119,7 +120,26 @@ class CryptoLive:
                          "price": _f(data.get("price")),
                          "pct_24h": round(_f((data.get("price_change_percentage_24h") or {}).get("usd")) or 0, 2) if data.get("price_change_percentage_24h") else None,
                          "market_cap": data.get("market_cap"), "volume": data.get("total_volume")})
+        for r in rows:  # 52-week high / low from OKX daily candles (coins not on OKX stay blank)
+            y = self._year_hl(r["symbol"]) if r["symbol"] else None
+            if y and isinstance(r["price"], (int, float)):
+                hi, lo = max(y[0], r["price"]), min(y[1], r["price"])
+                r.update(high_1y=hi, low_1y=lo, from_high_1y=round((r["price"] - hi) / hi * 100, 2), from_low_1y=round((r["price"] - lo) / lo * 100, 2))
         return {"rows": rows, "fetched_at": datetime.now(timezone.utc).isoformat()}
+
+    def _year_hl(self, sym):
+        """(52W high, 52W low) from OKX daily candles, cached 6h per coin (a miss is cached 6h too)."""
+        from crypto import okx_candles
+        hit = self.y52.get(sym)
+        if hit and time.time() - hit[0] < 6 * 3600:
+            return hit[1]
+        try:
+            d1 = okx_candles(sym, "1D", 366, since_ms=int((time.time() - 365 * 86400) * 1000))
+            val = (max(b["h"] for b in d1), min(b["l"] for b in d1)) if d1 else None
+        except Exception:
+            val = None
+        self.y52[sym] = (time.time(), val)
+        return val
 
     # -- DEX pools + safety check ---------------------------------------------------------
     def pools(self):

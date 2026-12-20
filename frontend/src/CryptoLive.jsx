@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { Empty, Seg, SortTh } from './components.jsx'
+import { Empty, move52, NEAR52_OPTS, near52, Seg, SortTh } from './components.jsx'
 import { api, isNum, istTime, sortRows, usePoll, useSessionState } from './lib.js'
 import { ChartView } from './Chart.jsx'
 import { CRYPTO } from './CryptoOptions.jsx'
@@ -61,16 +61,25 @@ export function CgTrending({ coins }) {
   const res = usePoll(() => api('/api/crypto/trending'), 120000, [])
   const d = res.data
   const onList = new Set(coins.map(c => c.id))
+  const [f52, setF52] = useSessionState('cgt.f52', 'all')  // 52W switch
+  // 52W from OKX (backend); a Top-100 coin not on OKX falls back to the coin list's own 52W levels
+  const byId = Object.fromEntries(coins.map(c => [c.id, c]))
+  const rows = d ? d.rows.map(r => { const c = byId[r.id]; return !isNum(r.high_1y) && c && isNum(c.high_1y) ? { ...r, high_1y: c.high_1y, low_1y: c.low_1y, from_high_1y: c.from_high_1y, from_low_1y: c.from_low_1y } : r })
+    .filter(r => near52(f52, r.from_high_1y, r.from_low_1y)) : []
   return <div>
-    <div className="toolbar"><span className="muted small">Most-searched coins on CoinGecko in the last 24 hours — where attention is moving, not a quality signal · refreshes every 2 min{d ? ` · updated ${istTime(d.fetched_at)} IST` : ''}</span></div>
+    <div className="toolbar"><Seg value={f52} onChange={setF52} options={NEAR52_OPTS} /><span className="muted small">Most-searched coins on CoinGecko in the last 24 hours — where attention is moving, not a quality signal · refreshes every 2 min{d ? ` · updated ${istTime(d.fetched_at)} IST` : ''}</span></div>
     {!d ? <Empty>{res.error || 'Loading trending coins…'}</Empty> : <div className="tbl-wrap trend-wrap"><table className="tbl">
-      <thead><tr><th className="num">#</th><th>Coin</th><th className="num">Market-cap rank</th><th className="num">Price</th><th className="num">24h %</th><th className="num">Market cap</th><th className="num">24h Volume</th><th /></tr></thead>
-      <tbody>{d.rows.map(r => <tr key={r.id}>
+      <thead><tr><th className="num">#</th><th>Coin</th><th className="num">Market-cap rank</th><th className="num">Price</th><th className="num">24h %</th><th className="num" title="Highest daily price of the last 52 weeks (OKX) and how far below it the price is">52W High</th><th className="num" title="Lowest daily price of the last 52 weeks (OKX) and how far above it the price is">52W Low</th><th title="The 24h move vs the 52-week range">52W read</th><th className="num">Market cap</th><th className="num">24h Volume</th><th /></tr></thead>
+      <tbody>{!rows.length && <tr><td colSpan={11} className="muted">No trending coin is that close to its 52-week {f52 === 'high' ? 'high' : 'low'} right now.</td></tr>}
+        {rows.map(r => <tr key={r.id}>
         <td className="num muted">{r.pos}</td>
         <td><a className="tv-link strong" href={`https://www.coingecko.com/en/coins/${r.id}`} target="_blank" rel="noopener noreferrer">
           {r.thumb && <img src={r.thumb} alt="" className="coin-ico" />}{r.symbol}<span className="ext">↗</span></a> <ChartBtn symbol={r.symbol} id={r.id} /> <span className="muted small">{r.name}</span></td>
         <td className="num">{r.rank ? '#' + r.rank : '—'}</td>
         <td className="num strong">{fmtPx(r.price)}</td><td className="num">{pct(r.pct_24h)}</td>
+        {isNum(r.high_1y) ? <><td className="num y52">{fmtPx(r.high_1y)} {pct(r.from_high_1y)}</td><td className="num y52">{fmtPx(r.low_1y)} {pct(r.from_low_1y)}</td></>
+          : <td colSpan={2} className="muted small" title="52-week levels come from OKX daily candles; this coin is not on OKX">not on OKX</td>}
+        {(x => <td className={x ? x.tone + ' strong small' : 'muted'} title={x?.tip}>{x ? x.text : '—'}</td>)(move52(r.pct_24h, r.from_high_1y, r.from_low_1y))}
         <td className="num">{r.market_cap || '—'}</td><td className="num">{r.volume || '—'}</td>
         <td className="small">{onList.has(r.id) ? <span className="chip">in Top 100</span> : r.rank && r.rank > 500 ? <span className="chip warn" title="Small coin: thin liquidity, large swings">small cap</span> : ''}</td>
       </tr>)}</tbody>
