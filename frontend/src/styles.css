@@ -1953,10 +1953,11 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
 .os-star { font: inherit; font-size: 16px; line-height: 1; background: none; border: 0; padding: 0 6px 0 0; cursor: pointer; color: var(--muted) }
 .os-star.on { color: var(--amber) }
 .os-wd-help table { max-width: 620px; margin: 6px 0 }
-.tile-52 { font-size: 11px; opacity: .85; margin: 2px 0 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums }
+.tile-52 { font-size: 12.5px; opacity: .85; margin: 2px 0 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums }
 .tile-rev { font-weight: 700; margin-top: 1px }
 /* Phone (compact tiles): 52W high / low as its own full-width row under the % and A/D chips */
 @media (max-width: 600px), (pointer: coarse) and (max-width: 1366px) {
-  .app:not(.full-data) .heatmap .tile-52 { order: 4; grid-column: 1 / -1; font-size: 10px; margin: 2px 0 0; line-height: 1.35 }
+  .app:not(.full-data) .heatmap .tile-52 { order: 4; grid-column: 1 / -1; font-size: 12px; margin: 2px 0 0; line-height: 1.35 }
   .app:not(.full-data) .heatmap .tile-52 b { font-weight: 700 }
 }
+.y52 { white-space: nowrap } .y52 .num { font-size: .92em; margin-left: 3px }

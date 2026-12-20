@@ -549,8 +549,13 @@ def stock_history_api(symbols: str = ""):
     """Top 20 Gainers / Losers: recent daily closes for up to 60 stocks (comma-separated symbols)."""
     import rotation
 
+    import yearhl
+
     syms = [x.strip().upper() for x in symbols.split(",") if x.strip()][:60]
-    return {**rotation.history(syms), "session": engine.session}
+    # 52-week high / low per stock for the Top 20 tables (the page folds in today's live high / low)
+    rows = yearhl.levels([{"symbol": x} for x in syms])
+    y52 = {r["symbol"]: [r["y_high"], r["y_low"]] for r in rows if r.get("y_high")}
+    return {**rotation.history(syms), "session": engine.session, "y52": y52}
 
 
 @app.get("/api/fii-dii")

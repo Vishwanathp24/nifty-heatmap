@@ -119,10 +119,10 @@ function SectorPanel({ sector, basis, selected, toggle, from30, hl }) {
         <SortTh label="1M %" k="pct_30d" {...sp} num title="Price vs the close 30 days ago" />
         <SortTh label="Open" k="open" {...sp} num title="Today's open price" />
         <SortTh label="Volume" k="volume" {...sp} num />
-        <SortTh label="1Y High" k="y_high" {...sp} num title="Highest price of the last 1 year (52 weeks, split / bonus adjusted, includes today)" />
-        <SortTh label="From 1Y High" k="pct_y_high" {...sp} num title="% below the highest price of the last 1 year (52 weeks, split / bonus adjusted; hover a value for the level)" />
-        <SortTh label="1Y Low" k="y_low" {...sp} num title="Lowest price of the last 1 year (52 weeks, split / bonus adjusted, includes today)" />
-        <SortTh label="From 1Y Low" k="pct_y_low" {...sp} num title="% above the lowest price of the last 1 year (52 weeks, split / bonus adjusted; hover a value for the level)" />
+        <SortTh label="52W High" k="y_high" {...sp} num title="Highest price of the last 1 year (52 weeks, split / bonus adjusted, includes today)" />
+        <SortTh label="From 52W High" k="pct_y_high" {...sp} num title="% below the highest price of the last 1 year (52 weeks, split / bonus adjusted; hover a value for the level)" />
+        <SortTh label="52W Low" k="y_low" {...sp} num title="Lowest price of the last 1 year (52 weeks, split / bonus adjusted, includes today)" />
+        <SortTh label="From 52W Low" k="pct_y_low" {...sp} num title="% above the lowest price of the last 1 year (52 weeks, split / bonus adjusted; hover a value for the level)" />
       </tr></thead>
       <tbody>{all.map(s => <tr key={s.symbol}>
         <td><StockLink symbol={s.symbol} company={s.company} className="strong" /></td>
@@ -180,6 +180,10 @@ function FoMovers({ stocks, selected, labels, onOpen, openSym }) {
   const syms = [...new Set([...gain, ...lose].map(s => s.symbol))].sort().join(',')
   const hres = usePoll(() => syms ? api('/api/stock-history?symbols=' + encodeURIComponent(syms)) : Promise.resolve(null), 30000, [syms])
   const wm = s => weekMonth(hres.data?.closes?.[s.symbol], s.ltp, hres.data?.session)
+  // 52-week high / low with today's live high / low folded in, and how far the price is from each
+  const y52 = s => { const y = hres.data?.y52?.[s.symbol]; if (!y || !isNum(s.ltp)) return null
+    const hi = Math.max(y[0], s.high || 0, s.ltp), lo = Math.min(y[1], ...[s.low, s.ltp].filter(v => v > 0))
+    return { hi, lo, ph: (s.ltp - hi) / hi * 100, pl: (s.ltp - lo) / lo * 100 } }
   const pctBox = (r, set, down) => <label className="mov-th" title={`Show only the Top 20 ${down ? 'losers down' : 'gainers up'} between these two numbers (either box empty = no limit on that side)`}>
     <span>{down ? 'Down' : 'Up'} between</span>
     <input type="number" inputMode="decimal" min="0" step="0.5" placeholder="min" value={r[0]} onChange={e => set([e.target.value.replace('-', ''), r[1]])} aria-label="From %" />
@@ -189,7 +193,7 @@ function FoMovers({ stocks, selected, labels, onOpen, openSym }) {
   const table = (title, rows, cls, box) => <div className="panel">
     <div className="panel-head"><h3 className={cls}>{title}</h3>{box}<span className="muted small">F&O · {scope} · vs prev close</span><CopyTv symbols={rows.map(s => s.symbol)} label="Copy" /></div>
     <div className="tbl-wrap"><table className="tbl compact">
-      <thead><tr><th className="num">#</th><th>Symbol</th><th>Sector</th><th className="num">LTP</th><th className="num hide-m">Chg</th><th className="num" title="Today vs previous close">1D %</th><th className="num" title="Price vs the close 1 week ago">1W %</th><th className="num" title="Price vs the close 30 days ago">1M %</th><th className="num hide-m">Volume</th></tr></thead>
+      <thead><tr><th className="num">#</th><th>Symbol</th><th>Sector</th><th className="num">LTP</th><th className="num hide-m">Chg</th><th className="num" title="Today vs previous close">1D %</th><th className="num" title="Price vs the close 1 week ago">1W %</th><th className="num" title="Price vs the close 30 days ago">1M %</th><th className="num hide-m">Volume</th><th className="num" title="52-week high (today's high included) and how far below it the price is">52W High</th><th className="num" title="52-week low (today's low included) and how far above it the price is">52W Low</th></tr></thead>
       <tbody>{rows.map((s, i) => <tr key={s.symbol} className={'clickable' + (openSym === s.symbol ? ' active' : '')} onClick={() => onOpen(s.symbol)} title="Click for chart and details">
         <td className="num muted">{i + 1}</td>
         <td><StockLink symbol={s.symbol} company={s.company} className="strong" /></td>
@@ -199,6 +203,9 @@ function FoMovers({ stocks, selected, labels, onOpen, openSym }) {
         <td className="num strong"><Pct v={s.pct_prev} /></td>
         {(({ w, m }) => [w, m].map((v, k) => <td key={k} className="num">{isNum(v) ? <Pct v={v} /> : <span className="muted">…</span>}</td>))(wm(s))}
         <td className="num hide-m">{fmtVol(s.volume)}</td>
+        {(y => y ? <><td className="num y52" title={'52-week high ' + fmtNum(y.hi)}>{Math.round(y.hi).toLocaleString('en-IN')} <PctFar v={y.ph} /></td>
+          <td className="num y52" title={'52-week low ' + fmtNum(y.lo)}>{Math.round(y.lo).toLocaleString('en-IN')} <PctFar v={y.pl} /></td></>
+          : <><td className="num muted">…</td><td className="num muted">…</td></>)(y52(s))}
       </tr>)}</tbody>
     </table></div>
     {!rows.length && <Empty>{(cls === 'up' ? ur : dr).on ? 'None of the top stocks moved within that range today.' : 'No F&O stocks in the selected sectors.'}</Empty>}
