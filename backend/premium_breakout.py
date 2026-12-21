@@ -3,7 +3,7 @@
 At 09:20, 09:30 and then every 15 minutes (09:45, 10:00, ... 15:00) a snapshot picks, for the nearest expiry of each
 index, one call and one put whose premium is between Rs 50 and Rs 100, choosing the strike with the most open interest
 among liquid ones (traded today, bid / ask spread under 3%). For each it works out the strategy's levels:
-  trigger = premium x 1.5 (the GTT buy price), target 1 = trigger + 10, target 2 = trigger + 20,
+  trigger = premium x 2, i.e. +100% (the GTT buy price), target 1 = trigger + 10, target 2 = trigger + 20,
   reference stop = trigger - 10 (1:1 against target 1; the strategy leaves the stop to the trader).
 Every minute after that the live premium is checked: which side reaches its trigger first (that is the strategy's
 entry; it says to cancel the other order), then target 1, target 2 or the reference stop.
@@ -19,7 +19,7 @@ IST = timezone(timedelta(hours=5, minutes=30))
 FILE = DB_PATH.parent / "premium_breakout.json"
 INDICES = ("NIFTY", "BANKNIFTY")
 LO, HI = 50, 100            # premium band, Rs
-TRIGGER_X = 1.5             # trigger = premium x 1.5
+TRIGGER_X = 2.0             # trigger = premium x 2 (+100%)
 T1, T2, STOP = 10, 20, 10   # points from the trigger
 MAX_SPREAD = 0.03           # liquid: bid / ask spread under 3% of the premium
 SNAPS = [9 * 60 + 20, 9 * 60 + 30] + list(range(9 * 60 + 45, 15 * 60 + 1, 15))

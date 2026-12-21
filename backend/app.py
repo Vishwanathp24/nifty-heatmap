@@ -84,6 +84,9 @@ def _start():
     import premium_breakout
     premium_breakout.start(lambda sym: index_options(sym), lambda: market_status()["label"] == "Market Open",
                            lambda t, b, tag: push.send_all(t, b, tag=tag, screen="pbo"))
+    import btst
+    btst.start(lambda sym: index_options(sym), lambda: market_status()["label"] == "Market Open",
+               lambda t, b, tag: push.send_all(t, b, tag=tag, screen="pbo"))
 
 
 def _safe(fn):
@@ -974,10 +977,19 @@ def fo_events_api():
 @app.get("/api/premium-breakout")
 def premium_breakout_api():
     """Intraday Scanner > Premium Breakout: Nifty / Bank Nifty CE + PE setups (premium Rs 50-100, highest OI, trigger
-    +50%, targets +10 / +20) taken at 09:20, 09:30 and every 15 minutes, and which side triggered first."""
+    +100%, targets +10 / +20) taken at 09:20, 09:30 and every 15 minutes, and which side triggered first."""
     import premium_breakout
 
     return premium_breakout.snapshot()
+
+
+@app.get("/api/btst")
+def btst_api():
+    """Intraday Scanner > Premium Breakout > BTST: Nifty CE + PE nearest Rs 62.50 marked at 09:20, entry at +50%,
+    stop at half, exit 09:25 next trading day; today's setup plus the history of past days."""
+    import btst
+
+    return btst.snapshot()
 
 
 @app.get("/api/volscan")

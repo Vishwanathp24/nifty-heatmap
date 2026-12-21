@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useMemo, useState } from 'react'
-import { BiasPill, CopyTv, Empty, Seg, SortTh, StockLink, TopFilter, TopMoversCtx, TopTag, topRows, useTopPass, Y52Td, Y52Th } from './components.jsx'
+import { BiasPill, CopyTv, Empty, Pct, Seg, SortTh, StockLink, TopFilter, TopMoversCtx, TopTag, topRows, useTopPass, Y52Td, Y52Th } from './components.jsx'
 import { api, fmtNum, heatClass, fmtVol, hhmmTo12, isNum, istTime, setSessionValue, sortRows, usePersistentState, usePoll, useSessionState } from './lib.js'
 import Trend, { trendMins, trendNeed, trendRows, useTrendSettings } from './Trend.jsx'
 import { SectorMulti, StockDrawer } from './Scanner.jsx'
@@ -1375,13 +1375,74 @@ function MyWatchlist({ topN, live, onPick, picked }) {
 }
 
 // Premium Breakout: the "options premium breakout (GTT)" rules tracked on Nifty / Bank Nifty. Snapshots at 09:20,
-// 09:30 and every 15 minutes pick a CE and a PE (premium Rs 50-100, highest OI), set trigger = premium x 1.5,
+// 09:30 and every 15 minutes pick a CE and a PE (premium Rs 50-100, highest OI), set trigger = premium x 2 (+100%),
 // targets +10 / +20 and a reference stop -10, then follow the live premium.
 const PBO_ST = {
   waiting: ['Waiting for trigger', 'muted'], triggered: ['Triggered: rule entry', 'up strong'], t1: ['Target 1 hit', 'up strong'],
   t2: ['Target 2 hit', 'up strong'], stopped: ['Back to reference stop', 'down strong'], cancelled: ['Cancel: other side triggered first', 'muted'],
 }
+// BTST (overnight) rules on Nifty: 09:20 mark a CE and a PE nearest Rs 62.50 (Rs 50-75), first to +50% is the entry,
+// stop = half, no target, exit 09:25 next trading day. Shows today's setup and the past days' results.
+const BTST_ST = {
+  waiting: ['Waiting for +50%', 'muted'], holding: ['Holding overnight', 'up strong'], exited: ['Exited 09:25', 'strong'],
+  stopped: ['Stopped (half)', 'down strong'], no_trade: ['No trade: neither side reached +50%', 'muted'], skipped: ['Skipped: no option in ₹50–75', 'muted'],
+}
+const fmtDay = d => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
+function Btst() {
+  const res = usePoll(() => api('/api/btst'), 30000, [])
+  const d = res.data
+  const today = d?.rows.find(r => r.day === d.today)
+  const st = d?.stats
+  const leg = (r, k) => {
+    const x = r[k]
+    if (!x) return <tr key={k}><td className={k === 'ce' ? 'up' : 'down'}>{k.toUpperCase()}</td><td colSpan={6} className="muted">No option priced ₹50–75 at 09:20: side skipped</td></tr>
+    return <tr key={k} className={r.side === k ? 'pbo-first' : undefined}>
+      <td className={k === 'ce' ? 'up' : 'down'}><b>{fmtNum(x.strike, 0)} {k.toUpperCase()}</b></td>
+      <td className="num">{fmtNum(x.mark)}</td><td className="num strong">{fmtNum(x.alert)}</td>
+      <td className="num">{r.side === k ? fmtNum(r.stop) : '—'}</td>
+      <td className="num">{fmtNum(x.last)}<div className="muted small">high {fmtNum(x.high)}</div></td>
+      <td className="num">{isNum(x.last) && isNum(x.alert) ? (r.side === k ? <Pct v={(x.last - r.entry) / r.entry * 100} /> : <span className="muted">{((x.last / x.mark - 1) * 100).toFixed(1)}% of +50%</span>) : '—'}</td>
+      <td className={x.status === 'entered' ? 'up strong' : 'muted'}>{x.status === 'entered' ? `Entered ${r.entry_at}` : x.status === 'dropped' ? 'Dropped: other side first' : 'Waiting'}</td>
+    </tr>
+  }
+  return <>
+    <div className="pbo-rules panel">
+      <b>BTST rules tracked (Nifty)</b>: at <b>09:20</b> mark one Call and one Put priced nearest <b>₹62.50</b> (between ₹50 and ₹75; on expiry day, next week's expiry).
+      Alert = marked price × 1.5 (+50%). <b>Whichever side reaches +50% first is the rule's entry</b>; the other side is dropped, one entry a day.
+      Stop = half of the entry price, no target. <b>Exit at 09:25 the next trading day</b>, profit or loss. Turn on 🔔 Alerts → Premium Breakout for the mark, entry, stop and exit on your phone.
+      <div className="muted small">An overnight gap can open below the stop (then the exit is at the open price). Many small losses are part of these rules; a few big nights carry them. A rule tracker, not a recommendation: paper-trade first.</div>
+    </div>
+    {!d ? <Empty>{res.error || 'Loading…'}</Empty> : <>
+      {st.trades > 0 && <p className="muted small qualify-line">Tracked so far: <b>{st.trades}</b> trades · <b className="up">{st.wins}</b> up / <b className="down">{st.trades - st.wins}</b> down · average <Pct v={st.avg_pct} /> · best <Pct v={st.best} /> · worst <Pct v={st.worst} /> · {st.no_trade} days with no trade</p>}
+      {today ? <div className="tbl-wrap panel trend-wrap pbo-snap">
+        <div className="pbo-head"><b>Today · marked {today.marked_at}</b> <span className="muted small">{today.expiry.slice(0, 6)} expiry · spot {fmtNum(today.spot, 0)}</span>{' '}
+          <span className={(BTST_ST[today.status] || [])[1]}>· {(BTST_ST[today.status] || [today.status])[0]}{today.entry_at ? ` (entry ₹${fmtNum(today.entry)} at ${today.entry_at})` : ''}</span></div>
+        <table className="tbl trend-tbl">
+          <thead><tr><th>Option</th><th className="num">09:20 price</th><th className="num" title="Marked price × 1.5">Alert (+50%)</th><th className="num" title="Half the entry price">Stop</th><th className="num">Now</th><th className="num">Move</th><th>Status</th></tr></thead>
+          <tbody>{leg(today, 'ce')}{leg(today, 'pe')}</tbody>
+        </table></div> : <Empty>Today's options are marked at 09:20 during market hours.</Empty>}
+      {d.rows.filter(r => r.day !== d.today).length > 0 && <div className="tbl-wrap panel trend-wrap">
+        <div className="pbo-head"><b>Past days</b></div>
+        <table className="tbl trend-tbl">
+          <thead><tr><th>Day</th><th>Option entered</th><th className="num">Entry</th><th className="num">Stop</th><th className="num">Exit</th><th>Exit time</th><th className="num">Result</th><th>Status</th></tr></thead>
+          <tbody>{d.rows.filter(r => r.day !== d.today).map(r => { const x = r.side && r[r.side], [txt, tone] = BTST_ST[r.status] || [r.status, '']
+            return <tr key={r.day}><td className="strong">{fmtDay(r.day)}</td>
+              <td>{x ? <span className={r.side === 'ce' ? 'up' : 'down'}><b>{fmtNum(x.strike, 0)} {r.side.toUpperCase()}</b> <span className="muted small">{r.expiry.slice(0, 6)} · {r.entry_at}</span></span> : '—'}</td>
+              <td className="num">{fmtNum(r.entry)}</td><td className="num muted">{fmtNum(r.stop)}</td><td className="num">{fmtNum(r.exit)}</td>
+              <td className="muted small">{r.exit_at || '—'}{r.gap ? ' · gap' : ''}</td>
+              <td className="num">{isNum(r.pnl_pct) ? <Pct v={r.pnl_pct} /> : '—'}</td><td className={tone}>{txt}</td></tr> })}</tbody>
+        </table></div>}
+    </>}
+  </>
+}
+
 function PremiumBreakout() {
+  const [mode, setMode] = useSessionState('pbo.mode', 'intra')
+  const sw = <div className="toolbar"><Seg value={mode} onChange={setMode} options={[{ value: 'intra', label: 'Intraday (GTT)' }, { value: 'btst', label: 'BTST (overnight)' }]} /></div>
+  return <>{sw}{mode === 'btst' ? <Btst /> : <PremiumIntraday />}</>
+}
+
+function PremiumIntraday() {
   const res = usePoll(() => api('/api/premium-breakout'), 30000, [])
   const d = res.data
   const leg = (r, k) => {
@@ -1404,16 +1465,16 @@ function PremiumBreakout() {
   return <>
     <div className="pbo-rules panel">
       <b>Rules tracked</b>: at 09:20, 09:30 and every 15 minutes, pick a Call and a Put with a premium of ₹50–100 (the strike with the most open interest, liquid).
-      GTT buy trigger = premium × 1.5 · Target 1 = trigger + 10 · Target 2 = trigger + 20 · reference stop = trigger − 10.
+      GTT buy trigger = premium × 2 (+100%) · Target 1 = trigger + 10 · Target 2 = trigger + 20 · reference stop = trigger − 10.
       <b> Whichever side hits its trigger first is the rule's entry; cancel the other order.</b> Turn on 🔔 Alerts → Premium Breakout for each snapshot and every trigger / target on your phone.
-      <div className="muted small">Two separate GTT orders can both trigger in a fast market unless your broker links them (OCO). A 50% jump in premium is a big move; most snapshots never trigger. A rule tracker, not a recommendation: backtest before using real money.</div>
+      <div className="muted small">Two separate GTT orders can both trigger in a fast market unless your broker links them (OCO). A 100% jump (premium doubling) is a big move; most snapshots never trigger. A rule tracker, not a recommendation: backtest before using real money.</div>
     </div>
     {!d ? <Empty>{res.error || 'Loading…'}</Empty> : !d.snaps.length ? <Empty>No snapshot yet today. The first is taken at 09:20 during market hours{d.next ? ` (next: ${d.next})` : ''}.</Empty> : <>
       <p className="muted small qualify-line"><b>{d.snaps.length}</b> snapshots today{d.next ? ` · next at ${d.next}` : ''} · premiums from the NSE option chain (mid of bid / ask), checked every minute · newest first</p>
       {d.snaps.map(sn => <div key={sn.time} className="tbl-wrap panel trend-wrap pbo-snap">
         <div className="pbo-head"><b>{sn.time} snapshot</b>{sn.rows.map(r => r.first ? <span key={r.index} className="small up"> · {r.index}: {r[r.first].strike} {r.first.toUpperCase()} triggered first</span> : null)}</div>
         <table className="tbl trend-tbl">
-          <thead><tr><th>Index</th><th>Option</th><th className="num">Premium</th><th className="num" title="GTT buy trigger = premium × 1.5">Trigger</th><th className="num">T1</th><th className="num">T2</th>
+          <thead><tr><th>Index</th><th>Option</th><th className="num">Premium</th><th className="num" title="GTT buy trigger = premium × 2 (+100%)">Trigger</th><th className="num">T1</th><th className="num">T2</th>
             <th className="num" title="Reference stop = trigger − 10 (the strategy leaves the stop to you)">Ref stop</th><th className="num">Now</th><th className="num">OI</th><th>Status</th></tr></thead>
           <tbody>{sn.rows.flatMap(r => [leg(r, 'ce'), leg(r, 'pe')])}</tbody>
         </table></div>)}</>}
