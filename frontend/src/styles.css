@@ -1976,3 +1976,5 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
 .lc-52 line { stroke-width: 1.5; stroke-dasharray: 6 4 } .lc-52 text { font-size: 10.5px; font-weight: 700 }
 .lc-52.hi line { stroke: var(--up) } .lc-52.hi text { fill: var(--up) } .lc-52.lo line { stroke: var(--down) } .lc-52.lo text { fill: var(--down) }
 .lc-52.off text { opacity: .85 } .lc-52-opt { color: var(--ink-2) }
+.pbo-toggle { cursor: pointer; user-select: none } .pbo-toggle:hover { background: var(--bg-2, #f3f4f6) }
+.pbo-caret { display: inline-block; width: 16px; color: var(--ink-2) } .pbo-snap.pbo-closed { padding-bottom: 0 }

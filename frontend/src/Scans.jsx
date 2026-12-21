@@ -1445,6 +1445,9 @@ function PremiumBreakout() {
 function PremiumIntraday() {
   const res = usePoll(() => api('/api/premium-breakout'), 30000, [])
   const d = res.data
+  // Only the newest snapshot is open; older ones collapse to a one-line header (click to open / close).
+  const [opened, setOpened] = useState({})
+  const toggle = t => setOpened(o => ({ ...o, [t]: !o[t] }))
   const leg = (r, k) => {
     const x = r[k]
     if (!x) return <tr key={r.index + k}><td className="strong">{r.index}</td><td>{k.toUpperCase()}</td><td colSpan={9} className="muted">No liquid strike with a ₹50–100 premium</td></tr>
@@ -1471,13 +1474,15 @@ function PremiumIntraday() {
     </div>
     {!d ? <Empty>{res.error || 'Loading…'}</Empty> : !d.snaps.length ? <Empty>No snapshot yet today. The first is taken at 09:20 during market hours{d.next ? ` (next: ${d.next})` : ''}.</Empty> : <>
       <p className="muted small qualify-line"><b>{d.snaps.length}</b> snapshots today{d.next ? ` · next at ${d.next}` : ''} · premiums from the NSE option chain (mid of bid / ask), checked every minute · newest first</p>
-      {d.snaps.map(sn => <div key={sn.time} className="tbl-wrap panel trend-wrap pbo-snap">
-        <div className="pbo-head"><b>{sn.time} snapshot</b>{sn.rows.map(r => r.first ? <span key={r.index} className="small up"> · {r.index}: {r[r.first].strike} {r.first.toUpperCase()} triggered first</span> : null)}</div>
-        <table className="tbl trend-tbl">
+      {d.snaps.map((sn, i) => { const open = i === 0 || opened[sn.time]
+        return <div key={sn.time} className={'tbl-wrap panel trend-wrap pbo-snap' + (open ? '' : ' pbo-closed')}>
+        <div className={'pbo-head' + (i ? ' pbo-toggle' : '')} onClick={i ? () => toggle(sn.time) : undefined} role={i ? 'button' : undefined} aria-expanded={i ? !!open : undefined}
+          title={i ? (open ? 'Collapse this snapshot' : 'Show this snapshot') : undefined}>{i > 0 && <span className="pbo-caret">{open ? '▾' : '▸'}</span>}<b>{sn.time} snapshot</b>{sn.rows.map(r => r.first ? <span key={r.index} className="small up"> · {r.index}: {r[r.first].strike} {r.first.toUpperCase()} triggered first</span> : null)}</div>
+        {open && <table className="tbl trend-tbl">
           <thead><tr><th>Index</th><th>Option</th><th className="num">Premium</th><th className="num" title="GTT buy trigger = premium × 2 (+100%)">Trigger</th><th className="num">T1</th><th className="num">T2</th>
             <th className="num" title="Reference stop = trigger − 10 (the strategy leaves the stop to you)">Ref stop</th><th className="num">Now</th><th className="num">OI</th><th>Status</th></tr></thead>
           <tbody>{sn.rows.flatMap(r => [leg(r, 'ce'), leg(r, 'pe')])}</tbody>
-        </table></div>)}</>}
+        </table>}</div> })}</>}
   </>
 }
 
