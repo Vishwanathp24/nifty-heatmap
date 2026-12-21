@@ -70,6 +70,7 @@ def _agg3h(h1):
 class CryptoLive:
     def __init__(self):
         self.y52 = {}  # symbol -> (fetched, (52W high, 52W low) or None)
+        self.pool_q, self.pool_worker = [], None  # DEX pools waiting for a 52W look-up
         self.lock = threading.Lock()
         self.cache = {}  # key -> (epoch, payload)
         self.failed = {}  # key -> (epoch, exception): don't retry a failing source on every poll
@@ -141,23 +142,37 @@ class CryptoLive:
         self.y52[sym] = (time.time(), val)
         return val
 
-    def _pool_hl(self, pid, allow=True):
-        """((high, low, days of history), fetched_now) from GeckoTerminal daily candles (≤ 365 days), cached 6h per pool."""
-        hit = self.y52.get("pool:" + str(pid))
-        if hit and time.time() - hit[0] < 6 * 3600:
-            return hit[1], 0
-        if not pid or "_" not in pid or not allow:
-            return (hit[1] if hit else None), 0
-        net, addr = pid.split("_", 1)
-        try:
-            d = _get(GT + f"networks/{net}/pools/{addr}/ohlcv/day", {"aggregate": 1, "limit": 365, "currency": "usd", "token": "base"})
-            ol = ((d.get("data") or {}).get("attributes") or {}).get("ohlcv_list") or []
-            val = (max(x[2] for x in ol), min(x[3] for x in ol if x[3] > 0), len(ol)) if ol else None
-        except Exception:  # rate-limited / down: retry in ~5 min instead of 6h
-            self.y52["pool:" + str(pid)] = (time.time() - 6 * 3600 + 300, None)
-            return None, 1
-        self.y52["pool:" + str(pid)] = (time.time(), val)
-        return val, 1
+    def _pool_hl(self, pid):
+        """(high, low, days of history) from the cache; missing / stale pools are queued for the background worker."""
+        key = "pool:" + str(pid)
+        hit = self.y52.get(key)
+        if (not hit or time.time() - hit[0] > 6 * 3600) and pid and "_" in pid:
+            with self.lock:
+                if pid not in self.pool_q:
+                    self.pool_q.append(pid)
+                if not self.pool_worker:
+                    self.pool_worker = threading.Thread(target=self._pool_loop, daemon=True)
+                    self.pool_worker.start()
+        return hit[1] if hit else None
+
+    def _pool_loop(self):
+        """Fetch queued pools one at a time, ~3 s apart (GeckoTerminal allows ~30 calls / min)."""
+        while True:
+            with self.lock:
+                pid = self.pool_q.pop(0) if self.pool_q else None
+            if not pid:
+                time.sleep(5)
+                continue
+            net, addr = pid.split("_", 1)
+            try:
+                d = requests.get(GT + f"networks/{net}/pools/{addr}/ohlcv/day", params={"aggregate": 1, "limit": 365, "currency": "usd", "token": "base"},
+                                 headers={"Accept": "application/json"}, timeout=10).json()
+                ol = ((d.get("data") or {}).get("attributes") or {}).get("ohlcv_list") or []
+                lows = [x[3] for x in ol if x[3] > 0]
+                self.y52["pool:" + pid] = (time.time(), (max(x[2] for x in ol), min(lows), len(ol)) if ol and lows else None)
+            except Exception:  # rate-limited / down: retry in ~5 min
+                self.y52["pool:" + pid] = (time.time() - 6 * 3600 + 300, self.y52.get("pool:" + pid, (0, None))[1])
+            time.sleep(3)
 
     # -- DEX pools + safety check ---------------------------------------------------------
     def pools(self):
@@ -200,10 +215,8 @@ class CryptoLive:
                          "pct_1h": _f(pc.get("h1")), "pct_24h": _f(pc.get("h24")), "age_h": round(age_h, 1) if age_h is not None else None,
                          "flags": flags, "risk": "high" if len(flags) >= 2 else "watch" if flags else "ok",
                          "url": "https://www.geckoterminal.com/" + (p.get("id") or "").replace("_", "/pools/", 1), "pid": p.get("id")})
-        fetched = 0
-        for r in rows:  # 52-week (or since-launch) high / low of the base token from GeckoTerminal daily candles
-            y, fresh = self._pool_hl(r.pop("pid"), allow=fetched < 6)  # at most 6 new look-ups per refresh (GeckoTerminal rate limit)
-            fetched += fresh
+        for r in rows:  # 52-week (or since-launch) high / low of the base token from GeckoTerminal daily candles (cache only; a background worker fetches)
+            y = self._pool_hl(r.pop("pid"))
             if y and isinstance(r["price"], (int, float)) and r["price"] > 0:
                 hi, lo = max(y[0], r["price"]), min(y[1], r["price"])
                 r.update(high_1y=hi, low_1y=lo, from_high_1y=round((r["price"] - hi) / hi * 100, 2),
