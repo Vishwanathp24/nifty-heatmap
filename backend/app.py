@@ -313,7 +313,9 @@ def orb(tf: int = 15, confirm: int = 1, orm: int = 60):
         import yearhl
 
         # 52-week high / low and % from each (today's day high / low folded in), on copies of the rows
-        res = {**res, "rows": yearhl.levels([{**r, "high": r.get("day_high"), "low": r.get("day_low")} for r in res["rows"]])}
+        qs = getattr(engine, "quotes", {}) or {}  # total traded volume today (NSE quote) for the Total Volume column
+        res = {**res, "rows": yearhl.levels([{**r, "high": r.get("day_high"), "low": r.get("day_low"),
+                                              "volume": (qs.get(r["symbol"]) or {}).get("volume")} for r in res["rows"]])}
     return res
 
 

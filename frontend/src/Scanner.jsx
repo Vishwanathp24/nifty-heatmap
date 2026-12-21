@@ -248,7 +248,7 @@ function SignalDrawer({ row, tf, confirm3, orm, onClose }) {
     [s.break_candle ? '3-min Confirmation Close' : 'Break Price (candle close)', fmtPrice(s.break_price)], [s.break_candle ? 'Confirmed At' : 'Break Time', hhmmTo12(s.break_time)],
     ['Volume Ratio @ break', s.vol_ratio != null ? `${fmtRatio(s.vol_ratio)} (${s.vol_sessions} session${s.vol_sessions === 1 ? '' : 's'})` : 'N/A — not recorded'],
     ['Volume Ratio now', <span title={row.vol_now_basis}>{fmtRatio(row.vol_ratio_now)}</span>],
-    ['Cum Volume @ break', fmtVol(s.cum_volume)], ['Avg @ same time', fmtVol(s.avg_volume)],
+    ['Total Volume today', fmtVol(row.volume)], ['Cum Volume @ break', fmtVol(s.cum_volume)], ['Avg @ same time', fmtVol(s.avg_volume)],
     ['Distance From ORB', <Pct v={row.distance_pct} />], ['OR width', fmtPct(s.or_range_pct)],
     ['OR source', s.or_exact ? `Exact (NSE day high/low at ${orEndTxt})` : 'Approx. (NSE 1-min prices)'], ['Free-float mcap', isNum(row.ffmc_cr) ? '₹' + fmtNum(row.ffmc_cr, 0) + ' Cr' : 'N/A'],
     ['Day High', fmtPrice(row.day_high)], ['Day Low', fmtPrice(row.day_low)],
@@ -344,17 +344,18 @@ export default function Scanner({ orb, live, selected, setSelected, tf, setTf, c
         <thead><tr>
           <SortTh label="Symbol" k="symbol" {...sp} defaultDir="asc" />
           <SortTh label="Sector" k="sector" {...sp} defaultDir="asc" />
-          <SortTh label="Signal" k="signal" {...sp} defaultDir="asc" />
+          {tab === 'all' && <SortTh label="Signal" k="signal" {...sp} defaultDir="asc" />}  {/* the Breakout / Breakdown tab already says which */}
           <SortTh label="52W read" k="r52_rank" {...sp} defaultDir="asc" title="The signal vs the 52-week range: a breakout near the 52W high or a breakdown near the 52W low is also a 1-year extreme" />
           <SortTh label="LTP" k="ltp" {...sp} num />
           <SortTh label="Chg %" k="pct_prev" {...sp} num title="Change vs previous close" />
+          <SortTh label="Total Volume" k="volume" {...sp} num title="Shares traded today so far (NSE), all of today's session" />
+          {filters.volBasis === 'now'
+            ? <SortTh label={data?.live ? 'Vol Ratio (session)' : 'Vol Ratio (full day)'} k="vol_ratio_now" {...sp} num title={data?.live ? 'Volume so far vs recorded sessions to the same time' : 'Full-day volume vs 5-day average (NSE bhavcopy)'} />
+            : <SortTh label="Vol Ratio" k="vol_ratio" {...sp} num title="Cum Vol / 5D Avg at break time (time-adjusted)" />}
           <th className="num">OR High</th><th className="num">OR Low</th>
           <th className="num">Break Price</th>
           <SortTh label="Break Time" k="break_min" {...sp} num title="Close time of the first candle closing beyond the range. Click: Latest → Earliest / Earliest → Latest" />
           <SortTh label={data?.live ? 'Fresh' : `Fresh (at ${data?.as_of_time || '15:30'})`} k="age_min" {...sp} num defaultDir="asc" />
-          {filters.volBasis === 'now'
-            ? <SortTh label={data?.live ? 'Vol Ratio (session)' : 'Vol Ratio (full day)'} k="vol_ratio_now" {...sp} num title={data?.live ? 'Volume so far vs recorded sessions to the same time' : 'Full-day volume vs 5-day average (NSE bhavcopy)'} />
-            : <SortTh label="Vol Ratio" k="vol_ratio" {...sp} num title="Cum Vol / 5D Avg at break time (time-adjusted)" />}
           <SortTh label="Dist ORB %" k="distance_pct" {...sp} num title="Breakout: (LTP − OR High) / OR High · Breakdown: (OR Low − LTP) / OR Low" />
           <th className="num">Day High</th><th className="num">Day Low</th>
           <SortTh label="52W High" k="pct_y_high" {...sp} num title="52-week high (today included) and how far below it the price is: (LTP − 52W high) ÷ 52W high × 100" />
@@ -362,18 +363,19 @@ export default function Scanner({ orb, live, selected, setSelected, tf, setTf, c
         </tr></thead>
         <tbody>
           {rows.map(r => <tr key={r.symbol} onClick={() => setDrawer(r)} className={(data?.live && r.age_min <= 15 ? 'fresh ' : '') + (drawer?.symbol === r.symbol ? 'active' : '')}>
-            <td><StockLink symbol={r.symbol} company={r.company} className="strong" /><TopTag symbol={r.symbol} /></td>
+            <td><StockLink symbol={r.symbol} company={r.company} className="strong" /><TopTag symbol={r.symbol} />{tab !== 'all' && !r.holding && <span className="inside" title="Price back inside the opening range">in range</span>}</td>
             <td className="muted" title={r.sectors.join(', ')}>{r.sector}</td>
-            <td><span className={'sig ' + (r.signal === 'BREAKOUT' ? 'up' : 'down')}>{r.signal}</span>{!r.holding && <span className="inside" title="Price back inside the opening range">in range</span>}</td>
+            {tab === 'all' && <td><span className={'sig ' + (r.signal === 'BREAKOUT' ? 'up' : 'down')}>{r.signal}</span>{!r.holding && <span className="inside" title="Price back inside the opening range">in range</span>}</td>}
             <td className={r.r52 ? r.r52.tone + ' strong small' : 'muted'} title={r.r52?.tip}>{r.r52 ? r.r52.text : '—'}</td>
             <td className="num">{fmtNum(r.ltp)}</td>
             <td className="num"><Pct v={r.pct_prev} /></td>
+            <td className="num">{fmtVol(r.volume)}</td>
+            {(v => <td className={'num strong ' + (v >= 1.5 ? 'up' : v < 1 ? 'muted' : '')}>{fmtRatio(v)}</td>)(filters.volBasis === 'now' ? r.vol_ratio_now : r.vol_ratio)}
             <td className="num" title={r.or_exact ? '' : 'Approximate: from NSE 1-minute prices'}>{!r.or_exact && <span className="approx">≈</span>}{fmtNum(r.or_high)}</td>
             <td className="num" title={r.or_exact ? '' : 'Approximate: from NSE 1-minute prices'}>{!r.or_exact && <span className="approx">≈</span>}{fmtNum(r.or_low)}</td>
             <td className="num">{fmtNum(r.break_price)}</td>
             <td className="num strong">{hhmmTo12(r.break_time)}</td>
             <td className="num"><Fresh row={r} live={data?.live} /></td>
-            {(v => <td className={'num strong ' + (v >= 1.5 ? 'up' : v < 1 ? 'muted' : '')}>{fmtRatio(v)}</td>)(filters.volBasis === 'now' ? r.vol_ratio_now : r.vol_ratio)}
             <td className={'num ' + tone(r.distance_pct)}>{fmtPct(r.distance_pct)}</td>
             <td className="num">{fmtNum(r.day_high)}</td>
             <td className="num">{fmtNum(r.day_low)}</td>
