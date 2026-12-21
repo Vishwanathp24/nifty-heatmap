@@ -105,14 +105,7 @@ def snapshot():
         live_day = day == now.date().isoformat()
         now_min = now.hour * 60 + now.minute if live_day else CLOSE
         last = bars[max(bars)][3] if bars else ltp
-        vol = val = None
-        if name != "SENSEX":  # total traded shares / value of the index's stocks (NSE index row); Sensex is BSE-only
-            try:
-                ir, _ = sources.constituents(name)
-                vol, val = sources.f(ir.get("totalTradedVolume")), sources.f(ir.get("totalTradedValue"))
-            except Exception:
-                pass
-        rows.append({"name": name, "day": day, "volume": vol, "value": val, "ltp": round(ltp or last, 2) if (ltp or last) else None,
+        rows.append({"name": name, "day": day, "ltp": round(ltp or last, 2) if (ltp or last) else None,
                      "pct": round(((ltp or last) - prev) / prev * 100, 2) if prev and (ltp or last) else None,
                      "ranges": [_one(bars, orm, now_min) for orm in RANGES]})
     return {"rows": rows, "at": now.isoformat()}

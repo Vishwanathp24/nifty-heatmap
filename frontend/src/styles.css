@@ -1978,3 +1978,6 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
 .lc-52.off text { opacity: .85 } .lc-52-opt { color: var(--ink-2) }
 .pbo-toggle { cursor: pointer; user-select: none } .pbo-toggle:hover { background: var(--bg-2, #f3f4f6) }
 .pbo-caret { display: inline-block; width: 16px; color: var(--ink-2) } .pbo-snap.pbo-closed { padding-bottom: 0 }
+/* Index OI Change header: title, then the ±5 / ±10 / ±20 / All switch, then the note, wrapping cleanly on phones */
+.iorb-oi .panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px }
+.iorb-oi .panel-head h3 { flex: 0 1 auto } .iorb-oi .panel-head .seg { flex: 0 0 auto } .iorb-oi .panel-head > .muted { flex: 1 1 100% }

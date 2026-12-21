@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react'
 import { Empty, IndexLink, Seg } from './components.jsx'
 import { oiSentiment, shares } from './Pcr.jsx'
-import { api, fmtNum, fmtVol, isNum, istTime, usePersistentState, usePoll } from './lib.js'
+import { api, fmtNum, isNum, istTime, usePersistentState, usePoll } from './lib.js'
 
 // ORB Scanner > Index ORB: Nifty 50, Bank Nifty and Sensex on the 5, 15, 30 and 60-minute opening ranges,
 // with the pullback (retest of the broken level) that often follows a breakout.
@@ -73,12 +73,10 @@ export default function IndexOrb() {
     <div className="panel-head"><h3>Index ORB · Nifty 50, Bank Nifty, Sensex</h3>
       <span className="muted small">Opening-range breakouts with the pullback · 5-minute closes · Yahoo 1-minute data{d ? ` · ${istTime(d.at)} IST` : ''}</span></div>
     {!d ? <Empty>{res.error || 'Loading index ORB…'}</Empty> : <div className="tbl-wrap"><table className="tbl iorb-tbl">
-      <thead><tr><th>Index</th><th className="num">LTP</th><th className="num" title="Total shares traded today in the index's stocks, with their traded value (NSE)">Total Volume</th>{[5, 15, 30, 60].map(m => <th key={m}>{RNG[m]} ORB</th>)}</tr></thead>
+      <thead><tr><th>Index</th><th className="num">LTP</th>{[5, 15, 30, 60].map(m => <th key={m}>{RNG[m]} ORB</th>)}</tr></thead>
       <tbody>{d.rows.map(r => <tr key={r.name}>
         <td><IndexLink name={r.name} className="strong" /></td>
         <td className="num">{r.error ? '—' : <>{fmtNum(r.ltp)} <span className={r.pct > 0 ? 'up' : r.pct < 0 ? 'down' : ''}>{isNum(r.pct) ? (r.pct > 0 ? '+' : '') + r.pct.toFixed(2) + '%' : ''}</span></>}</td>
-        <td className="num">{isNum(r.volume) ? <>{fmtVol(r.volume)} <span className="muted small">shares</span><div className="muted small">₹{(r.value / 1e7).toLocaleString('en-IN', { maximumFractionDigits: 0 })} Cr traded</div></>
-          : <span className="muted small" title={r.name === 'SENSEX' ? 'Sensex trades on BSE, which blocks this data' : ''}>—</span>}</td>
         {r.error ? <td colSpan={4} className="muted">Data unavailable right now</td> : r.ranges.map(g => <Cell key={g.orm} g={g} />)}
       </tr>)}</tbody></table></div>}
     <p className="muted small">Breakout = first 5-minute candle after the range that closes above its high (breakdown: below its low). Pullback = price comes back to the broken level (within 0.15%). Pullback held = a later 5-minute candle closes beyond the break candle again: the retest worked. Failed = back inside the range. A read of price action, not a buy/sell signal.</p>
