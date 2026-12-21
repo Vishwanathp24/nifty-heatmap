@@ -1890,7 +1890,7 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
 /* ORB Scanner > Index ORB */
 .iorb { margin-bottom: 16px }
 .iorb-tbl td, .iorb-tbl th { vertical-align: top }
-.iorb-cell { min-width: 150px; line-height: 1.35 }
+.iorb-cell { min-width: 0; line-height: 1.35 }
 .iorb-cell.held-up { background: var(--up-bg) } .iorb-cell.held-dn { background: var(--down-bg) }
 .iorb-sig { font-weight: 700; font-size: 12.5px } .iorb-sig small { font-weight: 600; opacity: .8 }
 .iorb-state { font-size: 12px } .iorb-state.soft { opacity: .85 }
@@ -1981,3 +1981,10 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
 /* Index OI Change header: title, then the ±5 / ±10 / ±20 / All switch, then the note, wrapping cleanly on phones */
 .iorb-oi .panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px }
 .iorb-oi .panel-head h3 { flex: 0 1 auto } .iorb-oi .panel-head .seg { flex: 0 0 auto } .iorb-oi .panel-head > .muted { flex: 1 1 100% }
+.iorb-ltp { text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums }
+/* Index ORB: all four ranges fit the width; LTP above its % change; compact range line */
+.iorb-main { table-layout: fixed; width: 100% } .iorb-main th:first-child { width: 118px } .iorb-main th:nth-child(2) { width: 92px }
+.iorb-main td, .iorb-main th { padding: 7px 8px } .iorb-hl { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.iorb-sig, .iorb-state { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+@media (max-width: 700px) { .iorb-main { table-layout: auto; width: auto } .iorb-cell { min-width: 140px } }
+.iorb-oi .iorb-tbl td, .iorb-oi .iorb-tbl th { padding: 7px 8px; white-space: nowrap }

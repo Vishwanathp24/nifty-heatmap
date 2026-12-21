@@ -100,7 +100,7 @@ def _warm():
     """Fill the slower caches a few seconds after start, so the first visitor doesn't wait for NSE."""
     time.sleep(5)
     for call in (lambda: index_options("NIFTY"), ipo, oi_change_api, volume_gainers_api, gainers_losers_api,
-                 lambda: momentum_api("m30"), lambda: momentum_api("m50"), ipo_tracker_api, preopen):
+                 lambda: momentum_api("m30"), lambda: momentum_api("m50"), ipo_tracker_api, preopen, index_oi_api):
         try:
             call()
         except Exception:
@@ -529,6 +529,38 @@ def index_options(symbol: str = "NIFTY"):
         raise HTTPException(status_code=400, detail=str(exc))
     except sources.SourceError as exc:
         raise HTTPException(status_code=502, detail=f"NSE option chain unavailable ({exc}).")
+
+
+def _index_oi_build():
+    """Index ORB > OI Change: per index (nearest expiry), call / put OI change and OI summed over ATM ± 5 / 10 / 20
+    strikes and all strikes, so the page needs ~1 KB instead of three full option chains."""
+    out = {}
+    for sym in ("NIFTY", "BANKNIFTY", "SENSEX"):
+        try:
+            d = index_options(sym)
+        except HTTPException as exc:
+            out[sym] = {"error": str(exc.detail)[:160]}
+            continue
+        e = next((x for x in d.get("expiries") or [] if x.get("chain")), None)
+        lot = d.get("lot")
+        if not e or not lot:
+            out[sym] = {"error": "no option chain"}
+            continue
+        ch = e["chain"]
+        i = max(0, next((j for j, r in enumerate(ch) if r["k"] == e.get("atm_strike")), 0))
+        wins = {}
+        for w in (5, 10, 20, 0):
+            rows = ch[max(0, i - w): i + w + 1] if w else ch
+            sm = lambda side, k: round(sum(float((r.get(side) or {}).get(k) or 0) for r in rows) * lot)
+            wins[str(w)] = {"cc": sm("call", "oi_chg"), "pc": sm("put", "oi_chg"), "co": sm("call", "oi"), "po": sm("put", "oi"),
+                            "lo": rows[0]["k"], "hi": rows[-1]["k"]}
+        out[sym] = {"expiry": e.get("expiry_ist"), "w": wins}
+    return {"rows": out, "at": datetime.now().astimezone().isoformat()}
+
+
+@app.get("/api/index-oi")
+def index_oi_api():
+    return swr("index_oi", 30, _index_oi_build)
 
 
 @app.get("/api/index-regime")
