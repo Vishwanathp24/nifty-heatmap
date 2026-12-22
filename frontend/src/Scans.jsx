@@ -1395,10 +1395,11 @@ function Btst() {
   const st = d?.stats
   const leg = (r, k) => {
     const x = r[k]
-    if (!x) return <tr key={k}><td className={k === 'ce' ? 'up' : 'down'}>{k.toUpperCase()}</td><td colSpan={6} className="muted">No option priced ₹50–75 at 09:20: side skipped</td></tr>
+    if (!x) return <tr key={k}><td className={k === 'ce' ? 'up' : 'down'}>{k.toUpperCase()}</td><td colSpan={7} className="muted">No option priced ₹50–75 at 09:20: side skipped</td></tr>
     return <tr key={k} className={r.side === k ? 'pbo-first' : undefined}>
       <td className={k === 'ce' ? 'up' : 'down'}><b>{fmtNum(x.strike, 0)} {k.toUpperCase()}</b></td>
       <td className="num">{fmtNum(x.mark)}</td><td className="num strong">{fmtNum(x.alert)}</td>
+      <td className="num">{fmtNum(x.mark * 2)}{x.high >= x.mark * 2 && <div className="up small">✓ reached</div>}</td>
       <td className="num">{r.side === k ? fmtNum(r.stop) : '—'}</td>
       <td className="num">{fmtNum(x.last)}<div className="muted small">high {fmtNum(x.high)}</div></td>
       <td className="num">{isNum(x.last) && isNum(x.alert) ? (r.side === k ? <Pct v={(x.last - r.entry) / r.entry * 100} /> : <span className="muted">{((x.last / x.mark - 1) * 100).toFixed(1)}% of +50%</span>) : '—'}</td>
@@ -1418,7 +1419,7 @@ function Btst() {
         <div className="pbo-head"><b>Today · marked {today.marked_at}</b> <span className="muted small">{today.expiry.slice(0, 6)} expiry · spot {fmtNum(today.spot, 0)}</span>{' '}
           <span className={(BTST_ST[today.status] || [])[1]}>· {(BTST_ST[today.status] || [today.status])[0]}{today.entry_at ? ` (entry ₹${fmtNum(today.entry)} at ${today.entry_at})` : ''}</span></div>
         <table className="tbl trend-tbl">
-          <thead><tr><th>Option</th><th className="num">09:20 price</th><th className="num" title="Marked price × 1.5">Alert (+50%)</th><th className="num" title="Half the entry price">Stop</th><th className="num">Now</th><th className="num">Move</th><th>Status</th></tr></thead>
+          <thead><tr><th>Option</th><th className="num">09:20 price</th><th className="num" title="Marked price × 1.5">Alert (+50%)</th><th className="num" title="Marked price × 2: the premium doubled. For reference only; the rule's entry stays at +50%">+100%</th><th className="num" title="Half the entry price">Stop</th><th className="num">Now</th><th className="num">Move</th><th>Status</th></tr></thead>
           <tbody>{leg(today, 'ce')}{leg(today, 'pe')}</tbody>
         </table></div> : <Empty>Today's options are marked at 09:20 during market hours.</Empty>}
       {d.rows.filter(r => r.day !== d.today).length > 0 && <div className="tbl-wrap panel trend-wrap">

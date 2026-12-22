@@ -111,7 +111,7 @@ def tick(get_chain, notify=None):
             p = _price(data, s["expiry"], x["strike"], "call" if s["side"] == "ce" else "put")
             if not p:
                 continue
-            x["last"] = round(p, 2)
+            x["last"], x["high"] = round(p, 2), round(max(x.get("high") or 0, p), 2)
             if p <= s["stop"]:
                 s.update(status="stopped", exit=round(p, 2), exit_at=f"{today} {_hhmm(m)}", gap=True)
             elif m >= EXIT:
