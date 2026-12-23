@@ -1,27 +1,43 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { Empty, Pct, Section, Seg, StockLink } from './components.jsx'
 import { PageNote } from './guides.jsx'
 import { api, isNum, istTime, usePoll, useSessionState } from './lib.js'
 
 // Policy News: official government, RBI and SEBI announcements, each with the market sector it is about and the
-// F&O stocks that work in it (backend/policy.py, policy_rules.py). Related, not "will benefit": no view on price.
+// listed companies that work in it (backend/policy.py, policy_rules.py, policy_topics.py). One ledger entry per release:
+// date, time and tone on the left, the decision in the middle, the stocks below. Unclear news is Neutral / "Watch".
 const PERIODS = [{ value: 7, label: '7 days' }, { value: 30, label: '30 days' }, { value: 90, label: '90 days' }]
-const TYPE_TONE = { Cabinet: 'cab', 'Order / contract': 'ord', 'Duty / trade': 'dut', 'Price / MSP': 'dut', 'Scheme / incentive': 'sch', 'Project / auction': 'ord', Regulation: 'reg', 'Deal cleared': 'reg', Data: 'dat' }
+const TONES = [{ value: '', label: 'All' }, { value: 'pos', label: 'Bullish' }, { value: 'neg', label: 'Bearish' }, { value: 'watch', label: 'Neutral' }]
+const TONE = Object.fromEntries(TONES.map(e => [e.value, e.label]))
+const EFFECT = { pos: 'May benefit', neg: 'May be hurt', watch: 'Watch' }
+const CAPS = [{ value: '', label: 'All caps' }, { value: 'L', label: 'Large' }, { value: 'M', label: 'Mid' }, { value: 'S', label: 'Small' }]
+const CAP = { L: 'Large cap (Nifty 100)', M: 'Mid cap (Nifty Midcap 150)', S: 'Small cap (Nifty Smallcap 250)' }
+const SOURCE = { PIB: 'Press Information Bureau', RBI: 'Reserve Bank of India', SEBI: 'SEBI' }
+const badge = i => i.src !== 'PIB' ? 'Regulator' : i.type === 'Cabinet' ? 'Cabinet' : 'Ministry'
 const SHOW = 6, PAGE = 40
 const isoDaysAgo = n => new Date(Date.now() + 19800000 - n * 86400000).toISOString().slice(0, 10)
 const day = iso => new Date(iso + 'T00:00:00+05:30')
-const dLabel = iso => iso === isoDaysAgo(0) ? 'Today' : iso === isoDaysAgo(1) ? 'Yesterday' : day(iso).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'Asia/Kolkata' })
+const dFull = iso => day(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })
+const t12 = t => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
 const dShort = iso => day(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', timeZone: 'Asia/Kolkata' })
 
-function Stocks({ it, bySym }) {
+function Stocks({ it, bySym, cap }) {
   const [all, setAll] = useState(false)
-  const list = it.stocks.filter(s => bySym[s])
-  if (!list.length) return null
+  const list = it.stocks.filter(s => bySym[s] && (!cap || bySym[s].cap === cap))
   const shown = all ? list : list.slice(0, SHOW)
-  return <div className="pn-stocks"><span className="pn-k">Related stocks</span>
-    {shown.map(s => <span key={s} className="pn-stock" title={it.named.includes(s) ? 'Named in the headline' : 'Works in this sector'}>
-      {it.named.includes(s) && <b className="pn-star">★</b>}<StockLink symbol={s} company={bySym[s].company} /> <Pct v={bySym[s].pct_prev} /></span>)}
-    {list.length > SHOW && <button className="btn sm" onClick={() => setAll(a => !a)}>{all ? 'Less' : `+${list.length - SHOW} more`}</button>}</div>
+  return <div className={'pn-grp ' + it.effect}><div className="pn-lab">{EFFECT[it.effect]}</div>
+    <div className="pn-body"><div className="pn-why">{it.why}</div>
+      {list.length > 0 && <div className="pn-chips">{shown.map(s => <span key={s} className="pn-chip" title={it.named.includes(s) ? 'Named in the headline' : 'Works in this sector'}>
+        <StockLink symbol={s} company={bySym[s].company}>{it.named.includes(s) && '★ '}{bySym[s].company}</StockLink>
+        {bySym[s].cap && <i title={CAP[bySym[s].cap]}>{bySym[s].cap}</i>}{bySym[s].fo && <i className="fo" title="Has futures and options">F&O</i>}
+        {isNum(bySym[s].pct_prev) && <i title="Change today"><Pct v={bySym[s].pct_prev} /></i>}</span>)}
+        {list.length > SHOW && <button className="btn sm" onClick={() => setAll(a => !a)}>{all ? 'Less' : `+${list.length - SHOW} more`}</button>}</div>}</div></div>
+}
+
+function When({ i }) {
+  if (i.time) return <span className="t">{t12(i.time)}</span>
+  if (i.seen) return <span className="t" title="The source gives only a date. This is when we first saw it.">seen {t12(i.seen)}</span>
+  return null
 }
 
 export default function Policy({ live }) {
@@ -31,12 +47,30 @@ export default function Policy({ live }) {
   const [period, setPeriod] = useSessionState('policy.period', 30)
   const [type, setType] = useSessionState('policy.type', '')
   const [sector, setSector] = useSessionState('policy.sector', '')
+  const [picked, setPicked] = useSessionState('policy.effect', null)  // null until the first choice, made from Market Bias
+  const [auto, setAuto] = useSessionState('policy.auto', '')           // why that first choice was made, until the user picks
+  const effect = picked || ''
+  const setEffect = v => { setPicked(v); setAuto('') }
+  const [cap, setCap] = useSessionState('policy.cap', '')
   const [q, setQ] = useState('')
   const [limit, setLimit] = useState(PAGE)
   const d = res.data
-  const bySym = useMemo(() => Object.fromEntries((live?.stocks || []).filter(s => s.fo).map(s => [s.symbol, s])), [live])
+  // name and size from the server; F&O tag and a fresher % from the live feed when the stock is in it
+  const bySym = useMemo(() => {
+    const m = {}, lv = Object.fromEntries((live?.stocks || []).map(s => [s.symbol, s]))
+    Object.entries(d?.stocks || {}).forEach(([s, x]) => { m[s] = { company: x.name, cap: x.cap, fo: lv[s]?.fo, pct_prev: lv[s]?.pct_prev ?? x.pct } })
+    return m
+  }, [live, d])
   const idx = useMemo(() => Object.fromEntries((live?.sectors || []).map(s => [s.symbol, s])), [live])
   const inPeriod = useMemo(() => (d?.items || []).filter(i => i.date > isoDaysAgo(period)), [d, period])
+  // Open on the news that matches Market Bias. Chosen once, so the list does not switch under the reader.
+  const bias = live?.bias?.label
+  useEffect(() => {
+    if (picked !== null || !bias || !inPeriod.length) return
+    const tone = { BULLISH: 'pos', BEARISH: 'neg' }[bias] || 'watch', has = inPeriod.some(i => i.effect === tone)
+    setPicked(has ? tone : '')
+    setAuto(has ? `showing ${TONE[tone]} to match Market Bias` : `Market Bias is ${TONE[tone]}, but there is no ${TONE[tone]} news in this period, so all is shown`)
+  }, [picked, bias, inPeriod])
   const types = useMemo(() => [...new Set(inPeriod.map(i => i.type))].sort(), [inPeriod])
   const sectors = useMemo(() => {
     const m = {}
@@ -44,22 +78,22 @@ export default function Policy({ live }) {
     return Object.values(m).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name))
   }, [inPeriod])
   const needle = q.trim().toLowerCase()
-  const rows = inPeriod.filter(i => (!type || i.type === type) && (!sector || i.sector === sector)
-    && (!needle || (i.title + ' ' + i.agency + ' ' + i.sector + ' ' + i.stocks.join(' ')).toLowerCase().includes(needle)))
-  const days = []
-  rows.slice(0, limit).forEach(i => { const g = days[days.length - 1]; g?.date === i.date ? g.items.push(i) : days.push({ date: i.date, items: [i] }) })
+  const rows = inPeriod.filter(i => (!type || i.type === type) && (!sector || i.sector === sector) && (!effect || i.effect === effect) && (!cap || i.stocks.some(s => bySym[s]?.cap === cap))
+    && (!needle || (i.title + ' ' + i.agency + ' ' + i.sector + ' ' + i.stocks.map(s => s + ' ' + (bySym[s]?.company || '')).join(' ') + ' ' + (i.summary || '')).toLowerCase().includes(needle)))
   const move = index => { const v = index && idx[index]?.quote?.pct_prev; return isNum(v) ? <Pct v={v} /> : null }
-  const filtered = type || sector || q
-  const clear = () => { setType(''); setSector(''); setQ('') }
+  const filtered = type || sector || effect || cap || q
+  const clear = () => { setType(''); setSector(''); setEffect(''); setCap(''); setQ('') }
 
   return <div className="policy">
     <div className="page-title"><h1>Policy News</h1>
       <span className="muted small">Cabinet, ministries, RBI and SEBI · official releases{d?.checked_at && <> · checked {istTime(d.checked_at)} IST</>}</span></div>
-    <Section title={view === 'news' ? 'Announcements' : 'By Sector'} subtitle={d ? `${rows.length} of ${inPeriod.length} announcements in the last ${period} days` : 'Loading…'}
+    <Section title={view === 'news' ? 'Announcements' : 'By Sector'} subtitle={d ? `${rows.length} of ${inPeriod.length} announcements in the last ${period} days${view === 'news' && auto ? ' · ' + auto : ''}` : 'Loading…'}
       right={<Seg options={[{ value: 'news', label: 'Latest' }, { value: 'sectors', label: 'By sector' }]} value={view} onChange={setView} />}>
       <div className="pn-bar">
         <Seg options={PERIODS} value={period} onChange={v => { setPeriod(v); setLimit(PAGE) }} />
         {view === 'news' && <>
+          <Seg options={TONES} value={effect} onChange={setEffect} />
+          <Seg options={CAPS} value={cap} onChange={setCap} />
           <select value={sector} onChange={e => setSector(e.target.value)} aria-label="Sector"><option value="">All sectors</option>
             {sector && !sectors.some(s => s.name === sector) && <option>{sector}</option>}{sectors.map(s => <option key={s.name} value={s.name}>{s.name} ({s.n})</option>)}</select>
           <select value={type} onChange={e => setType(e.target.value)} aria-label="Type of decision"><option value="">All types</option>
@@ -75,18 +109,17 @@ export default function Policy({ live }) {
             <td className="strong"><button className="link-btn">{s.name}</button></td><td className="num strong">{s.n}</td><td className="num">{move(s.index) || <span className="muted">—</span>}</td>
             <td className="c-hide">{Object.entries(s.types).sort((a, b) => b[1] - a[1])[0][0]}</td><td className="pn-last"><span className="muted">{dShort(s.last.date)}</span> {s.last.title}</td></tr>)}</tbody></table></div>
         : !rows.length ? <Empty>No announcement matches these filters.</Empty>
-        : <>{days.map(g => <div key={g.date} className="pn-day">
-          <div className="pn-date"><b>{dShort(g.date)}</b><span>{dLabel(g.date)}</span></div>
-          <div className="pn-list">{g.items.map(i => <article key={i.id} className="pn-item">
-            <div className="pn-tags"><span className={'pn-type ' + TYPE_TONE[i.type]}>{i.type}</span>
-              <button className="pn-sector" onClick={() => setSector(i.sector)} title={`Show only ${i.sector}`}>{i.sector} {move(i.index)}</button>
-              {i.amount && <b className="pn-amt">{i.amount}</b>}</div>
-            <a className="pn-title" href={i.url} target="_blank" rel="noopener noreferrer">{i.title}<span className="ext">↗</span></a>
-            <div className="muted small">{i.agency}{i.src === 'PIB' ? ' · PIB' : ''}</div>
-            <Stocks it={i} bySym={bySym} /></article>)}</div></div>)}
+        : <>{rows.slice(0, limit).map(i => <article key={i.id} className="pn-item">
+          <div className="pn-rail"><span className="d">{dFull(i.date)}</span><When i={i} /><span className="k">{badge(i)}</span><span className={'k tone ' + i.effect}>{TONE[i.effect]}</span></div>
+          <div className="pn-main">
+            <h3><a href={i.url} target="_blank" rel="noopener noreferrer">{i.title}</a></h3>
+            <div className="pn-meta">{i.agency} · <button className="link-btn" onClick={() => setSector(i.sector)} title={`Show only ${i.sector}`}>{i.sector}</button> {move(i.index)} · {i.type}{i.amount && <> · <b>{i.amount}</b></>}</div>
+            {i.summary && <p className="pn-sum">{i.summary}</p>}
+            <Stocks it={i} bySym={bySym} cap={cap} />
+            <div className="pn-src">Source: <a href={i.url} target="_blank" rel="noopener noreferrer">{SOURCE[i.src]}</a></div></div></article>)}
           {rows.length > limit && <button className="btn pn-more" onClick={() => setLimit(l => l + PAGE)}>Show more ({rows.length - limit})</button>}</>}
     </Section>
-    <PageNote>Headlines and links come from the official sites: Press Information Bureau (all ministries and the Cabinet), RBI and SEBI. The sector, type and related stocks are added
-      automatically by matching words, so some will be wrong or missing. Related stocks work in that sector or are named in the headline. This is not a buy or sell suggestion.</PageNote>
+    <PageNote>Headlines, times and first lines come from the official sites: Press Information Bureau (all ministries and the Cabinet), RBI and SEBI. SEBI gives only a date.
+      The sector, stocks, reason and Bullish / Bearish / Neutral tag are added automatically by matching words, so some will be wrong or missing. The tag is about the news, not the share price, and is not a buy or sell suggestion.</PageNote>
   </div>
 }

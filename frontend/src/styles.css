@@ -2003,16 +2003,25 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
 /* Policy News */
 .pn-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px } .pn-bar select, .pn-bar input { height: 32px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--ink); padding: 0 10px; font: inherit; font-size: 13px } .pn-bar input { flex: 1 1 200px; min-width: 0; max-width: 320px }
 .pn-warn { margin-bottom: 8px }
-.pn-day { display: grid; grid-template-columns: 92px 1fr; gap: 14px; border-top: 1px solid var(--border); padding: 12px 0 }
-.pn-date b { display: block; font-size: 15px } .pn-date span { font-size: 12px; color: var(--muted) }
-.pn-list { display: grid; gap: 14px; min-width: 0 } .pn-item { display: grid; gap: 4px; min-width: 0 } .pn-item + .pn-item { border-top: 1px dashed var(--border); padding-top: 12px }
-.pn-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px }
-.pn-type { border-radius: 6px; padding: 2px 8px; font-weight: 600; font-size: 11.5px; background: color-mix(in srgb, var(--pt, var(--muted)) 13%, transparent); color: var(--pt, var(--muted)) }
-.pn-type.cab { --pt: var(--accent) } .pn-type.ord { --pt: var(--up) } .pn-type.dut { --pt: var(--amber) } .pn-type.sch { --pt: #7c4dbd }
-.pn-sector { border: 1px solid var(--border); background: none; border-radius: 6px; padding: 1px 8px; font: inherit; font-size: 12px; color: var(--ink); cursor: pointer } .pn-sector:hover { border-color: var(--accent) } .pn-amt { font-size: 12.5px }
-.pn-title { font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--ink); text-decoration: none; overflow-wrap: anywhere } .pn-title:hover { color: var(--accent); text-decoration: underline } .pn-title .ext { font-size: 11px; margin-left: 4px; color: var(--muted) }
-.pn-stocks { display: flex; flex-wrap: wrap; gap: 5px 12px; align-items: center; font-size: 12.5px; margin-top: 2px } .pn-k { color: var(--muted); font-size: 11.5px } .pn-stock { white-space: nowrap } .pn-star { color: var(--amber); margin-right: 2px }
+.pn-item { display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 4px 22px; padding: 18px 0; border-top: 1px solid var(--border) }
+.pn-rail { font-size: 13px; line-height: 1.4; font-variant-numeric: tabular-nums } .pn-rail .d { display: block; font-size: 14.5px; font-weight: 600 } .pn-rail .t { display: block; color: var(--muted) }
+.pn-rail .k { display: inline-block; margin-top: 6px; padding: 2px 7px; border-radius: 3px; background: var(--accent-bg); color: var(--accent); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase }
+.pn-rail .k.tone { display: table; background: var(--amber-bg); color: var(--amber) } .pn-rail .k.tone.pos { background: var(--up-bg); color: var(--up) } .pn-rail .k.tone.neg { background: var(--down-bg); color: var(--down) }
+.pn-main h3 { font-size: 17px; font-weight: 600; line-height: 1.35; margin: 0 0 4px; max-width: 70ch; text-wrap: balance; overflow-wrap: anywhere } .pn-main h3 a { color: var(--ink); text-decoration: none } .pn-main h3 a:hover { color: var(--accent); text-decoration: underline }
+.pn-meta, .pn-src { font-size: 12.5px; color: var(--muted) } .pn-meta b { color: var(--ink) } .pn-meta .link-btn:hover { color: var(--accent); text-decoration: underline } .pn-src a { color: var(--accent) }
+.pn-sum { margin: 8px 0 10px; max-width: 78ch; font-size: 14px; line-height: 1.5 }
+.pn-grp { --c: var(--amber); --cb: var(--amber-bg); display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 4px 12px; padding: 7px 0 7px 10px; border-left: 3px solid var(--c); margin: 8px 0 } .pn-grp.pos { --c: var(--up); --cb: var(--up-bg) } .pn-grp.neg { --c: var(--down); --cb: var(--down-bg) }
+.pn-lab { font-size: 12px; line-height: 1.6; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--c) } .pn-why { font-size: 13px; color: var(--muted); margin-bottom: 6px }
+.pn-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center } .pn-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 9px; border-radius: 4px; background: var(--cb); font-size: 13px; font-weight: 500 } .pn-chip .tv-link { color: var(--c) } .pn-chip i { font-style: normal; font-size: 11.5px; background: var(--panel); padding: 1px 5px; border-radius: 3px; color: var(--muted) } .pn-chip { max-width: 100%; min-width: 0 } .pn-chip .stock-link, .pn-chip .tv-link { white-space: normal; min-width: 0 } .pn-chip i { white-space: nowrap; flex: none } .pn-chip i.fo { color: var(--accent) }
+/* Wide screens: the decision on the left, who it touches on the right, so the full width is used */
+@media (min-width: 1100px) {
+  .pn-item { grid-template-columns: 112px minmax(0, 1fr); padding: 14px 0 }
+  .pn-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; column-gap: 28px }
+  .pn-main > * { grid-column: 1 } .pn-main h3, .pn-sum { max-width: none } .pn-main h3 { text-wrap: wrap }
+  .pn-main > .pn-grp { grid-column: 2; grid-row: 1 / 5; margin: 0; grid-template-columns: 1fr; align-content: start; gap: 2px }
+  .pn-bar input { max-width: none }
+}
 .pn-more { display: block; margin: 6px auto 0 } .pn-sec tr.click { cursor: pointer } .pn-sec .pn-last { white-space: normal; min-width: 180px } .link-btn { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left }
-@media (max-width: 640px) { .pn-day { grid-template-columns: 1fr; gap: 8px } .pn-date { display: flex; gap: 8px; align-items: baseline } .pn-title { font-size: 14px } .pn-bar input { max-width: none } .pn-bar select { flex: 1 1 130px; min-width: 0 } }
+@media (max-width: 640px) { .pn-item { grid-template-columns: minmax(0, 1fr); padding: 14px 0 } .pn-rail { display: flex; flex-wrap: wrap; gap: 8px; align-items: center } .pn-rail .k, .pn-rail .k.tone { margin: 0; display: inline-block } .pn-main h3 { font-size: 15.5px } .pn-grp { grid-template-columns: minmax(0, 1fr) } .pn-bar input { max-width: none } .pn-bar select { flex: 1 1 130px; min-width: 0 } }
 /* Phones: five mode buttons fill the row, so "Full data" sits beside the site name */
 @media (max-width: 600px) { .tab-app .hdr-brand { order: -2; width: auto; flex: 1 1 auto; text-align: left } .tab-app .full-toggle { order: -1; margin-left: auto } .tab-app .mode-switch { flex: 1 1 100% } .tab-app .mode-switch button { flex: 1 1 auto } }
