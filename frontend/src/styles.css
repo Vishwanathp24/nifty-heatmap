@@ -1482,8 +1482,8 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
 @media (pointer: coarse) and (min-width: 1000px) and (max-width: 1366px) {
   .app:not(.full-data) .ov .cues .cards.six, .app:not(.full-data) .ov .idx-section > .cards { grid-template-columns: repeat(6, minmax(0, 1fr)) !important }
 }
-/* Small cards on every page and screen size: 8 in a row on wide screens, 4 on tablets, 2 on phones */
-.app .mini-cards { grid-template-columns: repeat(5, minmax(0, 1fr)) }
+/* Small cards on every page and screen size: 6 in a row on wide screens, 3 on tablets, 2 on phones */
+.app .mini-cards { grid-template-columns: repeat(6, minmax(0, 1fr)) }
 @media (max-width: 1100px) { .app .mini-cards { grid-template-columns: repeat(3, minmax(0, 1fr)) } }
 @media (max-width: 600px) { .app .mini-cards { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
 /* Small cards: never cut a value off: the grey detail moves under the value when the card is too narrow */
@@ -1844,7 +1844,7 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
 .outlook-pair > .os-idx-row { grid-column: 1 / -1 }
 .outlook-pair > .os-idx-row .os-idx { margin-bottom: 0 }
 .mcard.clickable { cursor: pointer } .mcard.clickable:hover { border-color: var(--border-strong); box-shadow: 0 1px 4px rgba(0,0,0,.08) }
-@media (max-width: 600px) { .app .mini-cards > .mcard.clickable:last-child { grid-column: 1 / -1 } }
+@media (max-width: 600px) { .app .mini-cards > .mcard.clickable:last-child:nth-child(odd) { grid-column: 1 / -1 } }
 /* Market Outlook in the side panel (small card in the top strip): 2 columns so every block is readable */
 .drawer.wide:has(.ol-drawer) { width: min(880px, 100vw) }
 .ol-drawer .section { border: 0; padding: 0; margin: 0; box-shadow: none }
@@ -1991,3 +1991,6 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
 /* Unused Screeners: 14 tabs wrap onto rows on wider screens (phones keep their two-column grid) */
 @media (min-width: 701px) { .scan-tabs.many { display: flex; flex-wrap: wrap; overflow: visible; width: auto; height: auto } .scan-tabs.many button { flex: 0 0 auto; white-space: nowrap; border-bottom: 1px solid var(--line, #dfe3ea) } }
 @media (max-width: 700px) { .orb-switch.learn-cats.scan-tabs.many button:last-child:nth-child(even) { grid-column: auto } }  /* 14 tabs: no gap before the last one */
+.mcard .mside .up { color: var(--up) } .mcard .mside .down { color: var(--down); margin-right: 0 } .mcard.mall .mside span > b.up { margin-right: 5px }
+@media (max-width: 1100px) { .mcard.mall .mv.mv-side { flex-wrap: wrap !important; row-gap: 1px } }
+@media (max-width: 600px) { .mcard.mall .mv.mv-side { flex-direction: column; align-items: flex-start } .mcard.mall .mside { align-items: flex-start; line-height: 1.25; margin: 0; font-size: 10px } }

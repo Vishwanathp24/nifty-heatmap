@@ -174,6 +174,20 @@ export function PcrInBias() {
   </div>
 }
 
+// Overall Market: advances vs declines of every stock traded on NSE (its Market Statistics). 55% or more of the
+// moving stocks up = Bullish, 45% or less = Bearish, in between = Neutral.
+function MarketCard() {
+  const m = usePoll(() => api('/api/market-stats'), 60000, []).data
+  const share = m && m.up + m.down ? m.up / (m.up + m.down) * 100 : null
+  const tone = share == null ? '' : share >= 55 ? 'up' : share <= 45 ? 'down' : 'amber'
+  const n = v => v.toLocaleString('en-IN')
+  return <div className={'mcard mall ' + tone} title={m ? `All stocks traded on NSE: ${n(m.total)}\nAdvances ${n(m.up)}, declines ${n(m.down)}, unchanged ${n(m.unch)}\n${share == null ? '' : share.toFixed(1) + '% of the stocks that moved are up. 55% or more = Bullish, 45% or less = Bearish.\n'}As on ${m.as_of} IST` : undefined}>
+    <div className="mk">Overall Market</div>
+    <div className="mv mv-side"><span>{{ up: 'BULLISH', down: 'BEARISH', amber: 'NEUTRAL' }[tone] || '—'}</span>
+      {m && <span className="mside"><span><b className="up">▲ {n(m.up)}</b><b className="down">▼ {n(m.down)}</b></span><span><b>Unch</b>{n(m.unch)} <b>Total</b>{n(m.total)}</span></span>}</div>
+  </div>
+}
+
 // Top strip as small 2-line cards (name, then value), 2 per row: Market Bias, Nifty OI
 // Change, Nifty PCR (OI), Expected Move + Market Outlook (children). Breadth and FII / DII are not repeated
 // here: they have their own panels on Market Overview.
@@ -191,6 +205,7 @@ export function MiniCards({ bias, breadth, fiiDii, nifty, always = false, childr
   const pair = (a, b, sg) => { const f = v => (sg && v > 0 ? '+' : '') + shares(v), x = f(a), y = f(b), ua = x.replace(/[−+\d.,]/g, ''), ub = y.replace(/[−+\d.,]/g, '')
     return ua && ua === ub ? x.slice(0, -ua.length) + '/' + y : x + '/' + y }
   return <div className={'mini-cards ' + (always === 'full' ? 'always f-only' : always ? 'always' : 'c-only')}>  {/* f-only: Full data view on phones / tablets */}
+    <MarketCard />
     {card('bias', b === 'BULLISH' ? 'up' : b === 'BEARISH' ? 'down' : 'amber', 'Market Bias',
       <>{b || 'N/A'} {isNum(bias?.score) && <small>{bias.score > 0 ? '+' : ''}{bias.score} / 5</small>}</>)}
     {card('oi', s && { bull: 'up', bear: 'down' }[s.sent.key] || (s ? 'amber' : ''), <>Nifty OI<span className="mk-long"> Change</span> <LeanTag l={oiLean(s, nifty, bias)} /></>,

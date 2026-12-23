@@ -252,6 +252,7 @@ def _global():
 _global_cues = Cached(60, _global)
 _fii = Cached(600, sources.fii_dii)
 _preopen = Cached(60, sources.preopen)
+_mstats = Cached(60, sources.market_stats)
 _sector_cache = {}
 
 
@@ -261,6 +262,15 @@ def live():
     if data is None:
         raise HTTPException(status_code=503, detail=engine.poll_err or "Loading NSE data — first snapshot in progress.")
     return data
+
+
+@app.get("/api/market-stats")
+def market_stats_api():
+    """Overall Market card: all NSE stocks traded, advances, declines, unchanged (cached 60 s)."""
+    d = _mstats.get()["data"]
+    if not d:
+        raise HTTPException(status_code=503, detail="NSE market statistics unavailable.")
+    return d
 
 
 # ---- Market Bias web push (phones get it even when locked; see push.py)

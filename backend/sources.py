@@ -299,6 +299,15 @@ def market_status():
     raise SourceError("no Capital Market status")
 
 
+def market_stats():
+    """NSE home page > Market Statistics: every stock traded on NSE today, advances / declines / unchanged."""
+    d = nse.get(NSE_API + "NextApi/apiClient?functionName=getMarketStatistics").get("data") or {}
+    s = d.get("snapshotCapitalMarket") or {}
+    if not s.get("total"):
+        raise SourceError("no market statistics")
+    return {"total": s["total"], "up": s.get("advances") or 0, "down": s.get("declines") or 0, "unch": s.get("unchange") or 0, "as_of": d.get("asOnDate")}
+
+
 def fii_dii():
     out = {}
     for row in nse.get(NSE_API + "fiidiiTradeReact"):
