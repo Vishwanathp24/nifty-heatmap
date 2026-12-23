@@ -1994,3 +1994,9 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
 .mcard .mside .up { color: var(--up) } .mcard .mside .down { color: var(--down); margin-right: 0 } .mcard.mall .mside span > b.up { margin-right: 5px }
 @media (max-width: 1100px) { .mcard.mall .mv.mv-side { flex-wrap: wrap !important; row-gap: 1px } }
 @media (max-width: 600px) { .mcard.mall .mv.mv-side { flex-direction: column; align-items: flex-start } .mcard.mall .mside { align-items: flex-start; line-height: 1.25; margin: 0; font-size: 10px } }
+/* Details opened from the small cards */
+.md-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 12px 0 }
+.md-facts > div { border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px } .md-facts span { display: block; font-size: 11.5px; color: var(--muted) } .md-facts b { font-size: 15px; font-variant-numeric: tabular-nums }
+.ol-drawer > .bias-main { margin-bottom: 4px } .ol-drawer > .bias-main .pcr-gauge { vertical-align: middle; margin-left: 6px } .ol-drawer .em-main .bias-label { color: var(--accent) }
+.ol-drawer > table { margin-bottom: 10px } .ol-drawer > p { margin: 0 0 8px } .ol-drawer .em-main { background: var(--panel-2); border-color: var(--border) }
+@media (max-width: 600px) { .ol-drawer > table.compact td, .ol-drawer > table.compact th { padding-left: 4px; padding-right: 4px; font-size: 11.5px } }

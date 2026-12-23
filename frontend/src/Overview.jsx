@@ -1,31 +1,9 @@
 import React, { useMemo, useState } from 'react'
 import { AdChips, AdText, BreadthBar, CopyTv, Empty, IndexLink, Pct, Section, StockLink, Y52Td, Y52Th } from './components.jsx'
-import { OiChange, PcrInBias, useOiChange } from './Pcr.jsx'
+import { MarketBias, OiChange, useOiChange } from './Pcr.jsx'
 import { PageGuide } from './guides.jsx'
 import { StockDrawer } from './Scanner.jsx'
 import { api, fmtCr, fmtNum, fmtPct, fmtRatio, fmtSigned, fmtVol, istDate, istTime, isNum, nseTs, tone, tvStock, tvSymbol, useClock, usePoll } from './lib.js'
-
-const biasClass = l => l === 'BULLISH' ? 'bull' : l === 'BEARISH' ? 'bear' : 'neutral'
-
-function MarketBias({ bias }) {
-  return <Section title="Market Bias" subtitle="Breadth-based read of the current session" className="bias-section">
-    <div className="bias-grid">
-      <div className={'bias-main ' + biasClass(bias.label)}>
-        <div className="k">Overall Market Bias</div>
-        <div className="bias-label">{bias.label}</div>
-        <div className="bias-score">Score {bias.score > 0 ? '+' : ''}{bias.score} / 5</div>
-        <div className="bias-scale">+3 to +5 Bullish · −2 to +2 Neutral · −3 to −5 Bearish</div>
-      </div>
-      <table className="tbl compact bias-table">
-        <thead><tr><th>Component</th><th>Reading</th></tr></thead>
-        <tbody>{bias.components.map(c => <tr key={c.key}>
-          <td>{c.label}</td><td className={'strong ' + tone(c.points)} title={c.basis}><AdText text={c.detail} /></td>
-        </tr>)}</tbody>
-      </table>
-    </div>
-    <PcrInBias />
-  </Section>
-}
 
 // India VIX reads inversely: falling volatility is bullish, rising is bearish.
 function vixRead(p) {
@@ -184,7 +162,7 @@ const HOW_TO = [
   ['🌅', 'Pre-Open', 'NSE runs a short "warm-up" from 9:00 to 9:08 am where prices are set before the market opens. The Nifty 50 card shows the price Nifty opens at (as published by NSE), how much that is above or below yesterday\'s close, and how many of the 50 stocks start up (green ↑), down (red ↓) or unchanged (grey —). The F&O card turns the warm-up prices of all F&O stocks into one estimated number. Gap up = the day is likely to start higher than yesterday\'s close. Gap down = lower. Flat = about the same. It is only a starting hint: the market can turn after 9:15.'],
   ['🏦', 'FII / DII', 'What the big money did yesterday. FII = big foreign investors, DII = big Indian investors. + means they bought more than they sold. − means they sold more.'],
   ['🔔', 'Alerts (🔕 Alerts button at the top)', 'Tap it, tick what you want and allow notifications. Your phone then beeps when Market Bias or Nifty OI Change turns Bullish, Neutral or Bearish, or when a new stock appears in a screener you ticked (ORB Scanner, Index ORB, NSE, Trade Setup, Trending Stocks; or Select all), during market hours, even when it is locked. On iPhone, first add the site to your Home Screen (the site shows you how).'],
-  ['📱', 'Small cards at the top', 'The strip of small cards gives the short version: Overall Market, Market Bias, Nifty OI Change (with today\'s call / put OI change and total OI beside it, calls first), Nifty PCR, Expected Move and the Market Outlook card. Each card has its name on top and its value below. Green = good sign, red = bad sign, amber = mixed. On a phone, want every number? Turn on the Full data switch at the top to see the big panels instead.'],
+  ['📱', 'Small cards at the top', 'The strip of small cards gives the short version: Overall Market, Market Bias, Nifty OI Change (with today\'s call / put OI change and total OI beside it, calls first), Nifty PCR, Expected Move and the Market Outlook card. Each card has its name on top and its value below. Click (or tap) any card to open its full details: what is behind the number, the levels and how to read it. Green = good sign, red = bad sign, amber = mixed. On a phone, want every number? Turn on the Full data switch at the top to see the big panels instead.'],
   ['🌐', 'Overall Market', 'The first small card at the top. It counts every stock traded on NSE today (about 3,700): ▲ how many went up, ▼ how many went down, Unch = no change, Total = all traded. If 55% or more of the stocks that moved are up, it says Bullish; 45% or less, Bearish; in between, Neutral. Market Bias looks mainly at the big stocks, so the two can differ: Nifty up but Overall Market Bearish means only a few big names are rising.'],
   ['🧮', 'Breadth (Nifty 50 and F&O)', 'Counts how many stocks went up and how many went down. Like a class test: if most students scored better, the class did well. If only the toppers did well, it was not a good day for everyone.'],
   ['🧭', 'Market Bias', 'A vote of 5 simple checks (Nifty, fear meter, and three up/down counts). Each check gives +1 or −1. Bullish = most checks are happy. Bearish = most checks are sad. Neutral = mixed.'],

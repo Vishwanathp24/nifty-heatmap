@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react'
-import { AdChips, Empty, Section, Seg } from './components.jsx'
-import { api, fmtVol, isNum, istTime, usePersistentState, usePoll } from './lib.js'
+import { AdText, Drawer, Empty, Section, Seg } from './components.jsx'
+import { api, fmtVol, isNum, istTime, tone, usePersistentState, usePoll } from './lib.js'
 
 // PCR (OI) = total put open interest ÷ total call open interest, read from the option sellers'
 // side: heavy put writing = support below (bullish), heavy call writing = resistance above
@@ -174,18 +174,121 @@ export function PcrInBias() {
   </div>
 }
 
+const biasClass = l => l === 'BULLISH' ? 'bull' : l === 'BEARISH' ? 'bear' : 'neutral'
+
+export function MarketBias({ bias }) {
+  return <Section title="Market Bias" subtitle="Breadth-based read of the current session" className="bias-section">
+    <div className="bias-grid">
+      <div className={'bias-main ' + biasClass(bias.label)}>
+        <div className="k">Overall Market Bias</div>
+        <div className="bias-label">{bias.label}</div>
+        <div className="bias-score">Score {bias.score > 0 ? '+' : ''}{bias.score} / 5</div>
+        <div className="bias-scale">+3 to +5 Bullish · −2 to +2 Neutral · −3 to −5 Bearish</div>
+      </div>
+      <table className="tbl compact bias-table">
+        <thead><tr><th>Component</th><th>Reading</th></tr></thead>
+        <tbody>{bias.components.map(c => <tr key={c.key}>
+          <td>{c.label}</td><td className={'strong ' + tone(c.points)} title={c.basis}><AdText text={c.detail} /></td>
+        </tr>)}</tbody>
+      </table>
+    </div>
+    <PcrInBias />
+  </Section>
+}
+
+// A small card of the top strip that opens its full details in a side panel on click.
+function DetailCard({ tone: t, title, tip, head, children, detail }) {
+  const [open, setOpen] = useState(false)
+  return <>
+    <div className={'mcard clickable ' + (t || '')} role="button" tabIndex={0} onClick={() => setOpen(true)}
+      onKeyDown={ev => (ev.key === 'Enter' || ev.key === ' ') && (ev.preventDefault(), setOpen(true))} title={(tip ? tip + '\n\n' : '') + 'Click for the details.'}>
+      <div className="mk">{head || title}</div>{children}
+    </div>
+    <Drawer open={open} onClose={() => setOpen(false)} title={title} wide>{open && <div className="ol-drawer">{detail()}</div>}</Drawer>
+  </>
+}
+const num = v => isNum(v) ? v.toLocaleString('en-IN') : '—'
+const share = (a, b) => a + b ? a / (a + b) * 100 : null
+const LEAN = { up: 'BULLISH', down: 'BEARISH', amber: 'NEUTRAL' }
+const leanOf = pct => pct == null ? '' : pct >= 55 ? 'up' : pct <= 45 ? 'down' : 'amber'
+
 // Overall Market: advances vs declines of every stock traded on NSE (its Market Statistics). 55% or more of the
 // moving stocks up = Bullish, 45% or less = Bearish, in between = Neutral.
-function MarketCard() {
+function MarketCard({ breadth, bias }) {
   const m = usePoll(() => api('/api/market-stats'), 60000, []).data
-  const share = m && m.up + m.down ? m.up / (m.up + m.down) * 100 : null
-  const tone = share == null ? '' : share >= 55 ? 'up' : share <= 45 ? 'down' : 'amber'
-  const n = v => v.toLocaleString('en-IN')
-  return <div className={'mcard mall ' + tone} title={m ? `All stocks traded on NSE: ${n(m.total)}\nAdvances ${n(m.up)}, declines ${n(m.down)}, unchanged ${n(m.unch)}\n${share == null ? '' : share.toFixed(1) + '% of the stocks that moved are up. 55% or more = Bullish, 45% or less = Bearish.\n'}As on ${m.as_of} IST` : undefined}>
-    <div className="mk">Overall Market</div>
-    <div className="mv mv-side"><span>{{ up: 'BULLISH', down: 'BEARISH', amber: 'NEUTRAL' }[tone] || '—'}</span>
-      {m && <span className="mside"><span><b className="up">▲ {n(m.up)}</b><b className="down">▼ {n(m.down)}</b></span><span><b>Unch</b>{n(m.unch)} <b>Total</b>{n(m.total)}</span></span>}</div>
-  </div>
+  const t = leanOf(m && share(m.up, m.down))
+  return <DetailCard tone={'mall ' + t} title="Overall Market" detail={() => <MarketDetail m={m} breadth={breadth} bias={bias} />}>
+    <div className="mv mv-side"><span>{LEAN[t] || '—'}</span>
+      {m && <span className="mside"><span><b className="up">▲ {num(m.up)}</b><b className="down">▼ {num(m.down)}</b></span><span><b>Unch</b>{num(m.unch)} <b>Total</b>{num(m.total)}</span></span>}</div>
+  </DetailCard>
+}
+
+function MarketDetail({ m, breadth, bias }) {
+  if (!m) return <Empty>NSE market statistics are not available right now.</Empty>
+  const pct = share(m.up, m.down), t = leanOf(pct)
+  const groups = [['All NSE stocks', m.up, m.down], ['F&O stocks', breadth?.fo?.up, breadth?.fo?.down], ['Nifty 50', breadth?.nifty50?.up, breadth?.nifty50?.down], ['Sectors', breadth?.sectors?.up, breadth?.sectors?.down]].filter(g => isNum(g[1]))
+  const b = bias?.label
+  const compare = !b || !t ? null : b === LEAN[t] ? `Market Bias is ${b} too: the big stocks and the whole market agree.`
+    : `Market Bias is ${b}, the whole market is ${LEAN[t]}: the move in the big stocks is not shared equally by the rest.`
+  return <>
+    <div className={'bias-main ' + ({ up: 'bull', down: 'bear' }[t] || 'neutral')}>
+      <div className="k">Overall Market</div><div className="bias-label">{LEAN[t] || '—'}</div>
+      <div className="bias-score">{isNum(pct) ? pct.toFixed(1) + '% of the stocks that moved are up' : ''}</div>
+      <div className="bias-scale">55% or more Bullish · 45% to 55% Neutral · 45% or less Bearish</div>
+    </div>
+    <div className="md-facts">
+      {[['Stocks traded', m.total], ['Advances', m.up, 'up'], ['Declines', m.down, 'down'], ['Unchanged', m.unch, 'amber'], ['At 52-week high', m.high52, 'up'], ['At 52-week low', m.low52, 'down'], ['In upper circuit', m.upper, 'up'], ['In lower circuit', m.lower, 'down']]
+        .filter(f => isNum(f[1])).map(([l, v, c]) => <div key={l}><span>{l}</span><b className={c || ''}>{num(v)}</b></div>)}
+    </div>
+    <h4>How widely is the move shared?</h4>
+    <table className="tbl compact"><thead><tr><th>Group</th><th className="num">Up</th><th className="num">Down</th><th className="num">% up</th><th>Read</th></tr></thead>
+      <tbody>{groups.map(([l, u, dn]) => { const s = share(u, dn), k = leanOf(s); return <tr key={l}><td className="strong">{l}</td><td className="num up">{num(u)}</td><td className="num down">{num(dn)}</td><td className="num">{isNum(s) ? s.toFixed(0) + '%' : '—'}</td><td className={'strong ' + k}>{LEAN[k] || '—'}</td></tr> })}</tbody></table>
+    {compare && <p>{compare}</p>}
+    <p className="muted small">NSE Market Statistics, as on {m.as_of} IST. % up = advances ÷ (advances + declines). Circuit = the price hit its limit for the day. A count of stocks, not a buy / sell signal.</p>
+  </>
+}
+
+function ExpectedMoveDetail({ d }) {
+  const rows = (d?.expiries || []).filter(x => isNum(x.move))
+  const e = rows[0]
+  if (!e || !isNum(d.spot)) return <Empty>Loading the Nifty option chain…</Empty>
+  const k = n => Math.round(n).toLocaleString('en-IN'), day = d.spot * e.atm_iv / 100 / Math.sqrt(365)
+  const lv = levels(d, e)
+  return <>
+    <div className="bias-main neutral em-main">
+      <div className="k">Nifty by {e.expiry_ist.split(',')[0]}</div><div className="bias-label">±{k(e.move)}</div>
+      <div className="bias-score">{k(d.spot - e.move)} to {k(d.spot + e.move)}</div>
+      <div className="bias-scale">About a 2-in-3 chance Nifty ends this expiry inside the range</div>
+    </div>
+    <div className="md-facts">
+      {[['Nifty now', k(d.spot)], ['Usual one-day move', '±' + k(day)], ['Wide range (about 95%)', `${k(d.spot - 2 * e.move)} – ${k(d.spot + 2 * e.move)}`], ['ATM implied volatility', isNum(e.atm_iv) ? e.atm_iv.toFixed(2) + '%' : '—'],
+        ['India VIX', isNum(d.dvol) ? d.dvol.toFixed(2) : null], ['Support (highest put OI)', num(lv.support)], ['Resistance (highest call OI)', num(lv.resistance)], ['Max pain', num(e.max_pain)]]
+        .filter(f => f[1]).map(([l, v]) => <div key={l}><span>{l}</span><b>{v}</b></div>)}
+    </div>
+    <h4>Range for each expiry</h4>
+    <table className="tbl compact"><thead><tr><th>Expiry</th><th className="num">Days left</th><th className="num">Move</th><th className="num">%</th><th className="num">Range</th></tr></thead>
+      <tbody>{rows.map(x => <tr key={x.code}><td className="strong">{x.expiry_ist.split(',')[0]}</td><td className="num">{x.days < 1 ? '<1' : Math.round(x.days)}</td><td className="num">±{k(x.move)}</td><td className="num">±{x.move_pct.toFixed(2)}%</td><td className="num strong">{k(d.spot - x.move)} – {k(d.spot + x.move)}</td></tr>)}</tbody></table>
+    <p className="muted small">Worked out from option prices: Nifty × at-the-money implied volatility × √(days left ÷ 365). It gives the size of the move, not the direction, and news can push Nifty outside it. NSE option chain, {istTime(d.fetched_at)} IST. Not a prediction or a buy / sell signal.</p>
+  </>
+}
+
+function PcrDetail() {
+  const { d, e, s } = useOiChange()
+  if (!d || !isNum(s?.pcr)) return <Empty>Loading the Nifty option chain…</Empty>
+  return <><PcrMeterBox d={d} e={e} s={s} /><PcrGuide /><PcrDecision p={{ v: s.pcr, ...levels(d, e), expiry: e.expiry_ist.split(',')[0] }} /></>
+}
+function PcrMeterBox({ d, e, s }) {
+  const z = pcrZone(s.pcr)
+  return <>
+    <div className={'bias-main ' + ({ up: 'bull', down: 'bear' }[z.tone] || 'neutral')}>
+      <div className="k">Nifty PCR (OI) · expiry {e.expiry_ist.split(',')[0]}</div><div className="bias-label">{s.pcr.toFixed(2)} <PcrGauge v={s.pcr} size={62} /></div>
+      <div className="bias-score">{z.label} · {z.kid}</div><div className="bias-scale">{z.text}</div>
+    </div>
+    <div className="md-facts">
+      {[['Strikes counted', `${num(s.lo)} – ${num(s.hi)}`], ['Put OI', shares(s.po)], ['Call OI', shares(s.co)], ['At the open', isNum(s.open) ? s.open.toFixed(2) : '—'], ['All strikes', isNum(e.pcr_oi) ? e.pcr_oi.toFixed(2) : '—'], ['All expiries', isNum(d.pcr_oi) ? d.pcr_oi.toFixed(2) : '—']]
+        .map(([l, v]) => <div key={l}><span>{l}</span><b>{v}</b></div>)}
+    </div>
+  </>
 }
 
 // Top strip as small 2-line cards (name, then value), 2 per row: Market Bias, Nifty OI
@@ -198,23 +301,23 @@ export function MiniCards({ bias, breadth, fiiDii, nifty, always = false, childr
   const k = n => Math.round(n).toLocaleString('en-IN')
   const em = e && isNum(e.move) && isNum(d.spot)
   const b = bias?.label
-  const sign = n => n > 0 ? 'up' : n < 0 ? 'down' : 'amber'
-  const card = (key, tone, label, value, title, side) => <div key={key} className={'mcard ' + (tone || '')} title={title}>
-    <div className="mk">{label}</div>{side ? <div className="mv mv-side"><span>{value}</span><span className="mside">{side}</span></div> : <div className="mv">{value}</div>}</div>
+    const card = (key, tone, label, value, tip, side, title, detail) => <DetailCard key={key} tone={tone} head={label} title={title} tip={tip} detail={detail}>
+    {side ? <div className="mv mv-side"><span>{value}</span><span className="mside">{side}</span></div> : <div className="mv">{value}</div>}</DetailCard>
   // calls / puts as "a/b" with one unit when both share it (3.68Cr/3.64Cr -> 3.68/3.64Cr)
   const pair = (a, b, sg) => { const f = v => (sg && v > 0 ? '+' : '') + shares(v), x = f(a), y = f(b), ua = x.replace(/[−+\d.,]/g, ''), ub = y.replace(/[−+\d.,]/g, '')
     return ua && ua === ub ? x.slice(0, -ua.length) + '/' + y : x + '/' + y }
   return <div className={'mini-cards ' + (always === 'full' ? 'always f-only' : always ? 'always' : 'c-only')}>  {/* f-only: Full data view on phones / tablets */}
-    <MarketCard />
+    <MarketCard breadth={breadth} bias={bias} />
     {card('bias', b === 'BULLISH' ? 'up' : b === 'BEARISH' ? 'down' : 'amber', 'Market Bias',
-      <>{b || 'N/A'} {isNum(bias?.score) && <small>{bias.score > 0 ? '+' : ''}{bias.score} / 5</small>}</>)}
+      <>{b || 'N/A'} {isNum(bias?.score) && <small>{bias.score > 0 ? '+' : ''}{bias.score} / 5</small>}</>, undefined, null, 'Market Bias',
+      () => bias?.components ? <MarketBias bias={bias} /> : <Empty>Loading live market data…</Empty>)}
     {card('oi', s && { bull: 'up', bear: 'down' }[s.sent.key] || (s ? 'amber' : ''), <>Nifty OI<span className="mk-long"> Change</span> <LeanTag l={oiLean(s, nifty, bias)} /></>,
       <>{s ? s.sent.label : '—'}</>,
       s && `${oiLean(s, nifty, bias)?.why}\n\n${s.sent.why}${isNum(s.sent.pct) ? ` (${s.sent.key === 'bear' ? 'calls' : 'puts'} ${s.sent.pct}% of fresh OI)` : ''}\nOI change today: calls ${s.cc > 0 ? '+' : ''}${shares(s.cc)}, puts ${s.pc > 0 ? '+' : ''}${shares(s.pc)}\nTotal OI: calls ${shares(s.co)}, puts ${shares(s.po)}\nStrikes ${s.lo.toLocaleString('en-IN')}–${s.hi.toLocaleString('en-IN')}, OI in shares.`,
-      s && <><span><b>Chg</b> {pair(s.cc, s.pc, true)}</span><span><b>OI</b> {pair(s.co, s.po)}</span></>)}
-    {card('pcr', z?.tone, 'Nifty PCR (OI)', <>{z ? v.toFixed(2) : '—'} {z && <small>{z.kid}</small>}{z && <PcrGauge v={v} size={62} />}</>, z ? `${z.label}: ${z.text} (${spanText(s)}; all strikes ${isNum(e.pcr_oi) ? e.pcr_oi.toFixed(2) : '—'})` : undefined)}
+      s && <><span><b>Chg</b> {pair(s.cc, s.pc, true)}</span><span><b>OI</b> {pair(s.co, s.po)}</span></>, 'Nifty OI Change', () => <OiChange nifty={nifty} bias={bias} />)}
+    {card('pcr', z?.tone, 'Nifty PCR (OI)', <>{z ? v.toFixed(2) : '—'} {z && <small>{z.kid}</small>}{z && <PcrGauge v={v} size={62} />}</>, z ? `${z.label}: ${z.text} (${spanText(s)}; all strikes ${isNum(e.pcr_oi) ? e.pcr_oi.toFixed(2) : '—'})` : undefined, null, 'Nifty PCR (OI)', () => <PcrDetail />)}
     {card('em', 'em', 'Expected Move', em ? <>±{k(e.move)} <small>{k(d.spot - e.move)}–{k(d.spot + e.move)}</small></> : '—',
-      'From option prices (at-the-money implied volatility): about a 2-in-3 chance Nifty ends this expiry inside the range. Not a prediction.')}
+      'From option prices (at-the-money implied volatility): about a 2-in-3 chance Nifty ends this expiry inside the range. Not a prediction.', null, 'Expected Move', () => <ExpectedMoveDetail d={d} />)}
     {children}
   </div>
 }

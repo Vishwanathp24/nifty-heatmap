@@ -305,7 +305,9 @@ def market_stats():
     s = d.get("snapshotCapitalMarket") or {}
     if not s.get("total"):
         raise SourceError("no market statistics")
-    return {"total": s["total"], "up": s.get("advances") or 0, "down": s.get("declines") or 0, "unch": s.get("unchange") or 0, "as_of": d.get("asOnDate")}
+    return {"total": s["total"], "up": s.get("advances") or 0, "down": s.get("declines") or 0, "unch": s.get("unchange") or 0, "as_of": d.get("asOnDate"),
+            "high52": (d.get("fiftyTwoWeek") or {}).get("high"), "low52": (d.get("fiftyTwoWeek") or {}).get("low"),
+            "upper": (d.get("circuit") or {}).get("upper"), "lower": (d.get("circuit") or {}).get("lower")}
 
 
 def fii_dii():
