@@ -7,22 +7,22 @@ import { api, isNum, istTime, usePoll, useSessionState } from './lib.js'
 // listed companies that work in it (backend/policy.py, policy_rules.py, policy_topics.py). One ledger entry per release:
 // date, time and tone on the left, the decision in the middle, the stocks below. Unclear news is Neutral / "Watch".
 const PERIODS = [{ value: 7, label: '7 days' }, { value: 30, label: '30 days' }, { value: 90, label: '90 days' }]
-const TONES = [{ value: '', label: 'All' }, { value: 'pos', label: 'Bullish' }, { value: 'neg', label: 'Bearish' }, { value: 'watch', label: 'Neutral' }]
-const TONE = Object.fromEntries(TONES.map(e => [e.value, e.label]))
+export const TONES = [{ value: '', label: 'All' }, { value: 'pos', label: 'Bullish' }, { value: 'neg', label: 'Bearish' }, { value: 'watch', label: 'Neutral' }]
+export const TONE = Object.fromEntries(TONES.map(e => [e.value, e.label]))
 const EFFECT = { pos: 'May benefit', neg: 'May be hurt', watch: 'Watch' }
-const CAPS = [{ value: '', label: 'All caps' }, { value: 'L', label: 'Large' }, { value: 'M', label: 'Mid' }, { value: 'S', label: 'Small' }, { value: 'F', label: 'F&O', title: 'Only stocks with futures and options' }]
+export const CAPS = [{ value: '', label: 'All caps' }, { value: 'L', label: 'Large' }, { value: 'M', label: 'Mid' }, { value: 'S', label: 'Small' }, { value: 'F', label: 'F&O', title: 'Only stocks with futures and options' }]
 // Money, sizes and dates in bold, so the points can be scanned.
-const FACT = /((?:₹|Rs\.?|INR|US\$|USD|CAD|\$)\s*\d[\d,.]*\d*(?:[\s-]*(?:lakh|crore|billion|million|trillion)s?)*|\d[\d,.]*\s*(?:%|per ?cent|(?:lakh |thousand )?(?:crore|million tonnes|MT|LMT|MTPA|LMTPA|GWh?|MW|acres|companies|jobs))(?![a-z])|(?:\d{1,2}(?:st|nd|rd|th)? )?(?:January|February|March|April|May|June|July|August|September|October|November|December)(?: \d{1,2},)? 20\d\d)/g
-const marked = t => t.split(FACT).map((x, n) => n % 2 ? <b key={n}>{x}</b> : x)
-const fits = (s, cap) => !!s && (!cap || (cap === 'F' ? !!s.fo : s.cap === cap))
-const CAP = { L: 'Large cap (Nifty 100)', M: 'Mid cap (Nifty Midcap 150)', S: 'Small cap (Nifty Smallcap 250)' }
+const FACT = /((?:₹|Rs\.?|INR|US\$|USD|CAD|\$)\s*\d(?:[\d,.]*\d)?(?:[\s-]*(?:lakh|crore|billion|million|trillion)s?)*|\d[\d,.]*\s*(?:%|per ?cent|(?:lakh |thousand )?(?:crore|million tonnes|MT|LMT|MTPA|LMTPA|GWh?|MW|acres|companies|jobs))(?![a-z])|(?:\d{1,2}(?:st|nd|rd|th)? )?(?:January|February|March|April|May|June|July|August|September|October|November|December)(?: \d{1,2},)? 20\d\d)/gi
+export const marked = t => t.split(FACT).map((x, n) => n % 2 ? <b key={n}>{x}</b> : x)
+export const fits = (s, cap) => !!s && (!cap || (cap === 'F' ? !!s.fo : s.cap === cap))
+export const CAP = { L: 'Large cap (Nifty 100)', M: 'Mid cap (Nifty Midcap 150)', S: 'Small cap (Nifty Smallcap 250)' }
 const SOURCE = { PIB: 'Press Information Bureau', RBI: 'Reserve Bank of India', SEBI: 'SEBI' }
 const badge = i => i.src !== 'PIB' ? 'Regulator' : i.type === 'Cabinet' ? 'Cabinet' : 'Ministry'
 const SHOW = 6, PAGE = 40
 const isoDaysAgo = n => new Date(Date.now() + 19800000 - n * 86400000).toISOString().slice(0, 10)
 const day = iso => new Date(iso + 'T00:00:00+05:30')
-const dFull = iso => day(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })
-const t12 = t => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
+export const dFull = iso => day(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })
+export const t12 = t => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
 const dShort = iso => day(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', timeZone: 'Asia/Kolkata' })
 
 function Stocks({ it, bySym, cap }) {

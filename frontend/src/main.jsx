@@ -28,6 +28,7 @@ const lazyPage = load => lazy(() => load().catch(err => {
 const Crypto = lazyPage(() => import('./Crypto.jsx'))
 const Ipo = lazyPage(() => import('./Ipo.jsx'))
 const FiiDii = lazyPage(() => import('./FiiDii.jsx'))
+const StockNews = lazyPage(() => import('./StockNews.jsx'))
 const Policy = lazyPage(() => import('./Policy.jsx'))
 const Learning = lazyPage(() => import('./Learning.jsx'))
 const Journal = lazyPage(() => import('./Journal.jsx'))
@@ -47,6 +48,7 @@ const PAGES = [
   { id: 'ipo', label: 'IPO', key: '7' },
   { id: 'fiidii', label: 'FII / DII', key: '9' },
   { id: 'policy', label: 'Policy News', key: '0' },
+  { id: 'stocknews', label: 'Stock News' },
   { id: 'learning', label: 'Learning', key: '8' },
 ].filter(p => !import.meta.env.VITE_PAGES || import.meta.env.VITE_PAGES.split(',').includes(p.id))  // VITE_PAGES: build with only these pages (Netlify copy)
 
@@ -136,7 +138,7 @@ function NavMenu({ pages, page, go }) {
 const BASIC_PAGES = ['overview', 'heatmap', 'scanner', 'trend']  // Intraday Scanner in Basic shows 3 scans + Option Selling (Scans.jsx BASIC_TABS)
 
 // One real URL per page, so each can be linked, indexed and shared. The server serves the same app for these paths.
-const PATHS = { overview: '/', heatmap: '/heatmap', scanner: '/orb-scanner', trend: '/intraday-scanner', unused: '/unused-screeners', crypto: '/crypto', orderflow: '/order-flow', ipo: '/ipo', fiidii: '/fii-dii-data', policy: '/policy-news', learning: '/learning',  // /journal (removed) opens Market Overview
+const PATHS = { overview: '/', heatmap: '/heatmap', scanner: '/orb-scanner', trend: '/intraday-scanner', unused: '/unused-screeners', crypto: '/crypto', orderflow: '/order-flow', ipo: '/ipo', fiidii: '/fii-dii-data', policy: '/policy-news', stocknews: '/stock-news', learning: '/learning',  // /journal (removed) opens Market Overview
   ...Object.fromEntries(INFO_PAGES.map(p => [p.id, p.path])) }  // + About, Contact, Privacy Policy, Terms of Use, Disclaimer (footer links)
 const INFO_IDS = INFO_PAGES.map(p => p.id)
 const pageFromPath = path => Object.keys(PATHS).find(id => PATHS[id] === path.replace(/(.)\/$/, '$1')) || 'overview'
@@ -364,15 +366,15 @@ function App() {
   // larger screens; a switch lasts until the page is reloaded.
   const [mode, setMode] = useState(() => window.matchMedia('(max-width: 600px)').matches ? 'basic' : 'advanced')
   const basic = mode === 'basic'
-  useEffect(() => { if (basic && !BASIC_PAGES.includes(page) && !INFO_IDS.includes(page) && page !== 'crypto' && page !== 'orderflow' && page !== 'policy' && page !== 'unused') setPage('overview') }, [basic, page])
+  useEffect(() => { if (basic && !BASIC_PAGES.includes(page) && !INFO_IDS.includes(page) && page !== 'crypto' && page !== 'orderflow' && page !== 'policy' && page !== 'stocknews' && page !== 'unused') setPage('overview') }, [basic, page])
   // Crypto, Order Flow and Policy News are choices of the top switch (beside Basic | Advanced), not menu pages.
-  const isCrypto = page === 'crypto', isOF = page === 'orderflow', isPolicy = page === 'policy'
+  const isCrypto = page === 'crypto', isOF = page === 'orderflow', isPolicy = page === 'policy' || page === 'stocknews'
   const ownMode = isCrypto || isOF || isPolicy
   const [ofTab, setOfTab] = useSessionState('of.tab', 'home')
-  const navPages = ownMode ? [] : (basic ? PAGES.filter(p => BASIC_PAGES.includes(p.id)) : PAGES).filter(p => p.id !== 'crypto' && p.id !== 'policy')
+  const navPages = ownMode ? [] : (basic ? PAGES.filter(p => BASIC_PAGES.includes(p.id)) : PAGES).filter(p => p.id !== 'crypto' && p.id !== 'policy' && p.id !== 'stocknews')
   const pickMode = v => {
     if (v === 'orderflow') setOfTab('home')  // the Order Flow button always opens on its Home tab
-    if (v === 'crypto' || v === 'orderflow' || v === 'policy') { setPage(v); window.scrollTo({ top: 0 }); return }
+    if (v === 'crypto' || v === 'orderflow' || v === 'policy' || v === 'stocknews') { setPage(v); window.scrollTo({ top: 0 }); return }
     setMode(v)
     if (ownMode) { setPage('overview'); window.scrollTo({ top: 0 }) }
   }
@@ -446,8 +448,8 @@ function App() {
       <button className="hdr-brand" onClick={() => { setPage('overview'); window.scrollTo({ top: 0 }) }} title="Go to homepage (Market Overview)">
         <span>NSE Sector Heatmap</span></button>
       <div className="seg mode-switch" role="group" aria-label="Site version">
-        {[['basic', 'Basic'], ['advanced', 'Advanced'], ['crypto', 'Crypto'], ['orderflow', 'Order Flow'], ['policy', <>Policy<span className="hide-m"> News</span></>]].map(([v, l]) => <button key={v} className={(ownMode ? v === page : mode === v) ? 'on' : ''} onClick={() => pickMode(v)}
-          title={v === 'basic' ? 'Simple view: Market Overview, Sector Heatmap, ORB Scanner, Trade Setup, intraday scans, Option Selling and the NSE lists' : v === 'crypto' ? 'Crypto market: prices, heatmap, movers, ORB and options (trades 24x7)' : v === 'orderflow' ? 'F&O Order Flow: order blocks, OI build-up and sector flow for all F&O stocks' : v === 'policy' ? 'Policy News: Cabinet, ministry, RBI and SEBI decisions by market sector' : 'Full view: every scanner, chart and tool'}>{l}</button>)}
+        {[['basic', 'Basic'], ['advanced', 'Advanced'], ['crypto', 'Crypto'], ['orderflow', 'Order Flow'], ['stocknews', <><span className="hide-m">Stock </span>News</>], ['policy', <>Policy<span className="hide-m"> News</span></>]].map(([v, l]) => <button key={v} className={(ownMode ? v === page : mode === v) ? 'on' : ''} onClick={() => pickMode(v)}
+          title={v === 'basic' ? 'Simple view: Market Overview, Sector Heatmap, ORB Scanner, Trade Setup, intraday scans, Option Selling and the NSE lists' : v === 'crypto' ? 'Crypto market: prices, heatmap, movers, ORB and options (trades 24x7)' : v === 'orderflow' ? 'F&O Order Flow: order blocks, OI build-up and sector flow for all F&O stocks' : v === 'stocknews' ? 'Stock News: orders, results, deals, dividends and other company filings on NSE, usually within a minute' : v === 'policy' ? 'Policy News: Cabinet, ministry, RBI and SEBI decisions by market sector' : 'Full view: every scanner, chart and tool'}>{l}</button>)}
       </div>
       <button className={'full-toggle' + (fullData ? ' on' : '')} role="switch" aria-checked={fullData} onClick={() => setFullData(f => !f)}
         title="Phones and tablets: show the full data panels (as in the first version) instead of the small cards"><i />Full data</button>
@@ -479,6 +481,7 @@ function App() {
         {page === 'ipo' && <Ipo ipo={ipo} />}
         {page === 'fiidii' && <FiiDii />}
         {page === 'policy' && <Policy live={live.data} />}
+        {page === 'stocknews' && <StockNews live={live.data} />}
         {page === 'learning' && <Learning />}
         {page === 'journal' && <Journal live={live.data} />}
       </Suspense></PageBoundary>

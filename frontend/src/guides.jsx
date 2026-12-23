@@ -191,6 +191,25 @@ const GUIDES = {
       <><b>Read the company's prospectus</b> (RHP) before you apply. A high subscription does not guarantee a gain.</>,
     ],
   },
+  stocknews: {
+    items: [
+      ['📰', 'What it shows', 'News that listed companies must report to NSE, newest first. Routine filings such as trading window notices, newspaper copies and small tax orders (below ₹5 crore) are left out.'],
+      ['🕒', 'Time', 'When NSE received the filing, in Indian time. "New" means it came in the last 15 minutes.'],
+      ['🏷️', 'Type of news', 'Order / contract, Results, Dividend / bonus / buyback, Deal / merger, Fund raising, Credit rating, Tax / legal, Plant / operations, Agreement, Management, Fraud / insolvency, and Exchange query (NSE asked about an unusual price or volume move).'],
+      ['🟢', 'Bullish', 'A new order, an approved dividend, bonus or buyback, a rating upgrade, a plant that started, or a legal case that went the company\'s way.'],
+      ['🔴', 'Bearish', 'A penalty or tax demand, a rating downgrade, a fire or shutdown, a cancelled order, fraud or insolvency.'],
+      ['🟡', 'Neutral', 'The effect is not clear from the words. Results, deals, fund raising and management changes are always Neutral: read them yourself.'],
+      ['📈', 'L / M / S, F&O and %', 'Company size from the NSE lists, whether it has futures and options, and the change today from the previous close. No size letter means it is outside the Nifty 500.'],
+      ['⏱️', 'Updates', 'NSE is checked about every 45 seconds on weekdays from 7 AM, and every 5 minutes at other times. An open page refreshes every 30 seconds. News is kept for 7 days.'],
+    ],
+    steps: [
+      <><b>Pick F&O or a size</b> to see only the stocks you trade.</>,
+      <><b>Compare the amount with the company:</b> a ₹200 crore order is large for a small company and minor for a big one.</>,
+      <><b>Open the filing</b> to check the details and the time period of the order.</>,
+      <><b>Look at the % and the chart:</b> the price may have moved before you read the news.</>,
+    ],
+    note: 'Prices can react within seconds, so this page helps you understand a move. It is not a signal to buy or sell.',
+  },
   policy: {
     items: [
       ['🏛️', 'What it shows', 'Decisions by the Cabinet, ministries, RBI and SEBI that are about a market sector. The headline is the official one: click it to open the original release.'],

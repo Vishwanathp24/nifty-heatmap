@@ -68,6 +68,13 @@ PAGES = {
         "How FIIs, DIIs, proprietary traders and retail clients are positioned in Nifty index futures and options after each session, the change from the day before, 30 sessions of history and the cash-market FII / DII net.",
         True,
     ),
+    "/stock-news": (
+        "Stock News: NSE Company Filings",
+        "Orders, results, deals, dividends and other company filings on NSE, newest first.",
+        "Stock news",
+        "Company filings on NSE that can matter to a share price, with the time, type and a short summary.",
+        False,  # not indexed: NSE's permission to show its filings publicly is not settled
+    ),
     "/policy-news": (
         "Policy News: Cabinet, Ministry, RBI & SEBI Decisions by Sector",
         "Official Indian government, RBI and SEBI announcements sorted by market sector, with related NSE F&O stocks and a link to each source.",

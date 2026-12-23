@@ -91,6 +91,8 @@ def _start():
     import policy
     from ipo import ipo_detail
     policy.start()
+    import stock_news
+    stock_news.start()
     ipo_alerts.start(lambda: ipo()["upcoming"], ipo_detail, lambda: market_status()["label"] == "Market Open",
                      lambda t, b, tag: push.send_all(t, b, tag=tag, screen="ipo", ttl=3 * 3600))
 
@@ -624,6 +626,15 @@ def stock_history_api(symbols: str = ""):
     rows = yearhl.levels([{"symbol": x} for x in syms])
     y52 = {r["symbol"]: [r["y_high"], r["y_low"]] for r in rows if r.get("y_high")}
     return {**rotation.history(syms), "session": engine.session, "y52": y52}
+
+
+@app.get("/api/stock-news")
+def stock_news_api(days: int = 1):
+    """Stock News: company filings on NSE that can matter to a share price, newest first."""
+    import stock_news
+    days = days if days in (1, 3, 7) else 1
+    snap = lambda: stock_news.snapshot(days)
+    return snap() if stock_news._status["loading"] else swr(f"stocknews{days}", 15, snap)
 
 
 @app.get("/api/policy-news")
