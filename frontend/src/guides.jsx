@@ -167,6 +167,7 @@ const GUIDES = {
   },
   ipo: {
     items: [
+      ['🔔', 'IPO reminders', 'Tap 🔕 Alerts at the top and tick IPO to get a phone reminder about every 3 hours (10 AM to 5 PM, trading days) while an IPO rated 🟢 Strong on checklist is open for bidding. It shows the last day to apply, price band, money for one lot and subscription so far. It stops when bidding closes or the rating is no longer Strong. The rating uses exchange data only, not valuation or financials: read the prospectus and decide for yourself.'],
       ['🔎', 'Status filter', 'All / Open / Upcoming / Closed above the Upcoming IPOs table (with counts): Open = bidding now, you can apply; Upcoming = bidding starts on a later date; Closed = bidding has ended and the shares are waiting to list.'],
       ['📅', 'Upcoming IPOs', 'New companies selling shares to the public for the first time. Status shows if bidding is Upcoming, Open or Closed.'],
       ['🗓️', 'Dates', 'Subscription Period = the days you can apply. Last Day to Apply = the final day (UPI approval by the cut-off time). Listing Date = when the shares start trading.'],

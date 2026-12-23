@@ -48,12 +48,12 @@ def _save():
         pass
 
 
-def _send(sub, title, body, tag="nse-bias"):
+def _send(sub, title, body, tag="nse-bias", ttl=600):
     """True if delivered or worth keeping; False when the subscription is gone."""
     try:
         webpush(sub, json.dumps({"title": title, "body": body, "tag": tag}),
                 vapid_private_key=str(KEY_FILE), vapid_claims={"sub": SUBJECT},
-                ttl=600, headers={"Urgency": "high"}, timeout=10)
+                ttl=ttl, headers={"Urgency": "high"}, timeout=10)
     except WebPushException as exc:
         return getattr(exc.response, "status_code", None) not in (404, 410)
     except Exception:  # network trouble: keep it, try again next time
@@ -61,12 +61,12 @@ def _send(sub, title, body, tag="nse-bias"):
     return True
 
 
-def send_all(title, body, tag="nse-bias", screen=None):
+def send_all(title, body, tag="nse-bias", screen=None, ttl=600):
     """screen=None: Market Bias / OI Change alerts (subscriptions with bias on); else only subscriptions that
-    picked that screener."""
+    picked that screener. ttl: seconds the push service keeps it for a phone that is offline."""
     with _lock:
         subs = [s for s in _subs.values() if (screen in (s.get("screens") or []) if screen else s.get("bias", True))]
-    gone = [s["endpoint"] for s in subs if not _send(s, title, body, tag)]
+    gone = [s["endpoint"] for s in subs if not _send(s, title, body, tag, ttl)]
     if gone:
         with _lock:
             for e in gone:
@@ -76,7 +76,8 @@ def send_all(title, body, tag="nse-bias", screen=None):
 
 SCREENS = {"pbo": "Premium Breakout (Nifty / Bank Nifty options)", "iorb": "Index ORB",
            "orb": "ORB Scanner", "nse": "NSE (Change in OI, Volume Gainers, Gainers / Losers)", "trend": "Trending Stocks",
-           "setup": "Trade Setup", "unused": "Unused Screeners"}
+           "setup": "Trade Setup", "unused": "Unused Screeners",
+           "ipo": "IPO reminders"}
 
 
 def subscribe(sub, bias=None, screens=None):
@@ -104,6 +105,10 @@ def subscribe(sub, bias=None, screens=None):
         threading.Thread(target=_send, args=(rec, "Market Bias alerts are on",
                                              "You'll get a notification when Market Bias or Nifty OI Change turns Bullish, Neutral or Bearish during market hours."),
                          daemon=True).start()
+    if "ipo" in added:
+        added.remove("ipo")
+        threading.Thread(target=_send, args=(rec, "IPO reminders are on", "While an IPO rated Strong on checklist is open for bidding, "
+                                             "you'll get a reminder every 3 hours, 10 AM to 5 PM.", "nse-ipo-on"), daemon=True).start()
     if added:
         threading.Thread(target=_send, args=(rec, "Screener alerts are on", "You'll get a notification when a new stock appears in: "
                                              + ", ".join(SCREENS[k] for k in added) + " (market hours).", "nse-scr-on"), daemon=True).start()

@@ -181,7 +181,7 @@ async function pushSubscribe() {
   } catch { return false }
 }
 // Screener alerts (🔔 Screeners menu): which screeners send a push when a new stock appears.
-const SCREEN_ALERTS = [['pbo', 'Premium Breakout (Nifty / Bank Nifty: each snapshot + triggers)'], ['orb', 'ORB Scanner (5 / 15 / 30 min, 1 hour)'], ['iorb', 'Index ORB (Nifty, Bank Nifty, Sensex)'], ['nse', 'NSE: Change in OI, Volume Gainers, Gainers / Losers'], ['setup', 'Trade Setup (6 of 8 or more)'], ['trend', 'Trending Stocks'], ['unused', 'Unused Screeners: Common Stocks, Candlestick, Volume Spike, BTST, EMA 9/21 + RSI']]
+const SCREEN_ALERTS = [['pbo', 'Premium Breakout (Nifty / Bank Nifty: each snapshot + triggers)'], ['orb', 'ORB Scanner (5 / 15 / 30 min, 1 hour)'], ['iorb', 'Index ORB (Nifty, Bank Nifty, Sensex)'], ['nse', 'NSE: Change in OI, Volume Gainers, Gainers / Losers'], ['setup', 'Trade Setup (6 of 8 or more)'], ['trend', 'Trending Stocks'], ['unused', 'Unused Screeners: Common Stocks, Candlestick, Volume Spike, BTST, EMA 9/21 + RSI'], ['ipo', '🟢 Strong on checklist: reminder every 3 hours while you can apply']]
 async function pushSub() {
   const reg = await navigator.serviceWorker.ready
   const { key } = await api('/api/push/key')
@@ -286,8 +286,8 @@ function ScreenerAlerts({ bias, setBias, setPushed }) {
       <b>Market</b>
       <label className="check-label"><input type="checkbox" checked={biasOn} onChange={toggleBias} />Market Bias &amp; Nifty OI Change turn Bullish / Neutral / Bearish</label>
       <b>A new stock appears in:</b>
-      {SCREEN_ALERTS.map(([k, l]) => <label key={k} className="check-label"><input type="checkbox" checked={screens.includes(k)} onChange={() => toggle(k)} />{l}</label>)}
-      <p className="muted small">Market hours only. Each stock alerts once a day per screener, all F&amp;O stocks (not only the Top 10 / 20). Works with the phone locked; on iPhone add the site to the Home Screen first. Not a buy / sell call.</p>
+      {SCREEN_ALERTS.map(([k, l]) => <React.Fragment key={k}>{k === 'ipo' && <b>IPO</b>}<label className="check-label"><input type="checkbox" checked={screens.includes(k)} onChange={() => toggle(k)} />{l}</label></React.Fragment>)}
+      <p className="muted small">Market hours only (IPO reminders: 10 AM to 5 PM on trading days). Each stock alerts once a day per screener, all F&amp;O stocks (not only the Top 10 / 20). Works with the phone locked; on iPhone add the site to the Home Screen first. Not a buy / sell call.</p>
       {msg && <p className="small amber">{msg}</p>}
       <button className="btn sm" onClick={() => setOpen(false)}>Done</button>
     </div>}

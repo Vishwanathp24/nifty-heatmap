@@ -87,6 +87,10 @@ def _start():
     import btst
     btst.start(lambda sym: index_options(sym), lambda: market_status()["label"] == "Market Open",
                lambda t, b, tag: push.send_all(t, b, tag=tag, screen="pbo"))
+    import ipo_alerts
+    from ipo import ipo_detail
+    ipo_alerts.start(lambda: ipo()["upcoming"], ipo_detail, lambda: market_status()["label"] == "Market Open",
+                     lambda t, b, tag: push.send_all(t, b, tag=tag, screen="ipo", ttl=3 * 3600))
 
 
 def _safe(fn):
