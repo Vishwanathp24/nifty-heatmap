@@ -191,6 +191,23 @@ const GUIDES = {
       <><b>Read the company's prospectus</b> (RHP) before you apply. A high subscription does not guarantee a gain.</>,
     ],
   },
+  policy: {
+    items: [
+      ['🏛️', 'What it shows', 'Decisions by the Cabinet, ministries, RBI and SEBI that are about a market sector. The headline is the official one: click it to open the original release.'],
+      ['🏷️', 'Type of decision', 'Cabinet, Order / contract, Duty / trade, Price / MSP, Scheme / incentive, Regulation, Project / auction, Deal cleared or Data. Pick one to see only that kind.'],
+      ['🧩', 'Sector', 'Chosen by matching words in the headline, then the ministry that wrote it. The % beside it is how that NSE sector index is moving today, when there is one.'],
+      ['📈', 'Related stocks', 'F&O stocks that work in that sector, with today\'s % change. A stock with a star is named in the headline itself. This is not a view on whether the price will go up or down.'],
+      ['📚', 'By sector', 'Counts the announcements for each sector, so you can see where the government has been busy. Click a sector to read its news.'],
+      ['⏱️', 'Updates', 'The official sites are checked every 15 minutes. News is kept for 90 days.'],
+    ],
+    steps: [
+      <><b>Start with Cabinet and Order / contract:</b> these are firm decisions, often with an amount in ₹ crore.</>,
+      <><b>Open the official release</b> and read what was really decided, for whom and from when.</>,
+      <><b>Compare with the sector move:</b> has the market already reacted?</>,
+      <><b>Do not trade on a headline alone.</b> Many announcements are known in advance or take years to matter.</>,
+    ],
+    note: 'Sorting is automatic word matching, so a headline can land in the wrong sector or be missed.',
+  },
   fiidii: {
     items: [
       ['🧭', 'Positioning read', 'The box at the top of Summary: whether FIIs added on the bullish or bearish side yesterday, from the change in index futures (5,000 contracts or more counts) and index options (50,000 or more). Both bullish = Bullish, one = Leans bullish, none or opposite = Mixed (same for bearish). The same read is one of the signals in Market Outlook. It describes positions, it is not a forecast.'],

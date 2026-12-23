@@ -68,6 +68,13 @@ PAGES = {
         "How FIIs, DIIs, proprietary traders and retail clients are positioned in Nifty index futures and options after each session, the change from the day before, 30 sessions of history and the cash-market FII / DII net.",
         True,
     ),
+    "/policy-news": (
+        "Policy News: Cabinet, Ministry, RBI & SEBI Decisions by Sector",
+        "Official Indian government, RBI and SEBI announcements sorted by market sector, with related NSE F&O stocks and a link to each source.",
+        "Policy news by sector",
+        "Cabinet approvals, ministry orders and contracts, duties and schemes, RBI directions and SEBI circulars from the official sites, grouped by the market sector they are about, with the F&O stocks that work in it.",
+        True,
+    ),
     "/unused-screeners": (
         "Unused Screeners: Common Stocks, Candlestick, Live Chart, Volume Spike & BTST",
         "Extra NSE screeners kept aside: Common Stocks across scans, daily candlestick patterns, live stock chart, volume spike and BTST stocks.",

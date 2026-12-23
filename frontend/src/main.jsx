@@ -28,6 +28,7 @@ const lazyPage = load => lazy(() => load().catch(err => {
 const Crypto = lazyPage(() => import('./Crypto.jsx'))
 const Ipo = lazyPage(() => import('./Ipo.jsx'))
 const FiiDii = lazyPage(() => import('./FiiDii.jsx'))
+const Policy = lazyPage(() => import('./Policy.jsx'))
 const Learning = lazyPage(() => import('./Learning.jsx'))
 const Journal = lazyPage(() => import('./Journal.jsx'))
 const IndexOrb = lazyPage(() => import('./IndexOrb.jsx'))  // ORB Scanner: Nifty / Bank Nifty / Sensex ORB with pullback
@@ -45,6 +46,7 @@ const PAGES = [
   { id: 'crypto', label: 'Crypto', key: '6' },
   { id: 'ipo', label: 'IPO', key: '7' },
   { id: 'fiidii', label: 'FII / DII', key: '9' },
+  { id: 'policy', label: 'Policy News', key: '0' },
   { id: 'learning', label: 'Learning', key: '8' },
 ].filter(p => !import.meta.env.VITE_PAGES || import.meta.env.VITE_PAGES.split(',').includes(p.id))  // VITE_PAGES: build with only these pages (Netlify copy)
 
@@ -58,13 +60,14 @@ const TAB_PATHS = {
   crypto: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9.5 8h4a2 2 0 0 1 0 4h-4zm0 4h4.5a2 2 0 0 1 0 4H9.5zM9.5 8v8M11 6v2M11 16v2',
   ipo: 'M5 21V4M5 4h11l-2 4 2 4H5',
   fiidii: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+  policy: 'M3 10l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18',
   learning: 'M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 21V5M8 7h7',
   journal: 'M5 3h11l3 3v15H5zM8 9h8M8 13h8M8 17h5',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
 }
 const TabIcon = ({ id }) => <svg className="tab-ic" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor"
   strokeWidth={id === 'more' ? 3.2 : 1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={TAB_PATHS[id]} /></svg>
-const TAB_SHORT = { overview: 'Overview', heatmap: 'Heatmap', scanner: 'ORB', trend: 'Intraday', crypto: 'Crypto', ipo: 'IPO', fiidii: 'FII/DII', learning: 'Learning', journal: 'Journal' }
+const TAB_SHORT = { overview: 'Overview', heatmap: 'Heatmap', scanner: 'ORB', trend: 'Intraday', crypto: 'Crypto', ipo: 'IPO', fiidii: 'FII/DII', policy: 'Policy', learning: 'Learning', journal: 'Journal' }
 
 // F&O Order Flow is a separate app (served at /orderblock/; locally on its own port, 8200). The Order Flow mode
 // shows it embedded (?embed=1) under this header, with its pages as header tabs like the scanners.
@@ -133,7 +136,7 @@ function NavMenu({ pages, page, go }) {
 const BASIC_PAGES = ['overview', 'heatmap', 'scanner', 'trend']  // Intraday Scanner in Basic shows 3 scans + Option Selling (Scans.jsx BASIC_TABS)
 
 // One real URL per page, so each can be linked, indexed and shared. The server serves the same app for these paths.
-const PATHS = { overview: '/', heatmap: '/heatmap', scanner: '/orb-scanner', trend: '/intraday-scanner', unused: '/unused-screeners', crypto: '/crypto', orderflow: '/order-flow', ipo: '/ipo', fiidii: '/fii-dii-data', learning: '/learning',  // /journal (removed) opens Market Overview
+const PATHS = { overview: '/', heatmap: '/heatmap', scanner: '/orb-scanner', trend: '/intraday-scanner', unused: '/unused-screeners', crypto: '/crypto', orderflow: '/order-flow', ipo: '/ipo', fiidii: '/fii-dii-data', policy: '/policy-news', learning: '/learning',  // /journal (removed) opens Market Overview
   ...Object.fromEntries(INFO_PAGES.map(p => [p.id, p.path])) }  // + About, Contact, Privacy Policy, Terms of Use, Disclaimer (footer links)
 const INFO_IDS = INFO_PAGES.map(p => p.id)
 const pageFromPath = path => Object.keys(PATHS).find(id => PATHS[id] === path.replace(/(.)\/$/, '$1')) || 'overview'
@@ -361,16 +364,17 @@ function App() {
   // larger screens; a switch lasts until the page is reloaded.
   const [mode, setMode] = useState(() => window.matchMedia('(max-width: 600px)').matches ? 'basic' : 'advanced')
   const basic = mode === 'basic'
-  useEffect(() => { if (basic && !BASIC_PAGES.includes(page) && !INFO_IDS.includes(page) && page !== 'crypto' && page !== 'orderflow' && page !== 'unused') setPage('overview') }, [basic, page])
-  // Crypto is the third choice of the Basic | Advanced | Crypto switch (it has its own tabs), not a menu page.
-  const isCrypto = page === 'crypto', isOF = page === 'orderflow'
+  useEffect(() => { if (basic && !BASIC_PAGES.includes(page) && !INFO_IDS.includes(page) && page !== 'crypto' && page !== 'orderflow' && page !== 'policy' && page !== 'unused') setPage('overview') }, [basic, page])
+  // Crypto, Order Flow and Policy News are choices of the top switch (beside Basic | Advanced), not menu pages.
+  const isCrypto = page === 'crypto', isOF = page === 'orderflow', isPolicy = page === 'policy'
+  const ownMode = isCrypto || isOF || isPolicy
   const [ofTab, setOfTab] = useSessionState('of.tab', 'home')
-  const navPages = isCrypto || isOF ? [] : (basic ? PAGES.filter(p => BASIC_PAGES.includes(p.id)) : PAGES).filter(p => p.id !== 'crypto')
+  const navPages = ownMode ? [] : (basic ? PAGES.filter(p => BASIC_PAGES.includes(p.id)) : PAGES).filter(p => p.id !== 'crypto' && p.id !== 'policy')
   const pickMode = v => {
     if (v === 'orderflow') setOfTab('home')  // the Order Flow button always opens on its Home tab
-    if (v === 'crypto' || v === 'orderflow') { setPage(v); window.scrollTo({ top: 0 }); return }
+    if (v === 'crypto' || v === 'orderflow' || v === 'policy') { setPage(v); window.scrollTo({ top: 0 }); return }
     setMode(v)
-    if (isCrypto || isOF) { setPage('overview'); window.scrollTo({ top: 0 }) }
+    if (ownMode) { setPage('overview'); window.scrollTo({ top: 0 }) }
   }
   const [selected, setSelected] = useSessionState('sectors', [])
   const [auto, setAuto] = usePersistentState('auto', true)
@@ -442,8 +446,8 @@ function App() {
       <button className="hdr-brand" onClick={() => { setPage('overview'); window.scrollTo({ top: 0 }) }} title="Go to homepage (Market Overview)">
         <span>NSE Sector Heatmap</span></button>
       <div className="seg mode-switch" role="group" aria-label="Site version">
-        {[['basic', 'Basic'], ['advanced', 'Advanced'], ['crypto', 'Crypto'], ['orderflow', 'Order Flow']].map(([v, l]) => <button key={v} className={(isCrypto || isOF ? v === page : mode === v) ? 'on' : ''} onClick={() => pickMode(v)}
-          title={v === 'basic' ? 'Simple view: Market Overview, Sector Heatmap, ORB Scanner, Trade Setup, intraday scans, Option Selling and the NSE lists' : v === 'crypto' ? 'Crypto market: prices, heatmap, movers, ORB and options (trades 24x7)' : v === 'orderflow' ? 'F&O Order Flow: order blocks, OI build-up and sector flow for all F&O stocks' : 'Full view: every scanner, chart and tool'}>{l}</button>)}
+        {[['basic', 'Basic'], ['advanced', 'Advanced'], ['crypto', 'Crypto'], ['orderflow', 'Order Flow'], ['policy', <>Policy<span className="hide-m"> News</span></>]].map(([v, l]) => <button key={v} className={(ownMode ? v === page : mode === v) ? 'on' : ''} onClick={() => pickMode(v)}
+          title={v === 'basic' ? 'Simple view: Market Overview, Sector Heatmap, ORB Scanner, Trade Setup, intraday scans, Option Selling and the NSE lists' : v === 'crypto' ? 'Crypto market: prices, heatmap, movers, ORB and options (trades 24x7)' : v === 'orderflow' ? 'F&O Order Flow: order blocks, OI build-up and sector flow for all F&O stocks' : v === 'policy' ? 'Policy News: Cabinet, ministry, RBI and SEBI decisions by market sector' : 'Full view: every scanner, chart and tool'}>{l}</button>)}
       </div>
       <button className={'full-toggle' + (fullData ? ' on' : '')} role="switch" aria-checked={fullData} onClick={() => setFullData(f => !f)}
         title="Phones and tablets: show the full data panels (as in the first version) instead of the small cards"><i />Full data</button>
@@ -474,6 +478,7 @@ function App() {
         {INFO_IDS.includes(page) && <InfoPage id={page} />}
         {page === 'ipo' && <Ipo ipo={ipo} />}
         {page === 'fiidii' && <FiiDii />}
+        {page === 'policy' && <Policy live={live.data} />}
         {page === 'learning' && <Learning />}
         {page === 'journal' && <Journal live={live.data} />}
       </Suspense></PageBoundary>
@@ -495,7 +500,7 @@ function App() {
       <PageHowTo page={page} />  {/* Market Overview has its own (with the live 3-step check) */}
     </main>
     <InstallPrompt />  {/* phones / tablets not using the home-screen app yet */}
-    {!isCrypto && !isOF && <TabBar pages={navPages} page={page} setPage={setPage} badges={{ heatmap: selected.length || null, scanner: orbNow[0] }} />}
+    {!ownMode && <TabBar pages={navPages} page={page} setPage={setPage} badges={{ heatmap: selected.length || null, scanner: orbNow[0] }} />}
     <footer className="foot">
       <InfoLinks go={setPage} />
       <nav className="info-links" aria-label="More screeners"><a href={PATHS.unused} onClick={e => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); setPage('unused'); window.scrollTo({ top: 0 }) }}>Unused Screeners</a></nav>

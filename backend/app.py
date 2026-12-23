@@ -88,7 +88,9 @@ def _start():
     btst.start(lambda sym: index_options(sym), lambda: market_status()["label"] == "Market Open",
                lambda t, b, tag: push.send_all(t, b, tag=tag, screen="pbo"))
     import ipo_alerts
+    import policy
     from ipo import ipo_detail
+    policy.start()
     ipo_alerts.start(lambda: ipo()["upcoming"], ipo_detail, lambda: market_status()["label"] == "Market Open",
                      lambda t, b, tag: push.send_all(t, b, tag=tag, screen="ipo", ttl=3 * 3600))
 
@@ -622,6 +624,15 @@ def stock_history_api(symbols: str = ""):
     rows = yearhl.levels([{"symbol": x} for x in syms])
     y52 = {r["symbol"]: [r["y_high"], r["y_low"]] for r in rows if r.get("y_high")}
     return {**rotation.history(syms), "session": engine.session, "y52": y52}
+
+
+@app.get("/api/policy-news")
+def policy_news():
+    """Policy News: government / RBI / SEBI announcements with the sector and stocks they relate to."""
+    import policy
+
+    snap = policy.snapshot  # not cached while the first load is running, so the page fills as soon as it is ready
+    return snap() if policy._status["loading"] else swr("policy", 60, snap)
 
 
 @app.get("/api/fii-dii")

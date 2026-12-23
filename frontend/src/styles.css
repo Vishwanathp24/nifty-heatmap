@@ -2000,3 +2000,19 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
 .ol-drawer > .bias-main { margin-bottom: 4px } .ol-drawer > .bias-main .pcr-gauge { vertical-align: middle; margin-left: 6px } .ol-drawer .em-main .bias-label { color: var(--accent) }
 .ol-drawer > table { margin-bottom: 10px } .ol-drawer > p { margin: 0 0 8px } .ol-drawer .em-main { background: var(--panel-2); border-color: var(--border) }
 @media (max-width: 600px) { .ol-drawer > table.compact td, .ol-drawer > table.compact th { padding-left: 4px; padding-right: 4px; font-size: 11.5px } }
+/* Policy News */
+.pn-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px } .pn-bar select, .pn-bar input { height: 32px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--ink); padding: 0 10px; font: inherit; font-size: 13px } .pn-bar input { flex: 1 1 200px; min-width: 0; max-width: 320px }
+.pn-warn { margin-bottom: 8px }
+.pn-day { display: grid; grid-template-columns: 92px 1fr; gap: 14px; border-top: 1px solid var(--border); padding: 12px 0 }
+.pn-date b { display: block; font-size: 15px } .pn-date span { font-size: 12px; color: var(--muted) }
+.pn-list { display: grid; gap: 14px; min-width: 0 } .pn-item { display: grid; gap: 4px; min-width: 0 } .pn-item + .pn-item { border-top: 1px dashed var(--border); padding-top: 12px }
+.pn-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px }
+.pn-type { border-radius: 6px; padding: 2px 8px; font-weight: 600; font-size: 11.5px; background: color-mix(in srgb, var(--pt, var(--muted)) 13%, transparent); color: var(--pt, var(--muted)) }
+.pn-type.cab { --pt: var(--accent) } .pn-type.ord { --pt: var(--up) } .pn-type.dut { --pt: var(--amber) } .pn-type.sch { --pt: #7c4dbd }
+.pn-sector { border: 1px solid var(--border); background: none; border-radius: 6px; padding: 1px 8px; font: inherit; font-size: 12px; color: var(--ink); cursor: pointer } .pn-sector:hover { border-color: var(--accent) } .pn-amt { font-size: 12.5px }
+.pn-title { font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--ink); text-decoration: none; overflow-wrap: anywhere } .pn-title:hover { color: var(--accent); text-decoration: underline } .pn-title .ext { font-size: 11px; margin-left: 4px; color: var(--muted) }
+.pn-stocks { display: flex; flex-wrap: wrap; gap: 5px 12px; align-items: center; font-size: 12.5px; margin-top: 2px } .pn-k { color: var(--muted); font-size: 11.5px } .pn-stock { white-space: nowrap } .pn-star { color: var(--amber); margin-right: 2px }
+.pn-more { display: block; margin: 6px auto 0 } .pn-sec tr.click { cursor: pointer } .pn-sec .pn-last { white-space: normal; min-width: 180px } .link-btn { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left }
+@media (max-width: 640px) { .pn-day { grid-template-columns: 1fr; gap: 8px } .pn-date { display: flex; gap: 8px; align-items: baseline } .pn-title { font-size: 14px } .pn-bar input { max-width: none } .pn-bar select { flex: 1 1 130px; min-width: 0 } }
+/* Phones: five mode buttons fill the row, so "Full data" sits beside the site name */
+@media (max-width: 600px) { .tab-app .hdr-brand { order: -2; width: auto; flex: 1 1 auto; text-align: left } .tab-app .full-toggle { order: -1; margin-left: auto } .tab-app .mode-switch { flex: 1 1 100% } .tab-app .mode-switch button { flex: 1 1 auto } }
