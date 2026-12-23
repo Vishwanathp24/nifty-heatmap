@@ -202,7 +202,7 @@ const GUIDES = {
       ['🟡', 'Neutral / Watch', 'Rule changes, plans and figures where the effect on a company is not clear. Most news is here.'],
       ['📈', 'Stocks', 'Companies that work in that area. L, M and S mean large, mid and small cap from the NSE lists (Nifty 100, Midcap 150, Smallcap 250). F&O means it has futures and options. The % is the change today. A star means the headline names the company.'],
       ['🧭', 'Starts with Market Bias', 'When you open the page it picks Bullish, Bearish or Neutral to match the Market Bias card at that moment. If there is no such news it shows All. Pick another tab any time; your choice stays until you reload.'],
-      ['🔎', 'Size filter', 'Large, Mid or Small shows only news with a company of that size, and only those companies.'],
+      ['🔎', 'Size and F&O filter', 'Large, Mid or Small shows only news with a company of that size, and only those companies. F&O does the same for stocks with futures and options.'],
       ['📚', 'By sector', 'Counts the announcements for each sector, so you can see where the government has been busy. Click a sector to read its news.'],
       ['⏱️', 'Updates', 'The official sites are checked every 15 minutes. News is kept for 90 days.'],
     ],

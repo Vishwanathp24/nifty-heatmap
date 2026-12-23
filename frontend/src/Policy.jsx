@@ -10,7 +10,8 @@ const PERIODS = [{ value: 7, label: '7 days' }, { value: 30, label: '30 days' },
 const TONES = [{ value: '', label: 'All' }, { value: 'pos', label: 'Bullish' }, { value: 'neg', label: 'Bearish' }, { value: 'watch', label: 'Neutral' }]
 const TONE = Object.fromEntries(TONES.map(e => [e.value, e.label]))
 const EFFECT = { pos: 'May benefit', neg: 'May be hurt', watch: 'Watch' }
-const CAPS = [{ value: '', label: 'All caps' }, { value: 'L', label: 'Large' }, { value: 'M', label: 'Mid' }, { value: 'S', label: 'Small' }]
+const CAPS = [{ value: '', label: 'All caps' }, { value: 'L', label: 'Large' }, { value: 'M', label: 'Mid' }, { value: 'S', label: 'Small' }, { value: 'F', label: 'F&O', title: 'Only stocks with futures and options' }]
+const fits = (s, cap) => !!s && (!cap || (cap === 'F' ? !!s.fo : s.cap === cap))
 const CAP = { L: 'Large cap (Nifty 100)', M: 'Mid cap (Nifty Midcap 150)', S: 'Small cap (Nifty Smallcap 250)' }
 const SOURCE = { PIB: 'Press Information Bureau', RBI: 'Reserve Bank of India', SEBI: 'SEBI' }
 const badge = i => i.src !== 'PIB' ? 'Regulator' : i.type === 'Cabinet' ? 'Cabinet' : 'Ministry'
@@ -23,7 +24,7 @@ const dShort = iso => day(iso).toLocaleDateString('en-GB', { day: '2-digit', mon
 
 function Stocks({ it, bySym, cap }) {
   const [all, setAll] = useState(false)
-  const list = it.stocks.filter(s => bySym[s] && (!cap || bySym[s].cap === cap))
+  const list = it.stocks.filter(s => fits(bySym[s], cap))
   const shown = all ? list : list.slice(0, SHOW)
   return <div className={'pn-grp ' + it.effect}><div className="pn-lab">{EFFECT[it.effect]}</div>
     <div className="pn-body"><div className="pn-why">{it.why}</div>
@@ -78,7 +79,7 @@ export default function Policy({ live }) {
     return Object.values(m).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name))
   }, [inPeriod])
   const needle = q.trim().toLowerCase()
-  const rows = inPeriod.filter(i => (!type || i.type === type) && (!sector || i.sector === sector) && (!effect || i.effect === effect) && (!cap || i.stocks.some(s => bySym[s]?.cap === cap))
+  const rows = inPeriod.filter(i => (!type || i.type === type) && (!sector || i.sector === sector) && (!effect || i.effect === effect) && (!cap || i.stocks.some(s => fits(bySym[s], cap)))
     && (!needle || (i.title + ' ' + i.agency + ' ' + i.sector + ' ' + i.stocks.map(s => s + ' ' + (bySym[s]?.company || '')).join(' ') + ' ' + (i.summary || '')).toLowerCase().includes(needle)))
   const move = index => { const v = index && idx[index]?.quote?.pct_prev; return isNum(v) ? <Pct v={v} /> : null }
   const filtered = type || sector || effect || cap || q
