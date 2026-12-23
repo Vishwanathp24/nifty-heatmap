@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { Empty, Pct, Section, Seg, StockLink } from './components.jsx'
 import { PageNote } from './guides.jsx'
 import { api, isNum, istTime, usePoll, useSessionState } from './lib.js'
@@ -48,10 +48,7 @@ export default function Policy({ live }) {
   const [period, setPeriod] = useSessionState('policy.period', 7)
   const [type, setType] = useSessionState('policy.type', '')
   const [sector, setSector] = useSessionState('policy.sector', '')
-  const [picked, setPicked] = useSessionState('policy.effect', null)  // null until the first choice, made from Market Bias
-  const [auto, setAuto] = useSessionState('policy.auto', '')           // why that first choice was made, until the user picks
-  const effect = picked || ''
-  const setEffect = v => { setPicked(v); setAuto('') }
+  const [effect, setEffect] = useSessionState('policy.effect', '')
   const [cap, setCap] = useSessionState('policy.cap', '')
   const [q, setQ] = useState('')
   const [limit, setLimit] = useState(PAGE)
@@ -64,14 +61,6 @@ export default function Policy({ live }) {
   }, [live, d])
   const idx = useMemo(() => Object.fromEntries((live?.sectors || []).map(s => [s.symbol, s])), [live])
   const inPeriod = useMemo(() => (d?.items || []).filter(i => i.date > isoDaysAgo(period)), [d, period])
-  // Open on the news that matches Market Bias. Chosen once, so the list does not switch under the reader.
-  const bias = live?.bias?.label
-  useEffect(() => {
-    if (picked !== null || !bias || !inPeriod.length) return
-    const tone = { BULLISH: 'pos', BEARISH: 'neg' }[bias] || 'watch', has = inPeriod.some(i => i.effect === tone)
-    setPicked(has ? tone : '')
-    setAuto(has ? `showing ${TONE[tone]} to match Market Bias` : `Market Bias is ${TONE[tone]}, but there is no ${TONE[tone]} news in this period, so all is shown`)
-  }, [picked, bias, inPeriod])
   const types = useMemo(() => [...new Set(inPeriod.map(i => i.type))].sort(), [inPeriod])
   const sectors = useMemo(() => {
     const m = {}
@@ -88,7 +77,7 @@ export default function Policy({ live }) {
   return <div className="policy">
     <div className="page-title"><h1>Policy News</h1>
       <span className="muted small">Cabinet, ministries, RBI and SEBI · official releases{d?.checked_at && <> · checked {istTime(d.checked_at)} IST</>}</span></div>
-    <Section title={view === 'news' ? 'Announcements' : 'By Sector'} subtitle={d ? `${rows.length} of ${inPeriod.length} announcements in the last ${period} days${view === 'news' && auto ? ' · ' + auto : ''}` : 'Loading…'}
+    <Section title={view === 'news' ? 'Announcements' : 'By Sector'} subtitle={d ? `${rows.length} of ${inPeriod.length} announcements in the last ${period} days` : 'Loading…'}
       right={<Seg options={[{ value: 'news', label: 'Latest' }, { value: 'sectors', label: 'By sector' }]} value={view} onChange={setView} />}>
       <div className="pn-bar">
         <Seg options={PERIODS} value={period} onChange={v => { setPeriod(v); setLimit(PAGE) }} />
