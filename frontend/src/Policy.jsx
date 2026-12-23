@@ -44,7 +44,7 @@ export default function Policy({ live }) {
   const [loaded, setLoaded] = useState(false)
   const res = usePoll(() => api('/api/policy-news').then(d => { if (!d.loading) setLoaded(true); return d }), loaded ? 300000 : 4000, [loaded])
   const [view, setView] = useSessionState('policy.view', 'news')
-  const [period, setPeriod] = useSessionState('policy.period', 30)
+  const [period, setPeriod] = useSessionState('policy.period', 7)
   const [type, setType] = useSessionState('policy.type', '')
   const [sector, setSector] = useSessionState('policy.sector', '')
   const [picked, setPicked] = useSessionState('policy.effect', null)  // null until the first choice, made from Market Bias
