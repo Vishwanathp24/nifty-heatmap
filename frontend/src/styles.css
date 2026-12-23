@@ -1988,3 +1988,6 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
 .iorb-sig, .iorb-state { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 @media (max-width: 700px) { .iorb-main { table-layout: auto; width: auto } .iorb-cell { min-width: 140px } }
 .iorb-oi .iorb-tbl td, .iorb-oi .iorb-tbl th { padding: 7px 8px; white-space: nowrap }
+/* Unused Screeners: 14 tabs wrap onto rows on wider screens (phones keep their two-column grid) */
+@media (min-width: 701px) { .scan-tabs.many { display: flex; flex-wrap: wrap; overflow: visible; width: auto; height: auto } .scan-tabs.many button { flex: 0 0 auto; white-space: nowrap; border-bottom: 1px solid var(--line, #dfe3ea) } }
+@media (max-width: 700px) { .orb-switch.learn-cats.scan-tabs.many button:last-child:nth-child(even) { grid-column: auto } }  /* 14 tabs: no gap before the last one */

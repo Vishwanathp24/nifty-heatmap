@@ -181,7 +181,7 @@ async function pushSubscribe() {
   } catch { return false }
 }
 // Screener alerts (🔔 Screeners menu): which screeners send a push when a new stock appears.
-const SCREEN_ALERTS = [['pbo', 'Premium Breakout (Nifty / Bank Nifty: each snapshot + triggers)'], ['orb', 'ORB Scanner (5 / 15 / 30 min, 1 hour)'], ['iorb', 'Index ORB (Nifty, Bank Nifty, Sensex)'], ['nse', 'NSE: Change in OI, Volume Gainers, Gainers / Losers'], ['setup', 'Trade Setup (6 of 8 or more)'], ['trend', 'Trending Stocks'], ['unused', 'Unused Screeners: Common Stocks, Candlestick, Volume Spike, BTST, EMA 9/21 + RSI'], ['ipo', '🟢 Strong on checklist: reminder every 3 hours while you can apply']]
+const SCREEN_ALERTS = [['pbo', 'Premium Breakout (Nifty / Bank Nifty: each snapshot + triggers)'], ['orb', 'ORB Scanner (5 / 15 / 30 min, 1 hour)'], ['iorb', 'Index ORB (Nifty, Bank Nifty, Sensex)'], ['nse', 'NSE: Change in OI, Volume Gainers, Gainers / Losers'], ['setup', 'Trade Setup (6 of 8 or more)'], ['trend', 'Trending Stocks'], ['unused', 'Unused Screeners: Common Stocks, Candlestick, Volume Spike, BTST, EMA 9/21 + RSI'], ['ipo', '🟢 Strong on checklist: one alert as soon as it is Strong (from day 1), then every 3 hours on the last 2 days to apply']]
 async function pushSub() {
   const reg = await navigator.serviceWorker.ready
   const { key } = await api('/api/push/key')

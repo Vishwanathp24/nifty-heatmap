@@ -40,6 +40,58 @@ const SCANS = {
       { k: 'hrsi', label: '1H RSI', title: '1-hour RSI(14) < 40', val: r => r.hourly?.rsi, fmt: v => fmtNum(v, 1), pass: r => lt(r.hourly?.rsi, 40) },
     ],
   },
+  // 5-min momentum screens (Chartink style). [0] = latest 5-min candle, still forming in market hours.
+  m5bull: {
+    title: '5 Min Momentum (Bullish)', universe: 'fo', tone: 'up',
+    about: 'F&O stocks up 2% or more on the day, with the latest 5-minute candle on 1.5× the average volume of the 20 before it, above VWAP, EMA 5 > EMA 9 > EMA 15, and RSI between 55 and 75.',
+    conds: [
+      { k: 'day', label: 'Day +2%', title: 'Daily close > 1 day ago close × 1.02 (up 2% or more today)', val: r => r.pct_prev, fmt: v => isNum(v) ? (v > 0 ? '+' : '') + v.toFixed(2) + '%' : '—', pass: r => gt(r.pct_prev, 2) },
+      { k: 'vol', label: 'Vol × 20 avg', title: '5-min volume > SMA(volume, 20) of the previous 20 candles × 1.5', val: r => r.m5?.vol_sma20 ? r.m5.vol / r.m5.vol_sma20 : null, fmt: v => isNum(v) ? v.toFixed(2) + '×' : '—', pass: r => gt(r.m5?.vol, r.m5?.vol_sma20 * 1.5) },
+      { k: 'vwap', label: 'VWAP', title: '5-min close > VWAP', val: r => r.m5?.vwap, pass: r => gt(r.m5?.close, r.m5?.vwap) },
+      { k: 'e59', label: 'EMA 5 > 9', title: '5-min EMA(5) > EMA(9)', val: r => r.m5?.ema5, pass: r => gt(r.m5?.ema5, r.m5?.ema9) },
+      { k: 'e915', label: 'EMA 9 > 15', title: '5-min EMA(9) > EMA(15)', val: r => r.m5?.ema9, pass: r => gt(r.m5?.ema9, r.m5?.ema15) },
+      { k: 'rsi', label: 'RSI 55–75', title: '5-min RSI(14) > 55 and < 75', val: r => r.m5?.rsi, fmt: v => fmtNum(v, 1), pass: r => gt(r.m5?.rsi, 55) && lt(r.m5?.rsi, 75) },
+    ],
+  },
+  m5bear: {
+    title: '5 Min Momentum (Bearish)', universe: 'fo', tone: 'down',
+    about: 'F&O stocks down 2% or more on the day, with the latest 5-minute candle on 1.5× the average volume of the 20 before it, below VWAP, EMA 5 < EMA 9 < EMA 15, and RSI between 25 and 45.',
+    conds: [
+      { k: 'day', label: 'Day −2%', title: 'Daily close < 1 day ago close × 0.98 (down 2% or more today)', val: r => r.pct_prev, fmt: v => isNum(v) ? (v > 0 ? '+' : '') + v.toFixed(2) + '%' : '—', pass: r => lt(r.pct_prev, -2) },
+      { k: 'vol', label: 'Vol × 20 avg', title: '5-min volume > SMA(volume, 20) of the previous 20 candles × 1.5', val: r => r.m5?.vol_sma20 ? r.m5.vol / r.m5.vol_sma20 : null, fmt: v => isNum(v) ? v.toFixed(2) + '×' : '—', pass: r => gt(r.m5?.vol, r.m5?.vol_sma20 * 1.5) },
+      { k: 'vwap', label: 'VWAP', title: '5-min close < VWAP', val: r => r.m5?.vwap, pass: r => lt(r.m5?.close, r.m5?.vwap) },
+      { k: 'e59', label: 'EMA 5 < 9', title: '5-min EMA(5) < EMA(9)', val: r => r.m5?.ema5, pass: r => lt(r.m5?.ema5, r.m5?.ema9) },
+      { k: 'e915', label: 'EMA 9 < 15', title: '5-min EMA(9) < EMA(15)', val: r => r.m5?.ema9, pass: r => lt(r.m5?.ema9, r.m5?.ema15) },
+      { k: 'rsi', label: 'RSI 25–45', title: '5-min RSI(14) < 45 and > 25', val: r => r.m5?.rsi, fmt: v => fmtNum(v, 1), pass: r => lt(r.m5?.rsi, 45) && gt(r.m5?.rsi, 25) },
+    ],
+  },
+  // 3-min VWAP pullback screens (Chartink style). [0] = latest 3-minute candle, [-1] the one before.
+  vwbull: {
+    title: 'VWAP Pullback (Bullish)', universe: 'fo', tone: 'up',
+    about: 'F&O stocks in an uptrend above VWAP that dip back to VWAP on the latest 3-minute candle and close green just above it (within 0.3%), with a hammer or bullish engulfing candle.',
+    conds: [
+      { k: 'prev', label: 'Prev > VWAP', title: '[-1] 3-min close > [-1] 3-min VWAP: the candle before was above VWAP', val: r => r.m3?.pc, pass: r => gt(r.m3?.pc, r.m3?.vwap1) },
+      { k: 'rise', label: 'VWAP rising', title: '[0] VWAP > VWAP 3 candles ago', val: r => r.m3?.vwap, pass: r => gt(r.m3?.vwap, r.m3?.vwap3) },
+      { k: 'touch', label: 'Low at VWAP', title: '[0] low ≤ VWAP × 1.001: the candle dipped to VWAP', val: r => r.m3?.l, pass: r => isNum(r.m3?.l) && isNum(r.m3?.vwap) && r.m3.l <= r.m3.vwap * 1.001 },
+      { k: 'above', label: 'Close > VWAP', title: '[0] close > VWAP', val: r => r.m3?.c, pass: r => gt(r.m3?.c, r.m3?.vwap) },
+      { k: 'green', label: 'Green candle', title: '[0] close > open', val: r => r.m3?.o, pass: r => gt(r.m3?.c, r.m3?.o) },
+      { k: 'near', label: '≤ 0.3% above', title: '[0] close ≤ VWAP × 1.003: still close to VWAP, not run away', val: r => isNum(r.m3?.c) && r.m3?.vwap ? (r.m3.c / r.m3.vwap - 1) * 100 : null, fmt: v => isNum(v) ? (v > 0 ? '+' : '') + v.toFixed(2) + '%' : '—', pass: r => isNum(r.m3?.c) && isNum(r.m3?.vwap) && r.m3.c <= r.m3.vwap * 1.003 },
+      { k: 'pat', label: 'Pattern', title: 'Hammer (open − low ≥ 2 × body, high − close ≤ body) OR bullish engulfing (previous red, open ≤ previous close, close ≥ previous open)', val: r => bullPattern(r.m3), fmt: v => v || '—', pass: r => !!bullPattern(r.m3) },
+    ],
+  },
+  vwbear: {
+    title: 'VWAP Pullback (Bearish)', universe: 'fo', tone: 'down',
+    about: 'F&O stocks in a downtrend below VWAP that bounce up to VWAP on the latest 3-minute candle and close red just below it (within 0.3%), with a shooting star or bearish engulfing candle.',
+    conds: [
+      { k: 'prev', label: 'Prev < VWAP', title: '[-1] 3-min close < [-1] 3-min VWAP: the candle before was below VWAP', val: r => r.m3?.pc, pass: r => lt(r.m3?.pc, r.m3?.vwap1) },
+      { k: 'fall', label: 'VWAP falling', title: '[0] VWAP < VWAP 3 candles ago', val: r => r.m3?.vwap, pass: r => lt(r.m3?.vwap, r.m3?.vwap3) },
+      { k: 'touch', label: 'High at VWAP', title: '[0] high ≥ VWAP × 0.999: the candle rose to VWAP', val: r => r.m3?.h, pass: r => isNum(r.m3?.h) && isNum(r.m3?.vwap) && r.m3.h >= r.m3.vwap * 0.999 },
+      { k: 'below', label: 'Close < VWAP', title: '[0] close < VWAP', val: r => r.m3?.c, pass: r => lt(r.m3?.c, r.m3?.vwap) },
+      { k: 'red', label: 'Red candle', title: '[0] close < open', val: r => r.m3?.o, pass: r => lt(r.m3?.c, r.m3?.o) },
+      { k: 'near', label: '≤ 0.3% below', title: '[0] close ≥ VWAP × 0.997: still close to VWAP', val: r => isNum(r.m3?.c) && r.m3?.vwap ? (r.m3.c / r.m3.vwap - 1) * 100 : null, fmt: v => isNum(v) ? (v > 0 ? '+' : '') + v.toFixed(2) + '%' : '—', pass: r => isNum(r.m3?.c) && isNum(r.m3?.vwap) && r.m3.c >= r.m3.vwap * 0.997 },
+      { k: 'pat', label: 'Pattern', title: 'Shooting star (high − open ≥ 2 × body, close − low ≤ body) OR bearish engulfing (previous green, open ≥ previous close, close ≤ previous open)', val: r => bearPattern(r.m3), fmt: v => v || '—', pass: r => !!bearPattern(r.m3) },
+    ],
+  },
   btst: {
     title: 'BTST Stocks', universe: 'fo', tone: 'up',
     about: 'F&O stocks (futures segment) with volume above 3× the 5-day average, daily RSI above 65, open and close above yesterday’s, and close within 15% of the 250-day high.',
@@ -67,12 +119,16 @@ function bearPattern(m) {
   if (isNum(m.po) && isNum(m.pc) && m.pc > m.po && m.o >= m.pc && m.c <= m.po) return 'Engulfing'
   return null
 }
+// Optional high-volume filter: [0] 3-min volume > SMA(volume, 20) of the 20 candles before × 1.5
+const VW_VOL = { k: 'vol', label: 'Vol × 20 avg', title: '[0] 3-min volume > SMA(volume, 20) of the previous 20 candles × 1.5', val: r => r.m3?.vol_sma20 ? r.m3.vol / r.m3.vol_sma20 : null, fmt: v => isNum(v) ? v.toFixed(2) + '×' : '—', pass: r => isNum(r.m3?.vol) && isNum(r.m3?.vol_sma20) && r.m3.vol > r.m3.vol_sma20 * 1.5 }
+SCANS.vwbullv = { ...SCANS.vwbull, conds: [...SCANS.vwbull.conds, VW_VOL] }
+SCANS.vwbearv = { ...SCANS.vwbear, conds: [...SCANS.vwbear.conds, VW_VOL] }
 
 export function scanRows(rows, id) {
   const sc = SCANS[id]
   return (rows || []).filter(r => sc.universe === 'all' || r.fo).map(r => {
     const res = sc.conds.map(c => c.pass(r))
-    return { ...r, met: res.filter(Boolean).length, res, since: r.since?.[id] || null }  // 5-min screens: the candle checked
+    return { ...r, met: res.filter(Boolean).length, res, since: id.startsWith('vw') ? r.m3?.candle || null : id.startsWith('m5') ? r.m5?.candle || null : r.since?.[id] || null }  // 5-min screens: the candle checked
   })
 }
 
@@ -188,7 +244,7 @@ function VolumeSpike({ vol, stocks, list, setList, onPick, picked }) {
 
 const ALL_TABS = [['watch', 'My Watchlist'], ['nse', 'NSE'], ['pbo', 'Premium Breakout'], ['setup', 'Trade Setup'], ['fno', 'F&O Stocks'], ['osell', 'Option Selling'], ['trend', 'Trending Stocks']]
 // Unused Screeners page (footer link): scans moved out of the Intraday Scanner
-const UNUSED_TABS = [['common', 'Common Stocks'], ['candle', 'Candlestick'], ['chart', 'Live Chart'], ['vol', 'Volume Spike'], ['btst', 'BTST Stocks'], ['ema', 'EMA 9/21 + RSI'], ['ixsell', 'Index Option Selling'], ['iopt', 'Index Options']]
+const UNUSED_TABS = [['common', 'Common Stocks'], ['candle', 'Candlestick'], ['chart', 'Live Chart'], ['vol', 'Volume Spike'], ['btst', 'BTST Stocks'], ['ema', 'EMA 9/21 + RSI'], ['bull', 'Bullish Intraday'], ['bear', 'Bearish Intraday'], ['m5', '5 Min Momentum'], ['vwap', 'VWAP Pullback'], ['vol5', 'Volume > 5 Days'], ['t15', '15 Min Trend'], ['ixsell', 'Index Option Selling'], ['iopt', 'Index Options']]
 // Extra scanners: hidden unless "More scanners" is switched on (remembered in this browser)
 const HIDDEN_TABS = []
 const BASE_TABS = ALL_TABS.filter(([v]) => !HIDDEN_TABS.includes(v))
@@ -324,6 +380,14 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
     const sc = data ? topPass(trendRows(data.rows, settings).filter(r => settings.universe === 'all' || r.fo)).map(r => r.score) : []
     return trendMins(need).find(v => sc.some(x => x >= v)) ?? need
   }
+  // VWAP Pullback: side follows Market Bias until picked; the high-volume filter is optional (on at first)
+  const [vwManual, setVwSide] = useSessionState('vw.sideManual', null)
+  const vwSide = vwManual || (biasLabel === 'BEARISH' ? 'bear' : 'bull')
+  const [vwVol, setVwVol] = useSessionState('vw.vol', true)
+  const vwId = 'vw' + vwSide + (vwVol ? 'v' : '')
+  // 5 Min Momentum: Bullish / Bearish follows Market Bias until picked by hand
+  const [m5Manual, setM5Side] = useSessionState('m5.sideManual', null)
+  const m5Side = m5Manual || (biasLabel === 'BEARISH' ? 'bear' : 'bull')
   const [volgTop, setVolgTop] = useSessionState('volg.top', 0)  // Volume Gainers: own switch, off at first
   const [oicTop, setOicTop] = useSessionState('oic.top', 0)  // Change in OI: own switch, off at first
   const [watchTop, setWatchTop] = useSessionState('watch.top', 0)  // My Watchlist: own switch, off at first (it is your own list)
@@ -350,9 +414,11 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
     const need = trendNeed(tfs)
     const tm = trendMin()  // once, not per row
     const c = { trend: data ? topPass(trendRows(data.rows, settings).filter(r => (universe === 'all' || r.fo) && r.score >= tm)).length : null, tmin: tm }
-    for (const id of ['bull', 'bear', 'btst']) { const m = minFor(id); c[id] = data ? topPass(scanRows(data.rows, id).filter(r => r.met >= m)).length : null; c['min_' + id] = m }
+    if (unused) for (const id of ['bull', 'bear', 'btst', 'm5bull', 'm5bear', vwId]) { const m = minFor(id); c[id] = data ? topPass(scanRows(data.rows, id).filter(r => r.met >= m)).length : null; c['min_' + id] = m }
+    c.m5 = c[m5Side === 'bear' ? 'm5bear' : 'm5bull']
+    c.vwap = c[vwId]
     return c
-  }, [data, dir, tfs, rsiMin, adxMin, universe, topMap, topN, topOnly, condMin, trendMinRaw])
+  }, [data, dir, tfs, rsiMin, adxMin, universe, topMap, topN, topOnly, condMin, trendMinRaw, m5Side, vwId, unused])
   const [volList, setVolList] = useSessionState('vol.list', 'fo')
   const vol = usePoll(() => api('/api/volscan'), tab === 'vol' ? 60000 : 300000, [tab === 'vol'])
   const cp = usePoll(() => api('/api/candle-patterns'), tab === 'candle' ? 60000 : 300000, [tab === 'candle'])
@@ -369,7 +435,7 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
       {selected.length > 0 && <button className="btn sm clear-sectors" onClick={() => setSelected([])} title="Clear the sector filter (also clears the heatmap and ORB selection)">✕ Clear sectors ({selected.length})</button>}
       <button className="btn sm" onClick={clearAll} title="Reset every Intraday Scanner filter to its default (Bullish · 15 Min + 1 Hour · RSI 60 · ADX 25 · F&O · all sectors)">Clear filters</button>
       {sharedTop && <TopFilter />}{tab === 'nse' && nseTab === 'volg' && <TopFilter value={volgTop} setValue={setVolgTop} />}{tab === 'nse' && nseTab === 'oic' && <TopFilter value={oicTop} setValue={setOicTop} />}{tab === 'watch' && <TopFilter value={watchTop} setValue={setWatchTop} />}</div>
-    <div className="orb-switch learn-cats scan-tabs" role="tablist" aria-label="Scan">
+    <div className={'orb-switch learn-cats scan-tabs' + (unused ? ' many' : '')} role="tablist" aria-label="Scan">
       {TABS.map(([v, label]) => <button key={v} role="tab" aria-selected={tab === v} className={tab === v ? 'on' : ''} onClick={() => setTab(v)}>
         {label}{tabCounts[v] != null && <span className="count">{tabCounts[v]}</span>}</button>)}
       {!basic && !unused && HIDDEN_TABS.length > 0 && <button className={'scan-more' + (more ? ' on' : '')} onClick={() => setMore(m => !m)} aria-pressed={more}
@@ -378,6 +444,15 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
     </div>
     {tab === 'iopt' ? <OptionsBoard market={INDIA} bias={live?.bias} />
       : tab === 'fno' ? <FnoStocks key={'f' + resetKey} stocks={live?.stocks || []} selected={selected} bias={live?.bias} trendRows={data?.rows} />
+      : tab === 't15' ? (!data ? <Empty>{trend.error || 'Loading scan data…'}</Empty> : <Trend15 key={'t15' + resetKey} data={data} live={live} {...pp} />)
+      : tab === 'vol5' ? (!data ? <Empty>{trend.error || 'Loading scan data…'}</Empty> : <VolumeUp5 key={'v5' + resetKey} data={data} live={live} {...pp} />)
+      : tab === 'm5' ? (!data ? <Empty>{trend.error || 'Loading scan data…'}</Empty> : <>
+          <div className="toolbar"><Seg value={m5Side} onChange={setM5Side} options={[{ value: 'bull', label: 'Bullish', tone: 'up' }, { value: 'bear', label: 'Bearish', tone: 'down' }]} /></div>
+          <ConditionScan key={'m5' + m5Side + resetKey} id={'m5' + m5Side} data={data} min={counts['min_m5' + m5Side] ?? minFor('m5' + m5Side)} setMin={v => setCondMin(m => ({ ...m, ['m5' + m5Side]: v }))} {...pp} /></>)
+      : tab === 'vwap' ? (!data ? <Empty>{trend.error || 'Loading scan data…'}</Empty> : <>
+          <div className="toolbar"><Seg value={vwSide} onChange={setVwSide} options={[{ value: 'bull', label: 'Bullish (buy side)', tone: 'up' }, { value: 'bear', label: 'Bearish (sell side)', tone: 'down' }]} />
+            <label className="check-label" title="Adds: latest 3-min volume above 1.5 × the average of the 20 candles before it"><input type="checkbox" checked={vwVol} onChange={e => setVwVol(e.target.checked)} />High-volume filter</label></div>
+          <ConditionScan key={vwId + resetKey} id={vwId} data={data} min={counts['min_' + vwId] ?? minFor(vwId)} setMin={v => setCondMin(m => ({ ...m, [vwId]: v }))} {...pp} /></>)
       : tab === 'pbo' ? <PremiumBreakout />
       : tab === 'watch' ? <MyWatchlist topN={watchTop} live={live} {...pp} />
       : tab === 'nse' ? <NseTab key={'nse' + resetKey} live={live} selected={selected} bias={biasLabel} sub={nseTab} setSub={setNseTab} volgTop={volgTop} oicTop={oicTop} {...pp} />
@@ -973,6 +1048,79 @@ function OptionSelling({ data, live }) {
 
 // 15 Min Trend: every 15-minute indicator in one table. Bullish = price above VWAP, EMA 5, 9 and 21,
 // Supertrend up, DI+ above DI−, RSI above 60 and ADX above 25 (bearish = the mirror, RSI below 40).
+const T15_COLS = [['VWAP', 'vwap'], ['EMA 5', 'ema5'], ['EMA 9', 'ema9'], ['EMA 21', 'ema21']]
+function t15Checks(t, bull) {
+  const c = t.close, side = (v) => isNum(v) && (bull ? c > v : c < v)
+  return [...T15_COLS.map(([, k]) => side(t[k])), t.st_dir === (bull ? 1 : -1), bull ? gt(t.dip, t.dim) : gt(t.dim, t.dip),
+    isNum(t.rsi) && (bull ? t.rsi > 60 : t.rsi < 40), isNum(t.adx) && t.adx > 25]
+}
+function t15Since(steps, bull, need) {  // steps: [time, [close, vwap, ema5, ema9, st_dir, rsi, adx, dip, dim, ema21]]
+  let since = null
+  for (const [t, a] of steps || []) {
+    if (!a) { since = null; continue }
+    const [close, vwap, ema5, ema9, st_dir, rsi, adx, dip, dim, ema21] = a
+    const n = t15Checks({ close, vwap, ema5, ema9, ema21, st_dir, rsi, adx, dip, dim }, bull).filter(Boolean).length
+    since = n >= need ? since || t : null
+  }
+  return since
+}
+function Trend15({ data, live, onPick, picked }) {
+  const [manual, setManual] = useSessionState('t15.sideManual', null)
+  const side = manual || (sideFromBias(live?.bias) === 'bear' ? 'bear' : 'bull')
+  const [need, setNeed] = usePersistentState('t15.need8', 8)  // 8 checks (DI+ vs DI− is one check, shown in two columns)
+  const [sort, setSort] = useState({ key: 'score', dir: 'desc' })
+  const topPass = useTopPass()
+  const bull = side === 'bull'
+  const rows = useMemo(() => withLive(data.rows, live).filter(r => r.fo && r.tf15).map(r => {
+    const res = t15Checks(r.tf15, bull), score = res.filter(Boolean).length
+    return { ...r, t: r.tf15, res, score, since: score >= need ? t15Since(r.steps, bull, need) : null, rsi: r.tf15.rsi, adx: r.tf15.adx }
+  }), [data, live, bull, need])
+  const n = b => topPass(withLive(data.rows, live).filter(r => r.fo && r.tf15 && t15Checks(r.tf15, b).filter(Boolean).length >= need)).length
+  const shown = topPass(sortRows(rows.filter(r => r.score >= need), sort.key, sort.dir))
+  const sp = { sort, setSort }
+  const cell = (ok, v, d = 2) => <td className={'num ind ' + (ok ? 'pass' : 'fail')}>{fmtNum(v, d)}</td>
+  return <>
+    <div className="toolbar">
+      <Seg value={side} onChange={setManual} options={[{ value: 'bull', label: <>Bullish <span className="count">{n(true)}</span></>, tone: 'up' }, { value: 'bear', label: <>Bearish <span className="count">{n(false)}</span></>, tone: 'down' }]} />
+      {!manual && <span className="muted small">follows Market Bias ({biasNote(live?.bias)})</span>}
+      <label className="check-label">Show <select value={need} onChange={e => setNeed(Number(e.target.value))}>{[8, 7, 6].map(v => <option key={v} value={v}>{v === 8 ? 'all 8 checks' : `${v}+ of 8`}</option>)}</select></label>
+      <CopyTv symbols={shown.map(r => r.symbol)} />
+    </div>
+    <p className="muted small qualify-line"><b className={bull ? 'up' : 'down'}>{shown.length}</b> F&amp;O stocks on <b>15-minute candles</b> with price {bull ? 'above' : 'below'} VWAP, EMA 5, EMA 9 and EMA 21, Supertrend {bull ? 'up' : 'down'}, {bull ? 'DI+ above DI−' : 'DI− above DI+'}, RSI {bull ? 'above 60' : 'below 40'} and ADX above 25{need < 8 ? ` (at least ${need} of the 8)` : ''}. Green = passed.</p>
+    <div className="tbl-wrap panel trend-wrap">
+      <table className="tbl trend-tbl pickable setup-tbl">
+        <thead><tr>
+          <SortTh label="Symbol" k="symbol" {...sp} defaultDir="asc" />
+          <SortTh label="LTP" k="ltp" {...sp} num />
+          <SortTh label="Chg %" k="pct_prev" {...sp} num />
+          <SortTh label="Score" k="score" {...sp} num />
+          <SortTh label="Since" k="since" {...sp} title="When the stock's current run of passing began (close time of the first 15-minute candle today)" />
+          {T15_COLS.map(([l]) => <th key={l} className="num">{l}</th>)}
+          <th className="num">ST</th><th className="num">DI+</th><th className="num">DI−</th><SortTh label="RSI" k="rsi" {...sp} num /><SortTh label="ADX" k="adx" {...sp} num /><Y52Th />
+        </tr></thead>
+        <tbody>{shown.map(r => <tr key={r.symbol} onClick={() => onPick(r)} className={picked === r.symbol ? 'active' : undefined}>
+          <td><StockLink symbol={r.symbol} company={r.company} className="strong" /><TopTag symbol={r.symbol} /></td>
+          <td className="num">{fmtNum(r.ltp)}</td>
+          <td className={'num ' + (r.pct_prev > 0 ? 'up' : r.pct_prev < 0 ? 'down' : '')}>{isNum(r.pct_prev) ? (r.pct_prev > 0 ? '+' : '') + r.pct_prev.toFixed(2) + '%' : '—'}</td>
+          <td className={'num strong ' + (r.score === 8 ? (bull ? 'up' : 'down') : '')}>{r.score}/8</td>
+          <td className="num">{r.since ? hhmmTo12(r.since) : '—'}</td>
+          {T15_COLS.map(([, k], i) => <React.Fragment key={k}>{cell(r.res[i], r.t[k])}</React.Fragment>)}
+          <td className={'num ind ' + (r.res[4] ? 'pass' : 'fail')}>{r.t.st_dir === 1 ? '▲' : r.t.st_dir === -1 ? '▼' : '—'} {fmtNum(r.t.st)}</td>
+          {cell(r.res[5], r.t.dip, 1)}{cell(r.res[5], r.t.dim, 1)}{cell(r.res[6], r.t.rsi, 1)}{cell(r.res[7], r.t.adx, 1)}<Y52Td s={r} />
+        </tr>)}</tbody>
+      </table>
+      {!shown.length && <Empty>No F&amp;O stock passes {need === 8 ? 'all 8' : `${need}+ of the 8`} {bull ? 'bullish' : 'bearish'} 15-minute checks right now.</Empty>}
+    </div>
+    <p className="muted small">15-minute candles from Yahoo Finance (the latest is still forming); VWAP from today’s candles; Supertrend (10, 3); RSI, ADX, DI+ / DI− (14, Wilder). Condition screen, not a buy / sell signal.</p>
+  </>
+}
+
+// High Momentum (Chartink "High Momentum Stocks", F&O only): daily RSI above 50 and above each of the
+// last 3 days, MACD line above its signal, CCI(20) above 0, close above SMA 200 and EMA 200, MFI(14) above 60.
+// Chartink's "dividend > 0" needs company fundamentals the dashboard doesn't have, so it is left out.
+// The user's version adds 15-minute candle conditions: the previous 15-min candle red, the current one green
+// (high ≥ open, close ≥ open) and closing more than 1% above the previous 15-min close. Their screen also had
+// "current close < current open", which contradicts "close ≥ open" (no stock could pass), so it is left out.
 const MOM_CHECKS = [
   ['RSI', 'Daily RSI(14) above 50', d => gt(d.rsi, 50)],
   ['RSI rising', 'Daily RSI above each of the last 3 days', d => gt(d.rsi, d.rsi_max3)],
@@ -987,6 +1135,12 @@ const MOM_CHECKS = [
   ['Prev red', 'Previous 15-min candle was red (close below its open)', (d, t) => lt(t?.prev_close, t?.prev_open)],
 ]
 const MOM_N = MOM_CHECKS.length
+
+// Volume > 5 Days (Chartink): F&O stocks whose daily volume today is higher than each of the 5 sessions before.
+// Today's volume is the NSE running total, so during market hours it is still growing.
+// Momentum tab: members of NSE's Nifty200 Momentum 30 / Nifty500 Momentum 50 indices with today's move,
+// as a heatmap (as on NSE's index heatmap) and a sortable table. Index members are the stocks NSE ranks
+// highest on 6- and 12-month momentum; they change twice a year.
 const MOM_IDX = [{ value: 'm30', label: 'Nifty200 Momentum 30' }, { value: 'm50', label: 'Nifty500 Momentum 50' }]
 // NSE > Change in OI: NSE's own contract lists from its Change in OI page (top 25 contracts each, ranked by
 // change in OI), keeping only stock options and stock futures - index contracts are left out.
@@ -1557,3 +1711,57 @@ function Momentum({ live, selected, bias, head, onPick, picked }) {
     <p className="muted small">Members of NSE's momentum indices: the stocks with the strongest 6- and 12-month price momentum (risk-adjusted), reviewed every June and December. Today's move from NSE. A list of strong past performers, not a buy/sell signal.</p>
   </>
 }
+function VolumeUp5({ data, live, onPick, picked }) {
+  // Price up / Price down follows Market Bias (All when Neutral) until a side is picked by hand.
+  const [manual, setDir] = useSessionState('vol5.dirManual', null)
+  const bias = live?.bias?.label
+  const dir = manual || (bias === 'BULLISH' ? 'up' : bias === 'BEARISH' ? 'down' : 'all')
+  const [sort, setSort] = useState({ key: 'x', dir: 'desc' })
+  const topPass = useTopPass()
+  const rows = useMemo(() => withLive(data.rows, live).filter(r => r.fo && r.daily?.vol_prev5?.length === 5).map(r => {
+    const p5 = r.daily.vol_prev5, mx = Math.max(...p5), v = r.daily.vol
+    return { ...r, vol: v, max5: mx, avg5: p5.reduce((a, b) => a + b, 0) / 5, x: mx ? v / mx : null, p5, hit: isNum(v) && p5.every(p => v > p) }
+  }), [data, live])
+  const side = r => dir === 'all' || (dir === 'up' ? r.pct_prev > 0 : r.pct_prev < 0)
+  const hits = rows.filter(r => r.hit)
+  const n = k => topPass(hits.filter(r => k === 'all' || (k === 'up' ? r.pct_prev > 0 : r.pct_prev < 0))).length
+  const shown = topPass(sortRows(hits.filter(side), sort.key, sort.dir))
+  const sp = { sort, setSort }
+  return <>
+    <div className="toolbar">
+      <Seg value={dir} onChange={setDir} options={[{ value: 'all', label: <>All <span className="count">{n('all')}</span></> },
+        { value: 'up', label: <>Price up <span className="count">{n('up')}</span></>, tone: 'up' }, { value: 'down', label: <>Price down <span className="count">{n('down')}</span></>, tone: 'down' }]} />
+      <CopyTv symbols={shown.map(r => r.symbol)} />
+    </div>
+    <p className="muted small qualify-line"><b className="up">{shown.length}</b> F&amp;O stocks with <b>today’s volume higher than each of the last 5 days</b> (Daily Volume &gt; 1, 2, 3, 4 and 5 days ago). During market hours today’s volume is still growing, so more stocks join as the day goes on. Price up / down = change vs yesterday’s close.</p>
+    <div className="tbl-wrap panel trend-wrap">
+      <table className="tbl trend-tbl pickable setup-tbl">
+        <thead><tr>
+          <SortTh label="Symbol" k="symbol" {...sp} defaultDir="asc" />
+          <SortTh label="Sector" k="sector" {...sp} defaultDir="asc" />
+          <SortTh label="LTP" k="ltp" {...sp} num />
+          <SortTh label="Chg %" k="pct_prev" {...sp} num />
+          <SortTh label="Today’s volume" k="vol" {...sp} num />
+          <SortTh label="Highest of last 5" k="max5" {...sp} num title="The biggest daily volume of the 5 sessions before today" />
+          <SortTh label="× that" k="x" {...sp} num title="Today’s volume ÷ the highest of the last 5 days" />
+          <th className="num" title="Volumes of the 5 sessions before today, oldest first">Last 5 days</th>
+          <Y52Th />
+        </tr></thead>
+        <tbody>{shown.map(r => <tr key={r.symbol} onClick={() => onPick(r)} className={picked === r.symbol ? 'active' : undefined}>
+          <td><StockLink symbol={r.symbol} company={r.company} className="strong" /><TopTag symbol={r.symbol} /></td>
+          <td className="muted">{r.sector}</td>
+          <td className="num">{fmtNum(r.ltp)}</td>
+          <td className={'num ' + (r.pct_prev > 0 ? 'up' : r.pct_prev < 0 ? 'down' : '')}>{isNum(r.pct_prev) ? (r.pct_prev > 0 ? '+' : '') + r.pct_prev.toFixed(2) + '%' : '—'}</td>
+          <td className="num strong">{fmtVol(r.vol)}</td>
+          <td className="num muted">{fmtVol(r.max5)}</td>
+          <td className="num strong up">{isNum(r.x) ? r.x.toFixed(2) + '×' : '—'}</td>
+          <td className="num muted small">{r.p5.map(v => fmtVol(v)).join(' · ')}</td>
+          <Y52Td s={r} />
+        </tr>)}</tbody>
+      </table>
+      {!shown.length && <Empty>No F&amp;O stock has more volume today than on each of the last 5 days{dir !== 'all' ? (dir === 'up' ? ' with price up' : ' with price down') : ''} right now.</Empty>}
+    </div>
+    <p className="muted small">Daily volumes: Yahoo Finance history with today’s NSE volume. Rising volume shows big players are active; price up or down tells which way. Condition screen, not a buy / sell signal.</p>
+  </>
+}
+

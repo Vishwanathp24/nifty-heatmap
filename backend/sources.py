@@ -12,6 +12,8 @@ SourceError for the caller to degrade gracefully.
 """
 import csv
 import io
+import math
+import re
 import threading
 import time
 import zipfile
@@ -113,6 +115,68 @@ def _nse_time(v):
     return None
 
 
+# ---- bonus issues and share splits ----------------------------------------------------------
+# On the ex-date NSE's feeds can still carry the old previous close (Bosch, 23 Dec 2026: bonus 3:1 + split
+# Rs 10 -> 2 = 20 shares for 1, shown as -94%), and older volumes count the old, fewer shares.
+_corp = {"next": 0.0, "map": {}}
+_corp_lock = threading.Lock()
+
+
+def share_factor(subject):
+    """New shares per old share: "Bonus 3:1" -> 4, "Face Value Split ... From Rs 10/- ... To Rs 2/- ..." -> 5, else 1."""
+    s, out = subject or "", 1.0
+    m = re.search(r"bonus\D*?(\d+)\s*:\s*(\d+)", s, re.I)
+    if m and int(m[2]):
+        out *= (int(m[1]) + int(m[2])) / int(m[2])
+    if re.search(r"split|sub-?\s*division|consolidation", s, re.I):
+        m = re.search(r"from\s+r[se]\.?\s*([\d.]+).*?to\s+r[se]\.?\s*([\d.]+)", s, re.I)
+        if m and float(m[1]) and float(m[2]):
+            out *= float(m[1]) / float(m[2])
+    return out
+
+
+def corp_factors():
+    """{symbol: [(ex-date ISO, factor)]} of the last 45 days, up to today. Refreshed every 3 hours; keeps the last
+    good answer when NSE fails (retry in 10 minutes)."""
+    if time.time() >= _corp["next"] and _corp_lock.acquire(blocking=not _corp["next"]):
+        try:
+            if time.time() >= _corp["next"]:
+                _corp["next"] = time.time() + 600
+                today = datetime.now(IST).date()
+                rows = nse.get(NSE_API + f"corporates-corporateActions?index=equities&from_date={today - timedelta(days=45):%d-%m-%Y}&to_date={today:%d-%m-%Y}")
+                per = {}
+                for x in rows or []:
+                    k = share_factor(x.get("subject"))
+                    if k != 1 and x.get("symbol") and x.get("series") in ("EQ", "BE", "SM", "ST"):
+                        ex = datetime.strptime(x["exDate"], "%d-%b-%Y").date().isoformat()
+                        per.setdefault(x["symbol"], {}).setdefault(ex, {})[x["subject"]] = k  # the same action can be listed twice
+                _corp["map"] = {s: [(ex, math.prod(v.values())) for ex, v in sorted(d.items())] for s, d in per.items()}
+                midnight = datetime.combine(today + timedelta(days=1), datetime.min.time(), IST).timestamp()
+                _corp["next"] = min(time.time() + 3 * 3600, midnight + 60)
+        except (SourceError, KeyError, TypeError, ValueError, AttributeError):
+            pass
+        finally:
+            _corp_lock.release()
+    return _corp["map"]
+
+
+def adj_prev(sym, prev, ref):
+    """Previous close on today's share count. Only corrected when the old one clearly doesn't fit the price (ref:
+    today's open), so a feed that is already adjusted, or any later day, is left alone."""
+    acts = corp_factors().get(sym)
+    if not acts or not prev or not ref or prev <= 0 or ref <= 0:
+        return prev
+    ex, k = acts[-1]
+    if (datetime.now(IST).date() - date.fromisoformat(ex)).days > 5:  # the last session is at most a long weekend old
+        return prev
+    return round(prev / k, 2) if abs(math.log(prev / k / ref)) < abs(math.log(prev / ref)) else prev
+
+
+def vol_factor(sym, day, session):
+    """Multiply a raw volume of `day` by this to compare it with `session` (ISO dates)."""
+    return math.prod(k for ex, k in corp_factors().get(sym, ()) if day < ex <= session)
+
+
 def constituents(index_symbol):
     """(index_row, {symbol: quote}) for one NSE index, from the market-watch API."""
     d = nse.get(NEXT + "marketWatchApi?functionName=getIndicesData&symbol=" + quote(index_symbol)).get("data") or {}
@@ -131,6 +195,7 @@ def constituents(index_symbol):
             "prev": f(r.get("previousClose")), "volume": f(r.get("totalTradedVolume")), "ffmc": f(r.get("ffmc")),
             "updated": _nse_time(r.get("lastUpdateTime")),
         }
+        stocks[sym]["prev"] = adj_prev(sym, stocks[sym]["prev"], stocks[sym]["open"] or stocks[sym]["ltp"])
     return index_row, stocks
 
 

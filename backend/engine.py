@@ -365,7 +365,7 @@ class Engine:
     def _base_avg(self, sym, t):
         days, hist = self.baseline
         per = hist.get(sym, {})
-        vals = [v for d in days if (v := self._cum_at(per.get(d, {}), t)) is not None]
+        vals = [v * sources.vol_factor(sym, d, self.session) for d in days if (v := self._cum_at(per.get(d, {}), t)) is not None]
         return (mean(vals), len(vals)) if vals else (None, 0)
 
     def _today_cum(self, sym):
@@ -375,6 +375,9 @@ class Engine:
         """(ratio, basis) — never compares a partial day with full days."""
         if self._session_over(now):
             avg = self.dvol[1].get(sym)
+            if avg and self.dvol[0] and sources.vol_factor(sym, self.dvol[0][0], self.session) != 1:  # bonus / split inside the 5 days
+                rows = self.store.q(f"SELECT d, vol FROM dvol WHERE sym = ? AND d IN ({','.join('?' * len(self.dvol[0]))})", (sym, *self.dvol[0]))
+                avg = mean(v * sources.vol_factor(sym, d, self.session) for d, v in rows) if rows else avg
             return (round(day_volume / avg, 2) if day_volume and avg else None), "full day vs 5D avg (bhavcopy)"
         t = min(_m(now), CLOSE_MIN)
         avg, n = self._base_avg(sym, t)

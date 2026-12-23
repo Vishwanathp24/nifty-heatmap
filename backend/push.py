@@ -107,8 +107,8 @@ def subscribe(sub, bias=None, screens=None):
                          daemon=True).start()
     if "ipo" in added:
         added.remove("ipo")
-        threading.Thread(target=_send, args=(rec, "IPO reminders are on", "While an IPO rated Strong on checklist is open for bidding, "
-                                             "you'll get a reminder every 3 hours, 10 AM to 5 PM.", "nse-ipo-on"), daemon=True).start()
+        threading.Thread(target=_send, args=(rec, "IPO reminders are on", "You'll get one alert as soon as an open IPO is rated Strong on checklist, "
+                                             "then a reminder every 3 hours on its last two days, 10 AM to 5 PM.", "nse-ipo-on"), daemon=True).start()
     if added:
         threading.Thread(target=_send, args=(rec, "Screener alerts are on", "You'll get a notification when a new stock appears in: "
                                              + ", ".join(SCREENS[k] for k in added) + " (market hours).", "nse-scr-on"), daemon=True).start()

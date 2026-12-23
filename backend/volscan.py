@@ -81,12 +81,16 @@ class VolumeScan:
                     self._refresh_quotes()
                 today = now.date().isoformat()
                 todo = [s for s in self.quotes if (self.hist.get(s) or {}).get("on") != today]
+                if now.hour >= 10:  # bonus / split today: volumes fetched before Yahoo adjusted them are fetched again
+                    cut = time.time() - (now.hour - 10) * 3600 - now.minute * 60 - now.second
+                    ex_today = {s for s, a in sources.corp_factors().items() if a[-1][0] == today}
+                    todo += [s for s in ex_today if s in self.quotes and s not in todo and (self.hist.get(s) or {}).get("t", 0) < cut]
                 self.progress = {"done": len(self.quotes) - len(todo), "total": len(self.quotes)}
                 for i, s in enumerate(todo):
                     try:
                         v = _daily_volumes(s)
                         with self.lock:
-                            self.hist[s] = {"on": today, "v": v[-(DAYS + 5):]}
+                            self.hist[s] = {"on": today, "t": time.time(), "v": v[-(DAYS + 5):]}
                     except Exception:
                         pass
                     self.progress["done"] += 1

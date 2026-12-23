@@ -1,10 +1,10 @@
-"""IPO reminders: while an IPO rated 🟢 Strong on checklist is open for bidding, a push every 3 hours
-(10:00 to 17:00 IST, trading days) to the phones that ticked "IPO" in 🔔 Alerts. Stops when bidding closes
+"""IPO reminders: while an IPO rated 🟢 Strong on checklist is open: one push as soon as it is Strong
+(from day 1), then every 3 hours on the second-last and last bidding day (10:00 to 17:00 IST, trading days) to the phones that ticked "IPO" in 🔔 Alerts. Stops when bidding closes
 or the rating drops. rating() mirrors ipoRating() in frontend/src/Ipo.jsx: change both together."""
 import json
 import threading
 import time
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from store import DB_PATH
@@ -14,6 +14,15 @@ FILE = DB_PATH.parent / "ipo_alerts.json"  # {"open_day": last day the market wa
 EVERY = 3 * 3600
 START, END = "10:00", "17:00"
 CHECK = 300
+
+
+def second_last(close):
+    """ISO date of the bidding day before the last one.
+    shortcut: skips weekends only; with a holiday in between, reminders start on the last day."""
+    d = date.fromisoformat(close) - timedelta(days=1)
+    while d.weekday() > 4:
+        d -= timedelta(days=1)
+    return d.isoformat()
 
 
 def rating(d, close, today):
@@ -38,14 +47,15 @@ def message(r, d, ups, downs, today):
     name = (r.get("company") or r["symbol"]).removesuffix(" Limited")
     close = datetime.strptime(r["close"], "%Y-%m-%d").strftime("%d %b")
     parts = [f"Strong on checklist ({ups} 👍 · {downs} 👎)",
-             f"LAST DAY to apply: today, {close}" if r["close"] == today else f"Apply by {close}"]
+             f"LAST DAY to apply: today, {close}" if r["close"] == today else f"Last day to apply: tomorrow, {close}" if (date.fromisoformat(r["close"]) - date.fromisoformat(today)).days == 1 else f"Apply by {close}"]
     if r.get("price_band"):
         parts.append(r["price_band"])
     if d.get("min_investment"):
         parts.append(f"1 lot ₹{d['min_investment']:,}")
     if d.get("total_times") is not None:
         parts.append(f"subscribed {d['total_times']}x")
-    return f"🟢 IPO open: {name}", " · ".join(parts) + ". Read the prospectus first; not advice."
+    return f"🟢 IPO open: {name}", " · ".join(parts) + (
+        ". Read the prospectus first; not advice." if r["close"] == today else ". Good time to review the company: business, financials, prospectus. Not advice.")
 
 
 def tick(state, now, get_rows, get_detail, is_open, send):
@@ -64,6 +74,8 @@ def tick(state, now, get_rows, get_detail, is_open, send):
         if not sym or r.get("status") != "Open" or not r.get("open") or not r.get("close") or not r["open"] <= today <= r["close"]:
             continue
         if now.timestamp() - sent.get(sym, 0) < EVERY:
+            continue
+        if sym in sent and today < second_last(r["close"]):  # early days: one heads-up only
             continue
         try:
             d = get_detail(sym, "SME" if r.get("board") == "NSE SME" else "EQ")

@@ -744,6 +744,13 @@ def _volume_gainers_api_build():
                  "avg1w": x.get("week1AvgVolume"), "x1w": x.get("week1volChange"), "avg2w": x.get("week2AvgVolume"),
                  "x2w": x.get("week2volChange"), "ltp": x.get("ltp"), "pct": x.get("pChange"), "turnover": _lakh_cr(x.get("turnover"))}
                 for x in r.get("data") or [] if x.get("symbol") and not _is_fund(x.get("companyName"))]
+        today = datetime.now(IST).date().isoformat()
+        for x in rows:  # bonus / split today: the averages count the old, fewer shares
+            acts = sources.corp_factors().get(x["symbol"])
+            if acts and acts[-1][0] == today:
+                for a, c in (("avg1w", "x1w"), ("avg2w", "x2w")):
+                    if x[a] and x[c]:
+                        x[a], x[c] = round(x[a] * acts[-1][1]), x[c] / acts[-1][1]
         _volg.update(at=time.time(), data={"at": time.time(), "timestamp": r.get("timestamp"), "rows": rows})
         return _volg["data"]
 
@@ -775,6 +782,10 @@ def _gainers_losers_api_build():
                                        "ltp": x.get("ltp"), "pct": x.get("perChange"), "volume": _lakh_cr(x.get("trade_quantity")),
                                        "turnover": _lakh_cr(x.get("turnover")), "off_high": x.get("nearWKH"), "off_low": x.get("nearWKL")}
                                       for x in blk.get("data") or [] if x.get("symbol")]
+                    for x in out[side][key]:  # bonus / split: NSE's % uses the old previous close
+                        p = sources.adj_prev(x["symbol"], x["prev"], x["open"] or x["ltp"])
+                        if p != x["prev"] and x["ltp"]:
+                            x["prev"], x["pct"] = p, round((x["ltp"] - p) / p * 100, 2)
         except sources.SourceError as e:
             if _gl["data"]:
                 return _gl["data"]
