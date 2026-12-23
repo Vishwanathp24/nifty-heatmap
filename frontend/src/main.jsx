@@ -74,6 +74,7 @@ const TAB_SHORT = { overview: 'Overview', heatmap: 'Heatmap', scanner: 'ORB', tr
 // F&O Order Flow is a separate app (served at /orderblock/; locally on its own port, 8200). The Order Flow mode
 // shows it embedded (?embed=1) under this header, with its pages as header tabs like the scanners.
 const ORDER_FLOW_URL = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? 'http://127.0.0.1:8200/' : '/orderblock/'
+const NEWS_TABS = [['stocknews', 'Stock News'], ['policy', 'Policy News']]  // the News button of the top switch
 const OF_TABS = [['home', 'Home'], ['ob', 'Order Block'], ['list', 'All F&O stocks'], ['guide', 'How to read']]
 function OrderFlow({ tab, setTab }) {
   useEffect(() => {  // links inside the embedded app (e.g. "Open Order Block") switch its page: keep the tabs in step
@@ -367,14 +368,15 @@ function App() {
   const [mode, setMode] = useState(() => window.matchMedia('(max-width: 600px)').matches ? 'basic' : 'advanced')
   const basic = mode === 'basic'
   useEffect(() => { if (basic && !BASIC_PAGES.includes(page) && !INFO_IDS.includes(page) && page !== 'crypto' && page !== 'orderflow' && page !== 'policy' && page !== 'stocknews' && page !== 'unused') setPage('overview') }, [basic, page])
-  // Crypto, Order Flow and Policy News are choices of the top switch (beside Basic | Advanced), not menu pages.
-  const isCrypto = page === 'crypto', isOF = page === 'orderflow', isPolicy = page === 'policy' || page === 'stocknews'
-  const ownMode = isCrypto || isOF || isPolicy
+  // Crypto, Order Flow and News (Stock News | Policy News) are choices of the top switch (beside Basic | Advanced), not menu pages.
+  const isCrypto = page === 'crypto', isOF = page === 'orderflow', isNews = NEWS_TABS.some(([id]) => id === page)
+  const ownMode = isCrypto || isOF || isNews
   const [ofTab, setOfTab] = useSessionState('of.tab', 'home')
   const navPages = ownMode ? [] : (basic ? PAGES.filter(p => BASIC_PAGES.includes(p.id)) : PAGES).filter(p => p.id !== 'crypto' && p.id !== 'policy' && p.id !== 'stocknews')
   const pickMode = v => {
     if (v === 'orderflow') setOfTab('home')  // the Order Flow button always opens on its Home tab
-    if (v === 'crypto' || v === 'orderflow' || v === 'policy' || v === 'stocknews') { setPage(v); window.scrollTo({ top: 0 }); return }
+    if (v === 'news' && isNews) return
+    if (v === 'crypto' || v === 'orderflow' || v === 'news') { setPage(v === 'news' ? 'stocknews' : v); window.scrollTo({ top: 0 }); return }
     setMode(v)
     if (ownMode) { setPage('overview'); window.scrollTo({ top: 0 }) }
   }
@@ -448,8 +450,8 @@ function App() {
       <button className="hdr-brand" onClick={() => { setPage('overview'); window.scrollTo({ top: 0 }) }} title="Go to homepage (Market Overview)">
         <span>NSE Sector Heatmap</span></button>
       <div className="seg mode-switch" role="group" aria-label="Site version">
-        {[['basic', 'Basic'], ['advanced', 'Advanced'], ['crypto', 'Crypto'], ['orderflow', 'Order Flow'], ['stocknews', <><span className="hide-m">Stock </span>News</>], ['policy', <>Policy<span className="hide-m"> News</span></>]].map(([v, l]) => <button key={v} className={(ownMode ? v === page : mode === v) ? 'on' : ''} onClick={() => pickMode(v)}
-          title={v === 'basic' ? 'Simple view: Market Overview, Sector Heatmap, ORB Scanner, Trade Setup, intraday scans, Option Selling and the NSE lists' : v === 'crypto' ? 'Crypto market: prices, heatmap, movers, ORB and options (trades 24x7)' : v === 'orderflow' ? 'F&O Order Flow: order blocks, OI build-up and sector flow for all F&O stocks' : v === 'stocknews' ? 'Stock News: orders, results, deals, dividends and other company filings on NSE, usually within a minute' : v === 'policy' ? 'Policy News: Cabinet, ministry, RBI and SEBI decisions by market sector' : 'Full view: every scanner, chart and tool'}>{l}</button>)}
+        {[['basic', 'Basic'], ['advanced', 'Advanced'], ['crypto', 'Crypto'], ['orderflow', 'Order Flow'], ['news', 'News']].map(([v, l]) => <button key={v} className={(ownMode ? v === (isNews ? 'news' : page) : mode === v) ? 'on' : ''} onClick={() => pickMode(v)}
+          title={v === 'basic' ? 'Simple view: Market Overview, Sector Heatmap, ORB Scanner, Trade Setup, intraday scans, Option Selling and the NSE lists' : v === 'crypto' ? 'Crypto market: prices, heatmap, movers, ORB and options (trades 24x7)' : v === 'orderflow' ? 'F&O Order Flow: order blocks, OI build-up and sector flow for all F&O stocks' : v === 'news' ? 'News: company filings on NSE, and Cabinet, ministry, RBI and SEBI decisions' : 'Full view: every scanner, chart and tool'}>{l}</button>)}
       </div>
       <button className={'full-toggle' + (fullData ? ' on' : '')} role="switch" aria-checked={fullData} onClick={() => setFullData(f => !f)}
         title="Phones and tablets: show the full data panels (as in the first version) instead of the small cards"><i />Full data</button>
@@ -459,6 +461,7 @@ function App() {
           {p.id === 'heatmap' && selected.length ? <span className="badge">{selected.length}</span> : null}
           {p.id === 'scanner' && orbNow[0] != null ? <span className="badge" title={`Signals passing the current ${orbNow[1]} ORB filters`}>{orbNow[0]}</span> : null}
         </a>)}
+      {isNews && NEWS_TABS.map(([id, l]) => <a key={id} href={PATHS[id]} className={page === id ? 'active' : ''} onClick={e => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); setPage(id); window.scrollTo({ top: 0 }) }}>{l}</a>)}
       {isOF && OF_TABS.map(([id, l]) => <a key={id} href={PATHS.orderflow} className={ofTab === id ? 'active' : ''} onClick={e => { e.preventDefault(); setOfTab(id) }}>{l}</a>)}
       <NavMenu pages={navPages.filter(p => MENU_IDS.includes(p.id))} page={page} go={setPage} />
       </nav>
@@ -480,6 +483,8 @@ function App() {
         {INFO_IDS.includes(page) && <InfoPage id={page} />}
         {page === 'ipo' && <Ipo ipo={ipo} />}
         {page === 'fiidii' && <FiiDii />}
+        {isNews && <div className="orb-switch of-tabs-m" role="tablist" aria-label="News pages">
+          {NEWS_TABS.map(([id, l]) => <button key={id} role="tab" aria-selected={page === id} className={page === id ? 'on' : ''} onClick={() => setPage(id)}>{l}</button>)}</div>}
         {page === 'policy' && <Policy live={live.data} />}
         {page === 'stocknews' && <StockNews live={live.data} />}
         {page === 'learning' && <Learning />}
