@@ -11,6 +11,9 @@ const TONES = [{ value: '', label: 'All' }, { value: 'pos', label: 'Bullish' }, 
 const TONE = Object.fromEntries(TONES.map(e => [e.value, e.label]))
 const EFFECT = { pos: 'May benefit', neg: 'May be hurt', watch: 'Watch' }
 const CAPS = [{ value: '', label: 'All caps' }, { value: 'L', label: 'Large' }, { value: 'M', label: 'Mid' }, { value: 'S', label: 'Small' }, { value: 'F', label: 'F&O', title: 'Only stocks with futures and options' }]
+// Money, sizes and dates in bold, so the points can be scanned.
+const FACT = /((?:₹|Rs\.?|INR|US\$|USD|CAD|\$)\s*\d[\d,.]*\d*(?:[\s-]*(?:lakh|crore|billion|million|trillion)s?)*|\d[\d,.]*\s*(?:%|per ?cent|(?:lakh |thousand )?(?:crore|million tonnes|MT|LMT|MTPA|LMTPA|GWh?|MW|acres|companies|jobs))(?![a-z])|(?:\d{1,2}(?:st|nd|rd|th)? )?(?:January|February|March|April|May|June|July|August|September|October|November|December)(?: \d{1,2},)? 20\d\d)/g
+const marked = t => t.split(FACT).map((x, n) => n % 2 ? <b key={n}>{x}</b> : x)
 const fits = (s, cap) => !!s && (!cap || (cap === 'F' ? !!s.fo : s.cap === cap))
 const CAP = { L: 'Large cap (Nifty 100)', M: 'Mid cap (Nifty Midcap 150)', S: 'Small cap (Nifty Smallcap 250)' }
 const SOURCE = { PIB: 'Press Information Bureau', RBI: 'Reserve Bank of India', SEBI: 'SEBI' }
@@ -69,7 +72,7 @@ export default function Policy({ live }) {
   }, [inPeriod])
   const needle = q.trim().toLowerCase()
   const rows = inPeriod.filter(i => (!type || i.type === type) && (!sector || i.sector === sector) && (!effect || i.effect === effect) && (!cap || i.stocks.some(s => fits(bySym[s], cap)))
-    && (!needle || (i.title + ' ' + i.agency + ' ' + i.sector + ' ' + i.stocks.map(s => s + ' ' + (bySym[s]?.company || '')).join(' ') + ' ' + (i.summary || '')).toLowerCase().includes(needle)))
+    && (!needle || (i.title + ' ' + i.agency + ' ' + i.sector + ' ' + i.stocks.map(s => s + ' ' + (bySym[s]?.company || '')).join(' ') + ' ' + (i.points || []).join(' ')).toLowerCase().includes(needle)))
   const move = index => { const v = index && idx[index]?.quote?.pct_prev; return isNum(v) ? <Pct v={v} /> : null }
   const filtered = type || sector || effect || cap || q
   const clear = () => { setType(''); setSector(''); setEffect(''); setCap(''); setQ('') }
@@ -104,12 +107,13 @@ export default function Policy({ live }) {
           <div className="pn-main">
             <h3><a href={i.url} target="_blank" rel="noopener noreferrer">{i.title}</a></h3>
             <div className="pn-meta">{i.agency} · <button className="link-btn" onClick={() => setSector(i.sector)} title={`Show only ${i.sector}`}>{i.sector}</button> {move(i.index)} · {i.type}{i.amount && <> · <b>{i.amount}</b></>}</div>
-            {i.summary && <p className="pn-sum">{i.summary}</p>}
+            {i.points?.length ? <ul className="pn-pts">{i.points.map(p => <li key={p}>{marked(p)}</li>)}</ul> : i.summary && <p className="pn-sum">{i.summary}</p>}
             <Stocks it={i} bySym={bySym} cap={cap} />
-            <div className="pn-src">Source: <a href={i.url} target="_blank" rel="noopener noreferrer">{SOURCE[i.src]}</a></div></div></article>)}
+            <div className="pn-src">Source: <a href={i.url} target="_blank" rel="noopener noreferrer">{SOURCE[i.src]}</a>{i.words > 0 && ` · full text ${Math.max(1, Math.round(i.words / 220))} min read`}</div></div></article>)}
           {rows.length > limit && <button className="btn pn-more" onClick={() => setLimit(l => l + PAGE)}>Show more ({rows.length - limit})</button>}</>}
     </Section>
-    <PageNote>Headlines, times and first lines come from the official sites: Press Information Bureau (all ministries and the Cabinet), RBI and SEBI. SEBI gives only a date.
+    <PageNote>Headlines, times and key points come from the official sites: Press Information Bureau (all ministries and the Cabinet), RBI and SEBI. SEBI gives only a headline and a date.
+      The points are sentences picked from the release by word rules and sometimes shortened (…), so an important detail can be missing: read the full release before you decide.
       The sector, stocks, reason and Bullish / Bearish / Neutral tag are added automatically by matching words, so some will be wrong or missing. The tag is about the news, not the share price, and is not a buy or sell suggestion.</PageNote>
   </div>
 }

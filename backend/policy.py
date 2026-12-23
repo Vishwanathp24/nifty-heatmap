@@ -1,6 +1,6 @@
 """Policy News: official government and regulator announcements with the market sector they are about.
 Sources (public pages): PIB "All Releases" (ministries and Cabinet, one page per day), RBI press releases and
-notifications (RSS), SEBI press releases and circulars. The headline, link, posting time and first lines are kept
+notifications (RSS), SEBI press releases and circulars. The headline, link, posting time and key points are kept
 (SEBI gives a date only, so the time this server first saw the item is kept instead). A headline is shown
 when a rule in policy_rules.py matches it; the rest (tributes, visits, auctions, routine orders) is left out.
 Items are kept KEEP days in policy.json, so the list survives a restart and grows past what the feeds hold."""
@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 
 import requests
 
+import policy_points
 import policy_rules
 import sources
 from store import DB_PATH
@@ -61,23 +62,8 @@ def parse_pib(page, day):
     return out
 
 
-def lead(paras, limit=300):
-    """First full sentences of a release, up to about `limit` characters."""
-    out = ""
-    for p in paras:
-        if len(p) < 60 or not re.search(r"[.!?]$", p):  # headings, datelines, signatures
-            continue
-        for sent in re.split(r"(?<=[a-z0-9)%”\"][.!?])(?<!\bDr\.)(?<!\bMr\.)(?<!\bMrs\.)(?<!\bSmt\.)(?<!\bRs\.)(?<!\bNo\.)(?<!\bSh\.)\s+(?=[A-Z“\"])", p):
-            if out and len(out) + len(sent) > limit:
-                return out
-            out = f"{out} {sent}".strip()
-        if len(out) > limit * 0.5:
-            break
-    return out if len(out) <= limit * 1.6 else out[:limit].rsplit(" ", 1)[0] + "…"
-
-
 def pib_detail(it):
-    """Posting time and first lines of one PIB release."""
+    """Posting time, key points and length of one PIB release."""
     r = requests.get(it["url"] + "&reg=3&lang=1", headers=UA, timeout=20)
     r.raise_for_status()
     r.encoding = "utf-8"
@@ -85,16 +71,13 @@ def pib_detail(it):
     if not m:
         raise ValueError("PIB release page has no posting time")
     at = datetime.strptime(re.sub(r"\s+(?=[AP]M)", "", m[1]), "%d %b %Y %I:%M%p")
-    body = r.text.partition('id="pibReleaseBody"')[2]
-    body = re.sub(r"(?is)<(table|script|style)\b.*?</\1>", " ", body)
-    paras = [clean(x) for x in re.findall(r"(?is)<p\b[^>]*>(.*?)</p>", body)]
-    return {"time": at.strftime("%H:%M"), "summary": lead(paras)}
+    return {"time": at.strftime("%H:%M"), "pv": policy_points.VERSION, **policy_points.read(r.text.partition('id="pibReleaseBody"')[2], it["title"])}
 
 
 def _fill_details():
-    """Read each kept PIB release once. A page that fails is tried again at the next check."""
+    """Read each kept PIB release once (again when the point rules change). A page that fails is tried again at the next check."""
     with _lock:
-        todo = [dict(i) for i in _state["items"].values() if i["src"] == "PIB" and "time" not in i and policy_rules.classify(i)]
+        todo = [dict(i) for i in _state["items"].values() if i["src"] == "PIB" and i.get("pv") != policy_points.VERSION and policy_rules.classify(i)]
 
     def one(it):
         try:
@@ -147,7 +130,8 @@ def fetch_rbi(label, url):
         except (TypeError, ValueError):
             continue
         if link.startswith("https://") and "rbi.org.in" in link:
-            out.append({"id": "rbi" + link.split("?")[-1], "date": at.date().isoformat(), "time": at.strftime("%H:%M"), "src": "RBI", "agency": label, "title": clean(g("title")), "url": link})
+            out.append({"id": "rbi" + link.split("?")[-1], "date": at.date().isoformat(), "time": at.strftime("%H:%M"), "src": "RBI", "agency": label, "title": clean(g("title")), "url": link,
+                        **policy_points.read(html.unescape(g("description")), clean(g("title")), tables=True)})
     return out
 
 

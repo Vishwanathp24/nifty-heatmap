@@ -197,6 +197,7 @@ const GUIDES = {
       ['🏷️', 'Type of decision', 'Cabinet, Order / contract, Duty / trade, Price / MSP, Scheme / incentive, Regulation, Project / auction, Deal cleared or Data. Pick one to see only that kind.'],
       ['🧩', 'Sector', 'Chosen by matching words in the headline, then the ministry that wrote it. The % beside it is how that NSE sector index is moving today, when there is one.'],
       ['🕒', 'Date and time', 'When the source posted it, in Indian time. SEBI gives only a date, so new SEBI items show "seen" and the time we first saw them. Older ones show the date alone.'],
+      ['📝', 'Key points', 'Two to four sentences picked from the official release: money, size, dates and what was decided, in bold. Use them and the reading time to decide if the full release is worth opening. SEBI items have no points because only the headline is available.'],
       ['🟢', 'Bullish / May benefit', 'An order for a named company, approved spending, support for the sector, or a number that rose. The stocks work in that area: it does not mean each one gains.'],
       ['🔴', 'Bearish / May be hurt', 'Price caps, export curbs, higher rates, the end of a protective duty, or a number that fell. There may be none in a period.'],
       ['🟡', 'Neutral / Watch', 'Rule changes, plans and figures where the effect on a company is not clear. Most news is here.'],
