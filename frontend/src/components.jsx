@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react'
+import React, { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { api, fmtNum, fmtPct, isNum, tone, tvIndex, tvStock, tvSymbol } from './lib.js'
 
@@ -47,12 +47,41 @@ export const CandleIcon = () => <svg viewBox="0 0 14 14" width="13" height="13" 
   <path d="M3 2v10M7 4v8M11 1v9" stroke="currentColor" strokeWidth="1" /><rect x="1.8" y="5" width="2.4" height="4" fill="currentColor" />
   <rect x="5.8" y="6" width="2.4" height="3.5" fill="currentColor" /><rect x="9.8" y="3" width="2.4" height="4" fill="currentColor" /></svg>
 
+// Tick boxes beside stock names: tick a few and the list's Copy button copies only those.
+// One shared store. A box shows only in a table row whose symbol is in a Copy list on screen,
+// and a list's ticks are dropped when that list leaves the screen.
+const Picks = { sel: new Set(), lists: new Map(), subs: new Set(), v: 0 }
+const picksSub = f => { Picks.subs.add(f); return () => Picks.subs.delete(f) }
+const picksChanged = () => { Picks.v++; Picks.subs.forEach(f => f()) }
+export function PickBox({ symbol }) {
+  const st = useSyncExternalStore(picksSub, () => [...Picks.lists.values()].some(l => l.now.has(symbol)) ? (Picks.sel.has(symbol) ? 2 : 1) : 0)
+  if (!st) return null
+  return <label className="pick-box" onClick={stop} title={`Tick to copy only the stocks you choose: ${symbol}`}>
+    <input type="checkbox" checked={st === 2} aria-label={`Select ${symbol} to copy`}
+      onChange={() => { Picks.sel.has(symbol) ? Picks.sel.delete(symbol) : Picks.sel.add(symbol); picksChanged() }} /></label>
+}
+function usePicks(symbols) {
+  const id = useRef({}).current
+  const key = symbols.join(',')
+  useSyncExternalStore(picksSub, () => Picks.v)
+  useEffect(() => {
+    const now = new Set(symbols), was = Picks.lists.get(id)
+    Picks.lists.set(id, { now, seen: new Set([...(was?.seen || []), ...now]) }); picksChanged()
+  }, [key])
+  useEffect(() => () => {
+    const seen = Picks.lists.get(id)?.seen || []; Picks.lists.delete(id)
+    seen.forEach(s => { if (![...Picks.lists.values()].some(l => l.seen.has(s))) Picks.sel.delete(s) }); picksChanged()
+  }, [])
+  const picked = symbols.filter(s => Picks.sel.has(s))
+  return [picked, () => { symbols.forEach(s => Picks.sel.delete(s)); picksChanged() }]
+}
+
 export function StockLink({ symbol, company, children, className = '' }) {
   const openChart = useContext(StockChartCtx)
   const link = <a className={'tv-link ' + className} href={tvStock(symbol)} target="_blank" rel="noopener noreferrer"
     onClick={stop} title={(company ? company + ' · ' : '') + `Open ${tvSymbol(symbol)} on TradingView`}>{children ?? symbol}<span className="ext">↗</span></a>
-  if (!openChart) return link
-  return <span className="stock-link">{link}<button className="chart-btn" title={`Open ${symbol} in the Live Chart`} aria-label={`Live chart ${symbol}`}
+  if (!openChart) return <><PickBox symbol={symbol} />{link}</>
+  return <span className="stock-link"><PickBox symbol={symbol} />{link}<button className="chart-btn" title={`Open ${symbol} in the Live Chart`} aria-label={`Live chart ${symbol}`}
     onClick={e => { e.preventDefault(); e.stopPropagation(); openChart(symbol) }}><CandleIcon /></button></span>
 }
 
@@ -181,14 +210,17 @@ export function CopyTv({ symbols, label = 'Copy for TradingView', tv = tvSymbol 
   const [done, setDone] = useState(null)
   const [sheet, setSheet] = useState(false)
   const [copied, setCopied] = useState({})
-  const list = [...new Set(symbols)].map(tv)
+  const all = [...new Set(symbols)]
+  const [picked, clear] = usePicks(all)
+  const list = (picked.length ? picked : all).map(tv)
   const copyAll = async () => { await copyText(list.join(',')); setDone(list.length); setTimeout(() => setDone(null), 2500) }
   const copyOne = async s => { await copyText(s); setCopied(c => ({ ...c, [s]: true })) }
   const n = Object.keys(copied).filter(s => list.includes(s)).length
   return <>
     <button className="btn sm copy-tv" onClick={() => isPhone() ? (setCopied({}), setSheet(true)) : copyAll()} disabled={!list.length}
-      title="Copies the symbols shown (NSE:SYMBOL, comma-separated). In TradingView open the watchlist, click + (Add symbol), paste and press Enter. On a phone: tap each stock to copy it, then paste it in TradingView.">
-      {done != null ? `✓ Copied ${done}` : `📋 ${label}${list.length ? ` (${list.length})` : ''}`}</button>
+      title="Copies the ticked stocks, or every symbol shown when none is ticked (NSE:SYMBOL, comma-separated). In TradingView open the watchlist, click + (Add symbol), paste and press Enter. On a phone: tap each stock to copy it, then paste it in TradingView.">
+      {done != null ? `✓ Copied ${done}` : picked.length ? `📋 Copy ${picked.length} selected` : `📋 ${label}${list.length ? ` (${list.length})` : ''}`}</button>
+    {picked.length > 0 && <button className="btn sm pick-clear" onClick={clear} title="Untick all" aria-label="Untick all selected stocks">✕</button>}
     {sheet && createPortal(<div className="tv-sheet-bg" onClick={() => setSheet(false)}>
       <div className="tv-sheet" role="dialog" aria-label="Copy stocks for TradingView" onClick={e => e.stopPropagation()}>
         <div className="tv-sheet-h"><b>Tap a stock to copy it</b><button className="btn sm" onClick={() => setSheet(false)}>Done</button></div>

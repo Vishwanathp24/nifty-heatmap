@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react'
-import { AdChips, CopyTv, Drawer, Empty, move52, NEAR52_OPTS, near52, orb52, Section, Seg, SortTh } from './components.jsx'
+import { AdChips, CopyTv, PickBox, Drawer, Empty, move52, NEAR52_OPTS, near52, orb52, Section, Seg, SortTh } from './components.jsx'
 import { PageNote } from './guides.jsx'
 import { api, fmtPct, heatClass, isNum, istTime, setSessionValue, sortRows, tone as toneOf, tvCrypto, useSessionState } from './lib.js'
 import Trend, { useTrendSettings } from './Trend.jsx'
@@ -18,7 +18,7 @@ const fmtBig = v => !isNum(v) ? '—' : '$' + (v >= 1e12 ? (v / 1e12).toFixed(2)
 const pct = v => isNum(v) ? <span className={v > 0 ? 'up' : v < 0 ? 'down' : ''}>{v > 0 ? '+' : ''}{v.toFixed(2)}%</span> : '—'
 const bigPct = v => isNum(v) ? <span className={v > 0 ? 'up' : v < 0 ? 'down' : ''}>{v > 0 ? '+' : ''}{Math.abs(v) >= 1000 ? Math.round(v).toLocaleString('en-US') : v.toFixed(1)}%</span> : '—'
 const hhmm12 = t => { if (!t) return '—'; const [h, m] = t.split(':').map(Number); return `${(h + 11) % 12 + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
-const CoinLink = ({ c }) => <><a className="tv-link strong" href={tvCrypto(c.symbol)} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}
+const CoinLink = ({ c }) => <><PickBox symbol={c.symbol} /><a className="tv-link strong" href={tvCrypto(c.symbol)} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}
   title={`${c.name} · open OKX:${c.symbol}USDT on TradingView`}>{c.symbol}<span className="ext">↗</span></a> <ChartBtn symbol={c.symbol} id={c.id} /></>
 // Click a coin row / tile: details panel (like a stock's), from the Crypto page's CoinPickCtx
 const CoinPickCtx = createContext(null)

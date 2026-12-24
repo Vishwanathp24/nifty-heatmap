@@ -2025,3 +2025,10 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
 @media (max-width: 640px) { .pn-item { grid-template-columns: minmax(0, 1fr); padding: 14px 0 } .pn-rail { display: flex; flex-wrap: wrap; gap: 8px; align-items: center } .pn-rail .k, .pn-rail .k.tone { margin: 0; display: inline-block } .pn-main h3 { font-size: 15.5px } .pn-grp { grid-template-columns: minmax(0, 1fr) } .pn-bar input { max-width: none } .pn-bar select { flex: 1 1 130px; min-width: 0 } }
 /* Phones: five mode buttons fill the row, so "Full data" sits beside the site name */
 @media (max-width: 600px) { .tab-app .hdr-brand { order: -2; width: auto; flex: 1 1 auto; text-align: left } .tab-app .full-toggle { order: -1; margin-left: auto } .tab-app .mode-switch { flex: 1 1 100% } .tab-app .mode-switch button { flex: 1 1 auto } }
+
+/* Tick boxes beside stock names (copy only the chosen stocks): table rows only */
+.pick-box { display: none }
+td .pick-box { display: inline-flex; align-items: center; vertical-align: middle; padding: 4px 6px 4px 0; margin: -4px 0; cursor: pointer }
+.pick-box input { width: 14px; height: 14px; margin: 0; cursor: pointer; accent-color: var(--accent) }
+.pick-clear { margin-left: 4px }
+@media (pointer: coarse) { td .pick-box { padding: 9px 8px 9px 2px; margin: -9px 0 } .pick-box input { width: 16px; height: 16px } }
