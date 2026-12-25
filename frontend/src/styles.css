@@ -2071,3 +2071,15 @@ td .pick-box { display: inline-flex; align-items: center; vertical-align: middle
   .trend-bar > .search { order: 4; flex: 1 1 0; width: auto; min-width: 54% }
   .trend-bar > .check-label { order: 5 } .trend-bar > .min-f { order: 4; flex: 0 0 auto; white-space: nowrap }
 }
+
+/* Nifty 50 (violet) and Nifty 100 (teal) stocks: a small tag beside the name and the whole row tinted */
+.ix { display: inline-block; font-style: normal; font-size: 9.5px; font-weight: 700; line-height: 1; padding: 2px 4px; border-radius: 3px; margin-left: 5px; vertical-align: middle; white-space: nowrap; color: #fff }
+.ix50 { background: #6D3FC8 } .ix100 { background: #0B7A8A }
+.tbl tbody tr:not(.active):has(> td .ix50) { background: #EFE7FC } .tbl tbody tr:not(.active):has(> td .ix100) { background: #DDF1F4 }
+.tbl tbody tr:not(.active):has(> td .ix50):hover { background: #E3D6F9 } .tbl tbody tr:not(.active):has(> td .ix100):hover { background: #CBE8ED }
+.tbl tbody tr:has(> td .ix50) > td:first-child { box-shadow: inset 4px 0 0 #6D3FC8 } .tbl tbody tr:has(> td .ix100) > td:first-child { box-shadow: inset 4px 0 0 #0B7A8A }
+.d30 tbody tr:has(.ix50) > td:first-child { background: #EFE7FC } .d30 tbody tr:has(.ix100) > td:first-child { background: #DDF1F4 }
+.mini-row:has(.ix50) { background: #EFE7FC } .mini-row:has(.ix100) { background: #DDF1F4 }
+.sn-h i.ix { font-size: 9.5px; font-weight: 700; padding: 2px 4px; border-radius: 3px; margin-left: 5px; color: #fff } .sn-h i.ix50 { background: #6D3FC8 } .sn-h i.ix100 { background: #0B7A8A }
+.pn-chip .ix { color: #fff }
+.sn-h .stock-link, .sn-h .tv-link { white-space: normal; max-width: 100%; overflow-wrap: anywhere }  /* long company names wrap on phones */

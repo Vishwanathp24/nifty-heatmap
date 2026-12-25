@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './styles.css'
 import favicon from './icons/favicon-64.png'
 import { api, istDate, istTime, nseTs, setSessionValue, useClock, usePersistentState, useSessionState, usePoll } from './lib.js'
-import { StockChartCtx, TopMoversCtx } from './components.jsx'
+import { IndexCtx, StockChartCtx, TopMoversCtx } from './components.jsx'
 import Overview from './Overview.jsx'
 import Scanner, { DEFAULT_FILTERS, filterRows } from './Scanner.jsx'
 import { MiniCards } from './Pcr.jsx'
@@ -77,16 +77,19 @@ const ORDER_FLOW_URL = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? 'h
 const NEWS_TABS = [['stocknews', 'Stock News'], ['policy', 'Policy News']]  // the News button of the top switch
 const OF_TABS = [['home', 'Home'], ['ob', 'Order Block'], ['list', 'All F&O stocks'], ['guide', 'How to read']]
 function OrderFlow({ tab, setTab }) {
+  const frame = useRef(null), ix = React.useContext(IndexCtx)
+  const send = useCallback(() => frame.current?.contentWindow?.postMessage({ ix }, '*'), [ix])  // Nifty 50 / 100 members, for its highlights
+  useEffect(() => { send() }, [send])
   useEffect(() => {  // links inside the embedded app (e.g. "Open Order Block") switch its page: keep the tabs in step
-    const onMsg = e => { const t = e.data?.orderFlowTab; if (OF_TABS.some(([id]) => id === t)) setTab(t) }
+    const onMsg = e => { const t = e.data?.orderFlowTab; if (OF_TABS.some(([id]) => id === t)) { setTab(t); send() } }
     window.addEventListener('message', onMsg)
     return () => window.removeEventListener('message', onMsg)
-  }, [setTab])
+  }, [setTab, send])
   return <>
     <div className="orb-switch of-tabs-m" role="tablist" aria-label="Order Flow pages">
       {OF_TABS.map(([id, l]) => <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{l}</button>)}
     </div>
-    <iframe className="of-frame" src={`${ORDER_FLOW_URL}?embed=1#${tab}`} title="F&O Order Flow" />
+    <iframe ref={frame} className="of-frame" src={`${ORDER_FLOW_URL}?embed=1#${tab}`} title="F&O Order Flow" />
   </>
 }
 
@@ -430,6 +433,9 @@ function App() {
     fo.slice(-n).reverse().forEach((s, i) => { if (s.pct_prev < 0) out[s.symbol] = ['down', i + 1] })
     return { map: out, only: topOn ? 'both' : '', topOn, setTopOn, topN, setTopN }
   }, [live.data?.stocks, topOn, topN])
+  // Nifty 50 / Nifty 100 members, for the highlighted rows (rebuilt only when NSE's lists change)
+  const ixKey = (live.data?.stocks || []).filter(s => s.n50 || s.n100).map(s => s.symbol + ':' + (s.n50 ? 50 : 100)).sort().join(',')
+  const ixMap = useMemo(() => Object.fromEntries(ixKey ? ixKey.split(',').map(x => { const [s, n] = x.split(':'); return [s, +n] }) : []), [ixKey])
   const topCut = rows => topOn ? rows.filter(r => topMovers.map[r.symbol]?.[1] <= topN) : rows  // tab counts match the list shown
   const toggleSector = useCallback(sym => setSelected(s => s.includes(sym) ? s.filter(x => x !== sym) : [...s, sym]), [setSelected])
   const orbCount = orb.data?.rows ? topCut(filterRows(orb.data.rows, orbFilters, selected, orb.data)).length : null
@@ -446,7 +452,7 @@ function App() {
     setChartReq(n => n + 1); setPage('unused'); window.scrollTo({ top: 0 })
   }, [])
 
-  return <StockChartCtx.Provider value={openStockChart}><TopMoversCtx.Provider value={topMovers}><div className={'app tab-app' + (fullData ? ' full-data' : '')}>
+  return <IndexCtx.Provider value={ixMap}><StockChartCtx.Provider value={openStockChart}><TopMoversCtx.Provider value={topMovers}><div className={'app tab-app' + (fullData ? ' full-data' : '')}>
     <header className="hdr">
       <button className="hdr-brand" onClick={() => { setPage('overview'); window.scrollTo({ top: 0 }) }} title="Go to homepage (Market Overview)">
         <span>NSE Sector Heatmap</span></button>
@@ -517,7 +523,7 @@ function App() {
       Decision-support scanner — no buy/sell, target or stop-loss recommendations. Data: NSE (indices, quotes, per-minute prices, bhavcopy volumes, FII/DII, GIFT Nifty, market status), BSE (Sensex), Yahoo Finance (overseas indices, Scanner candles, opening-range fallback).
       {live.data?.source_ts && <> Latest NSE quote: {istDate(nseTs(live.data.source_ts))} {istTime(nseTs(live.data.source_ts))} IST.</>}
     </footer>
-  </div></TopMoversCtx.Provider></StockChartCtx.Provider>
+  </div></TopMoversCtx.Provider></StockChartCtx.Provider></IndexCtx.Provider>
 }
 
 createRoot(document.getElementById('root')).render(<App />)

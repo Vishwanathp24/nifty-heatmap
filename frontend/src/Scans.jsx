@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useMemo, useState } from 'react'
-import { BiasPill, CopyTv, Empty, Pct, Seg, SortTh, StockLink, TopFilter, TopMoversCtx, TopTag, topRows, useTopPass, Y52Td, Y52Th } from './components.jsx'
+import { BiasPill, CopyTv, Empty, Pct, Seg, SortTh, StockLink, TopFilter, TopMoversCtx, TopTag, topRows, useTopPass, Y52Td, Y52Th, IxTag } from './components.jsx'
 import { api, fmtNum, heatClass, fmtVol, hhmmTo12, isNum, istTime, setSessionValue, sortRows, usePersistentState, usePoll, useSessionState } from './lib.js'
 import Trend, { trendMins, trendNeed, trendRows, useTrendSettings } from './Trend.jsx'
 import { SectorMulti, StockDrawer } from './Scanner.jsx'
@@ -819,12 +819,18 @@ function TradeSetup({ data, live, onPick, picked }) {
   const orbHit = r => { const o = O[r.symbol]; return !!o && o.signal === (side === 'bull' ? 'BREAKOUT' : 'BREAKDOWN') }
   const pass = scored.filter(r => r.score >= minScore && r.lv && (!orbOnly || orbHit(r))).map(r => ({ ...r, orb: O[r.symbol], orbT: orbHit(r) ? O[r.symbol].break_time : '' }))
   const shown = topPass(sortRows(pass.map(r => ({ ...r, entry: r.lv.entry, riskPct: r.lv.riskPct })), sort.key, sort.dir))
+  // Count on the side not shown, with the same filters
+  const nOther = useMemo(() => {
+    const o = side === 'bull' ? 'bear' : 'bull', sig = o === 'bull' ? 'BREAKOUT' : 'BREAKDOWN'
+    return topPass(scored.filter(r => SETUP_CHECKS[o].filter(([, , f]) => !!f(r, m)).length >= minScore && setupLevels(r, o, Number(risk)) && (!orbOnly || O[r.symbol]?.signal === sig))).length
+  }, [scored, orbOnly, O, topPass])
+  const sideLabel = (k, word) => <>{word} <span className="count">{k === side ? shown.length : nOther}</span></>
   const sp = { sort, setSort }
   const checks = SETUP_CHECKS[side]
   const f2 = v => fmtNum(v, 2)
   return <>
     <div className="toolbar">
-      <Seg value={side} onChange={setManual} options={[{ value: 'bull', label: 'Long setups', tone: 'up' }, { value: 'bear', label: 'Short setups', tone: 'down' }]} />
+      <Seg value={side} onChange={setManual} options={[{ value: 'bull', label: sideLabel('bull', 'Long setups'), tone: 'up' }, { value: 'bear', label: sideLabel('bear', 'Short setups'), tone: 'down' }]} />
       {!manual && <span className="muted small">follows Market Bias ({biasNote(live?.bias)})</span>}
       <label className="check-label">Min score <select value={minScore} onChange={e => setMinScore(Number(e.target.value))}>{[5, 6, 7, 8].map(v => <option key={v} value={v}>{v} of 8</option>)}</select></label>
       <label className="check-label" title={`Only stocks whose price has closed ${side === 'bull' ? 'above' : 'below'} the 15-minute opening range (9:15–9:30) today, confirmed on 3-minute candles, as in the ORB Scanner`}><input type="checkbox" checked={orbOnly} onChange={e => setOrbOnly(e.target.checked)} />Only 15-min ORB {side === 'bull' ? 'breakouts' : 'breakdowns'}</label>
@@ -1698,7 +1704,7 @@ function Momentum({ live, selected, bias, head, onPick, picked }) {
     {!d ? <Empty>{res.error || 'Loading momentum index…'}</Empty>
       : view === 'heat' ? <div className="mom-grid">{shown.map(r => <button key={r.symbol} className={'mom-tile ' + heatClass(r.pct) + (picked === r.symbol ? ' selected' : '')}
           onClick={() => onPick(r)} title={`${r.company} · LTP ${fmtNum(r.ltp)} · weight ${r.weight}%`}>
-          <b>{r.symbol}</b><span>{sg(r.pct)}</span><small>{fmtNum(r.ltp)}</small></button>)}</div>
+          <b>{r.symbol}<IxTag symbol={r.symbol} /></b><span>{sg(r.pct)}</span><small>{fmtNum(r.ltp)}</small></button>)}</div>
       : <div className="tbl-wrap panel trend-wrap"><table className="tbl trend-tbl pickable">
         <thead><tr>
           <SortTh label="Symbol" k="symbol" {...sp} defaultDir="asc" />

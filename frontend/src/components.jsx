@@ -8,6 +8,13 @@ const stop = e => e.stopPropagation()
 
 // Opens a stock in Intraday Scanner -> Live Chart (provided by the app shell).
 export const StockChartCtx = createContext(null)
+// Nifty 50 / Nifty 100 members (set in main.jsx): symbol -> 50 | 100. The tag beside a stock's name also
+// colours its whole row (styles.css, tr:has(.ix)): violet = Nifty 50, teal = in Nifty 100 but not in Nifty 50.
+export const IndexCtx = createContext({})
+export function IxTag({ symbol }) {
+  const n = useContext(IndexCtx)[symbol]
+  return n ? <i className={'ix ix' + n} title={n === 50 ? 'In the Nifty 50 index' : 'In the Nifty 100 index (not in the Nifty 50)'}>N{n}</i> : null
+}
 // Today's Top 20 F&O gainers / losers (set in main.jsx): map = symbol -> ['up' | 'down', rank];
 // only = '' | 'up' | 'down', the scanner filter shared by every scanner table.
 export const TopMoversCtx = createContext({ map: {}, only: '', topOn: false, setTopOn: () => {}, topN: 20, setTopN: () => {} })
@@ -80,9 +87,9 @@ export function StockLink({ symbol, company, children, className = '' }) {
   const openChart = useContext(StockChartCtx)
   const link = <a className={'tv-link ' + className} href={tvStock(symbol)} target="_blank" rel="noopener noreferrer"
     onClick={stop} title={(company ? company + ' · ' : '') + `Open ${tvSymbol(symbol)} on TradingView`}>{children ?? symbol}<span className="ext">↗</span></a>
-  if (!openChart) return <><PickBox symbol={symbol} />{link}</>
+  if (!openChart) return <><PickBox symbol={symbol} />{link}<IxTag symbol={symbol} /></>
   return <span className="stock-link"><PickBox symbol={symbol} />{link}<button className="chart-btn" title={`Open ${symbol} in the Live Chart`} aria-label={`Live chart ${symbol}`}
-    onClick={e => { e.preventDefault(); e.stopPropagation(); openChart(symbol) }}><CandleIcon /></button></span>
+    onClick={e => { e.preventDefault(); e.stopPropagation(); openChart(symbol) }}><CandleIcon /></button><IxTag symbol={symbol} /></span>
 }
 
 export function IndexLink({ name, label, className = '' }) {
