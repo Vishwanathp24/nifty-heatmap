@@ -22,6 +22,24 @@ export function api(path, options) {
   return entry.p
 }
 
+// Replayed candles arrive as [code, RSI, ADX] (backend trend.py pack_step): each base-4 digit of `code` says how two values
+// compare (0 no value, 1 below, 2 equal, 3 above). Rebuilt here as [close, vwap, ema5, ema9, st_dir, rsi, adx, dip, dim, ema21]
+// with stand-in prices around close = 0 that compare the same way; only ever compare them, never show them.
+export function unpackStep(a) {
+  if (!a) return null
+  const [code, rsi, adx] = a
+  const d = i => { const v = (code >> (2 * i)) & 3; return v ? v - 2 : null }
+  const under = s => s === null ? null : -2 * s
+  let e9 = under(d(2))
+  const e21 = under(d(3)), order = d(4), di = d(5)
+  if (e9 !== null && e9 === e21) e9 += order
+  return [0, under(d(0)), under(d(1)), e9, d(6), rsi, adx, di, di === null ? null : 0, e21]
+}
+const unpackSteps = data => {
+  for (const r of data?.rows || data?.coins || []) if (r.steps) r.steps = r.steps.map(([t, ...tfs]) => [t, ...tfs.map(unpackStep)])
+  return data
+}
+
 async function _api(path, options) {
   let response
   try {
@@ -35,7 +53,7 @@ async function _api(path, options) {
   let data
   try { data = await response.json() } catch { throw new ApiError('Backend returned a non-JSON response (HTTP ' + response.status + ').', response.status) }
   if (!response.ok) throw new ApiError(data.detail || 'Request failed.', response.status)
-  return data
+  return path === '/api/trend' || path === '/api/crypto' ? unpackSteps(data) : data
 }
 
 // ---- TradingView ------------------------------------------------------------------

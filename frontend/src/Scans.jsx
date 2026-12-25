@@ -251,6 +251,8 @@ const UNUSED_TABS = [['common', 'Common Stocks'], ['candle', 'Candlestick'], ['c
 const HIDDEN_TABS = []
 const BASE_TABS = ALL_TABS.filter(([v]) => !HIDDEN_TABS.includes(v))
 // Basic mode: just these four scans
+// Phones: no Option Selling tab; Basic has Trending and Banking Stocks instead
+const PHONE_BASIC = ALL_TABS.filter(([v]) => ['watch', 'nse', 'pbo', 'setup', 'trend', 'bank'].includes(v))
 const BASIC_TABS = [['watch', 'My Watchlist'], ['nse', 'NSE'], ['pbo', 'Premium Breakout'], ['setup', 'Trade Setup'], ['osell', 'Option Selling']]
 
 // Live Chart: NSE stock candles (Yahoo) on 1m ... 1M with the indicator table; the stock list
@@ -345,7 +347,8 @@ export function BiasBanner({ bias, onPick }) {
 
 export default function Scans({ basic = false, unused = false, openOsell, trend: trendRaw, live, selected, setSelected, chartReq = 0, orbLists = {} }) {
   const [more, setMore] = usePersistentState('scans.more', false)  // show BTST, Index Options, Volume Spike, EMA 9/21 + RSI, Candlestick
-  const TABS = unused ? UNUSED_TABS : basic ? BASIC_TABS : more ? ALL_TABS : BASE_TABS
+  const phone = window.matchMedia('(max-width: 700px)').matches
+  const TABS = unused ? UNUSED_TABS : (basic ? (phone ? PHONE_BASIC : BASIC_TABS) : more ? ALL_TABS : BASE_TABS).filter(([v]) => !phone || v !== 'osell')
   const [tabRaw, setTab] = useSessionState(unused ? 'unused.tab' : 'scans.tab', unused ? 'common' : 'setup')  // Trade Setup is the first tab
   const tab = TABS.some(([v]) => v === tabRaw) ? tabRaw : unused ? 'common' : basic ? 'watch' : 'setup'  // a hidden tab opens the default one
   useEffect(() => { if (chartReq && unused) setTab('chart') }, [chartReq])  // chart icon clicked on a stock
@@ -399,7 +402,7 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
   // Clear filters: sectors, Trending settings, search, sort and the "all conditions only" boxes.
   const clearAll = () => {
     setSelected([])
-    setDirManual(false); base.setDir(biasLabel === 'BEARISH' ? 'bear' : 'bull'); settings.setTfs('b30'); settings.setRsiMin(60); settings.setAdxMin(25); settings.setUniverse('fo')
+    setDirManual(false); base.setDir(biasLabel === 'BEARISH' ? 'bear' : 'bull'); settings.setTfs('15'); settings.setRsiMin(60); settings.setAdxMin(25); settings.setUniverse('fo')
     setSessionValue('mom.sideManual', null); setSessionValue('oic.nselist', null); setSessionValue('vol5.dirManual', null); setSessionValue('watch.sideManual', null); setSessionValue('os.kindManual', null); setSessionValue('os.sector', ''); setM5Side(null); setVwSide(null); setVwVol(true); setOicTop(0); setVolgTop(0); setBankTop(0); setSessionValue('gl.sideManual', null)
     topCtx.setTopN?.(10); topCtx.setTopOn(true)  // back to Top 10 gainers + losers
     setCondMin({}); setTrendMin({}); setSessionValue('trend.allOnly', true)
@@ -438,10 +441,10 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
   return <div className="trend-page">
     <div className="page-title"><h1>{unused ? 'Unused Screeners' : 'Intraday Scanner'}</h1>
       <span className="muted small">Indicator and condition scans · candles from Yahoo Finance (15-min, 1-hour, daily), today’s daily candle from NSE
-        {cyc?.finished ? ` · last full pass ${istTime(cyc.finished)}` : ''}{cyc?.state === 'running' ? ` · refreshing ${cyc.done}/${cyc.total}` : ''}</span></div>
+        {cyc?.finished ? ` · last full pass ${istTime(cyc.finished)}` : ''}{cyc?.state === 'running' && cyc.finished ? ` · refreshing ${cyc.done}/${cyc.total}` : ''}{cyc?.state === 'running' && !cyc.finished && <b> · Still loading: {cyc.done} of {cyc.total} stocks so far, so the lists are short for now</b>}</span></div>
     <div className="toolbar"><SectorMulti sectors={live?.sectors || []} selected={selected} setSelected={setSelected} />
       {selected.length > 0 && <button className="btn sm clear-sectors" onClick={() => setSelected([])} title="Clear the sector filter (also clears the heatmap and ORB selection)">✕ Clear sectors ({selected.length})</button>}
-      <button className="btn sm" onClick={clearAll} title="Reset every Intraday Scanner filter to its default (Bullish · 15 Min + 30 Min · RSI 60 · ADX 25 · F&O · all sectors)">Clear filters</button>
+      <button className="btn sm" onClick={clearAll} title="Reset every Intraday Scanner filter to its default (Bullish · 15 Min only · RSI 60 · ADX 25 · F&O · all sectors)">Clear filters</button>
       {sharedTop && <TopFilter />}{tab === 'nse' && nseTab === 'volg' && <TopFilter value={volgTop} setValue={setVolgTop} />}{tab === 'nse' && nseTab === 'oic' && <TopFilter value={oicTop} setValue={setOicTop} />}{tab === 'bank' && <TopFilter value={bankTop} setValue={setBankTop} />}{tab === 'watch' && <TopFilter value={watchTop} setValue={setWatchTop} />}</div>
     <div className={'orb-switch learn-cats scan-tabs' + (unused ? ' many' : '')} role="tablist" aria-label="Scan">
       {TABS.map(([v, label]) => <button key={v} role="tab" aria-selected={tab === v} className={tab === v ? 'on' : ''} onClick={() => setTab(v)}>

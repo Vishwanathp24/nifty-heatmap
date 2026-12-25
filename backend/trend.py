@@ -14,13 +14,18 @@ NSE publishes no intraday OHLC history, so candles come from Yahoo Finance
 candle is the one still forming, so values move during the session.
 Pass/fail thresholds are applied in the browser.
 """
+import hashlib
+import json
+import pickle
 import threading
 import time
 import traceback
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from urllib.parse import quote
 
 import sources
+from store import DB_PATH
 from concurrent.futures import ThreadPoolExecutor
 
 OPEN, CLOSE = 9 * 60 + 15, 15 * 60 + 30
@@ -361,35 +366,58 @@ def scan_flags(t15, t30, d, h):
     return f
 
 
-def radar_times(c15, daily, now_min):
+def pack_step(t):
+    """One replayed candle for the page: [code, RSI, ADX]. The page only compares the prices, so `code` keeps each
+    comparison as one base-4 digit (0 no value, 1 below, 2 equal, 3 above), lowest digit first: close vs VWAP, EMA 5,
+    EMA 9, EMA 21; EMA 9 vs EMA 21; DI+ vs DI-; Supertrend direction vs 0. lib.js unpackStep is the reader."""
+    if not t:
+        return 0
+    cmp = lambda a, b: 0 if a is None or b is None else 2 + (a > b) - (a < b)
+    c, code = t["close"], 0
+    for d in (cmp(t["st_dir"], 0), cmp(t["dip"], t["dim"]), cmp(t["ema9"], t["ema21"]),
+              cmp(c, t["ema21"]), cmp(c, t["ema9"]), cmp(c, t["ema5"]), cmp(c, t["vwap"])):
+        code = code * 4 + d
+    return [code, t["rsi"], t["adx"]]
+
+
+def radar_times(c15, daily, now_min, memo=None):
     """Replay today's 15-minute candles: for each scan, the time the stock's current
     run of meeting every condition began ("on radar since"), as the close time of the
-    first qualifying candle (capped at now for the candle still forming)."""
+    first qualifying candle (capped at now for the candle still forming).
+    memo (a dict kept per stock) reuses the values of candles whose data, and all data before them, did not change."""
     if not c15:
         return {}
     day = c15[-1]["d"]
     first = next(i for i, b in enumerate(c15) if b["d"] == day)
     hist = [b for b in daily if b["d"] < day]
     since, steps = {}, []
-    pack = lambda t: [t[k] for k in STEP_KEYS] if t else None
+    pack = pack_step
+    old, new = memo or {}, {}
+    vals = lambda bars: tuple(tuple(b.values()) for b in bars)
+    key = hash((vals(c15[:first]), vals(hist)))
     for i in range(first, len(c15)):
-        part = c15[:i + 1]
-        h1 = to_hourly(part)
-        t15, t60, t30 = indicators(part), indicators(h1), indicators(to_hourly(part, 30))
-        flags = scan_flags(t15, t30, daily_metrics(with_today(hist, part)), hourly_metrics(to_hourly_clock(part)))
+        key = hash((key, vals(c15[i:i + 1])))
+        if key not in old:
+            part = c15[:i + 1]
+            t15, t60, t30 = indicators(part), indicators(to_hourly(part)), indicators(to_hourly(part, 30))
+            old[key] = (scan_flags(t15, t30, daily_metrics(with_today(hist, part)), hourly_metrics(to_hourly_clock(part))),
+                        pack(t15), pack(t60), pack(t30))
+        flags, p15, p60, p30 = new[key] = old[key]
         end = min(c15[i]["m"] + 15, now_min, CLOSE)
         hhmm = f"{end // 60:02d}:{end % 60:02d}"
-        steps.append([hhmm, pack(t15), pack(t60), pack(t30)])  # 30-min last: the page reads by position
+        steps.append([hhmm, p15, p60, p30])  # 30-min last: the page reads by position
         for k, ok in flags.items():
             if ok:
                 since.setdefault(k, hhmm)
             else:
                 since.pop(k, None)
+    if memo is not None:
+        memo.clear()
+        memo.update(new)
     since["steps"] = steps  # per-candle indicator values, so the page can time any settings
     return since
 
 
-STEP_KEYS = ("close", "vwap", "ema5", "ema9", "st_dir", "rsi", "adx", "dip", "dim", "ema21")  # new keys go at the end (the page reads by position)
 
 
 def fill_tail(c15, day_bars, session):
@@ -453,15 +481,96 @@ def today_from_minutes(session, y1m, nse_bars, ltp=None, size=15):
     return out
 
 
+# The last full pass is kept on disk, so a restart shows it at once instead of empty lists for minutes.
+# Used only by the same version of this file, and in market hours only when it is a few minutes old.
+SAVED = DB_PATH.parent / "trend_rows.json"
+HISTORY = DB_PATH.parent / "trend_history.pkl"  # candles before today + daily bars: fetched once a day, reused after a restart
+HISTORY_V = 1  # raise when the stored candle format changes
+CODE = hashlib.md5(Path(__file__).read_bytes()).hexdigest()
+
+
 class TrendScan:
     def __init__(self, engine):
         self.engine = engine
         self.lock = threading.Lock()
         self.rows = {}  # sym -> {"15": {...}, "60": {...}, "daily": {...}, "hourly": {...}, "at": epoch}
         self.daily = {}  # sym -> (fetched_on_date, [daily bars]) — history refreshed once a day
+        self.memo = {}  # sym -> values of today's closed candles (radar_times)
+        self.dirty = False  # history fetched since it was last saved
+        self.warmed = None  # date whose history was fetched before the open
         self.hist = {}  # (sym, "15") -> (session, [15-min candles before that session])
         self.cycle = {"state": "starting", "done": 0, "total": 0, "started": None, "finished": None}
         self.thread = None
+        self._restore()
+
+    def _restore(self):
+        try:
+            d = json.loads(SAVED.read_text())
+            age = time.time() - d["at"]
+            if d["code"] == CODE and age < (1200 if self._market_hours() else 4 * 86400):
+                self.rows, self.cycle["finished"] = d["rows"], d["finished"]
+        except FileNotFoundError:
+            pass
+        except Exception:
+            traceback.print_exc(limit=1)
+        try:
+            d = pickle.loads(HISTORY.read_bytes())  # our own file, written by _save
+            if d["v"] == HISTORY_V:
+                self.hist, self.daily = d["hist"], d["daily"]
+        except FileNotFoundError:
+            pass
+        except Exception:
+            traceback.print_exc(limit=1)
+
+    def _save_history(self):
+        if not self.dirty:
+            return
+        try:
+            self.dirty = False
+            tmp = HISTORY.with_suffix(".tmp")
+            tmp.write_bytes(pickle.dumps({"v": HISTORY_V, "hist": self.hist, "daily": self.daily}, protocol=5))
+            tmp.replace(HISTORY)
+        except Exception:
+            traceback.print_exc(limit=1)
+
+    def _warm(self, syms):
+        """Weekdays 8:00-9:15: fetch the candles before today, so the first pass after the open needs one request per stock."""
+        now = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
+        day, m = now.date().isoformat(), now.hour * 60 + now.minute
+        if now.weekday() > 4 or not 480 <= m < OPEN or self.warmed == day:
+            return
+        self.warmed = day
+
+        def one(s):
+            for kind, fetch in (("15", yahoo_15m), ("5", yahoo_5m)):
+                try:
+                    if (self.hist.get((s, kind, "next")) or (None,))[0] != day:
+                        self.hist[(s, kind, "next")] = (day, [b for b in fetch(s) if b["d"] < day])
+                        self.dirty = True
+                except Exception:
+                    pass  # fetched after the open instead
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            list(ex.map(one, syms))
+        self._save_history()
+
+    def _pause(self):
+        """Seconds to the next pass: 15 in market hours; else 30 minutes, but never past 8:00 or the 9:15 open on a weekday."""
+        if self._market_hours():
+            return 15
+        now = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
+        s = now.hour * 3600 + now.minute * 60 + now.second
+        waits = [t * 60 - s for t in (480, OPEN) if t * 60 > s] if now.weekday() < 5 else []
+        return max(5, min([1800, *waits]))
+
+    def _save(self):
+        try:
+            with self.lock:
+                text = json.dumps({"code": CODE, "at": time.time(), "finished": self.cycle["finished"], "rows": self.rows})
+            tmp = SAVED.with_suffix(".tmp")
+            tmp.write_text(text)
+            tmp.replace(SAVED)
+        except Exception:
+            traceback.print_exc(limit=1)
 
     def ensure_started(self):
         if self.thread is None or not self.thread.is_alive():
@@ -490,14 +599,19 @@ class TrendScan:
                 list(ex.map(lambda s: self._scan_one(s, uni), syms))
             self.cycle["state"] = "idle"
             self.cycle["finished"] = datetime.now(timezone.utc).isoformat()
-            # Continuous refresh in market hours (one pass takes about a minute); else every 30 min.
-            time.sleep(15 if self._market_hours() else 1800)
+            self._save()
+            self._save_history()
+            self._warm(syms)
+            time.sleep(self._pause())  # continuous refresh in market hours (one pass takes about a minute)
 
     def _history(self, s, kind, session, fetch):
         """Candles before today, fetched once per session (they don't change during the day)."""
         hit = self.hist.get((s, kind))
         if not hit or hit[0] != session:
-            hit = (session, [b for b in fetch(s) if b["d"] < session])
+            hit = self.hist.pop((s, kind, "next"), None)  # fetched before the open
+            if not hit or hit[0] != session:
+                hit = (session, [b for b in fetch(s) if b["d"] < session])
+            self.dirty = True
             self.hist[(s, kind)] = hit
         return hit[1]
 
@@ -525,6 +639,7 @@ class TrendScan:
             today = datetime.now(timezone.utc).date().isoformat()
             if self.daily.get(s, (None,))[0] != today:
                 self.daily[s] = (today, yahoo_daily(s))
+                self.dirty = True
             q = (self.engine.quotes or {}).get(s)
             nse_q = q if q and self.engine.session == (c15[-1]["d"] if c15 else None) else None
             d1 = with_today(self.daily[s][1], c15, nse_q)
@@ -532,7 +647,7 @@ class TrendScan:
                    "hourly": hourly_metrics(to_hourly_clock(c15)), "at": time.time()}
             now = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
             now_min = now.hour * 60 + now.minute if now.date().isoformat() == (c15[-1]["d"] if c15 else "") else CLOSE
-            row["since"] = radar_times(c15, self.daily[s][1], now_min)
+            row["since"] = radar_times(c15, self.daily[s][1], now_min, self.memo.setdefault(s, {}))
             with self.lock:
                 self.rows[s] = row
         except Exception:

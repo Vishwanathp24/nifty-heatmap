@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 
-from trend import STEP_KEYS, indicators
+from trend import indicators, pack_step
 
 OKX = "https://www.okx.com/api/v5/market/"
 CG = "https://api.coingecko.com/api/v3/"
@@ -166,7 +166,7 @@ def trend_steps(c15, h1):
         return []
     day = c15[-1]["d"]
     first = next(i for i, b in enumerate(c15) if b["d"] == day)
-    pack = lambda t: [t[k] for k in STEP_KEYS] if t else None
+    pack = pack_step
     steps = []
     for i in range(first, len(c15)):
         end_ts = c15[i]["ts"] + 15 * 60000

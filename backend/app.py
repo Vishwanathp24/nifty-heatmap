@@ -4,6 +4,9 @@ Run:  uvicorn app:app --host 127.0.0.1 --port 8100
 The built frontend (frontend/dist) is served from / when present.
 """
 import mimetypes
+import gzip
+import hashlib
+import json
 import os
 import secrets
 import threading
@@ -184,6 +187,31 @@ class Cached:
 
 _swr_store = {}
 _swr_lock = threading.Lock()
+
+
+_shared, _shared_locks = {}, {"trend": threading.Lock(), "crypto": threading.Lock()}
+
+
+def shared(key, ttl, request, build):
+    """A large response built and compressed once per ttl seconds for all visitors, with an ETag:
+    a browser that already holds the same data gets an empty 304 instead of the whole list again."""
+    with _shared_locks[key]:
+        hit = _shared.get(key)
+        if not hit or time.time() - hit["at"] >= ttl or not hit["full"]:
+            data = build()
+            text = lambda d: json.dumps(d, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
+            tag = 'W/"' + hashlib.md5(text({k: v for k, v in data.items() if k != "fetched_at"})).hexdigest() + '"'
+            if hit and hit["tag"] == tag:
+                hit["at"] = time.time()
+            else:
+                body = text(data)
+                hit = _shared[key] = {"at": time.time(), "full": bool(data.get("rows") or data.get("coins")), "tag": tag, "body": body, "gz": gzip.compress(body, 6)}
+    headers = {"ETag": hit["tag"], "Cache-Control": "private, no-cache", "Vary": "Accept-Encoding"}
+    if hit["tag"] in request.headers.get("if-none-match", ""):
+        return Response(status_code=304, headers=headers)
+    if "gzip" in request.headers.get("accept-encoding", ""):
+        return Response(hit["gz"], media_type="application/json", headers={**headers, "Content-Encoding": "gzip"})
+    return Response(hit["body"], media_type="application/json", headers=headers)
 
 
 def swr(key, ttl, build):
@@ -423,14 +451,14 @@ _crypto = None
 
 
 @app.get("/api/crypto")
-def crypto():
+def crypto(request: Request):
     """Crypto tab: top coins (OKX USDT + CoinDCX INR), categories, bias, trending, ORB."""
     global _crypto
     from crypto import CryptoData
 
     if _crypto is None:
         _crypto = CryptoData()
-    return _crypto.snapshot()
+    return shared("crypto", 5, request, _crypto.snapshot)
 
 
 _crypto_opt = None
@@ -978,9 +1006,9 @@ vol_scan = VolumeScan()
 
 
 @app.get("/api/trend")
-def trend():
+def trend(request: Request):
     """Trend Scan tab: VWAP, EMA 5/9, Supertrend, RSI, ADX/DI on 15-min and 1-hour candles."""
-    return trend_scan.snapshot()
+    return shared("trend", 10, request, trend_scan.snapshot)
 
 
 @app.get("/api/preopen")

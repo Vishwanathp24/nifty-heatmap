@@ -414,7 +414,8 @@ function App() {
   // Data for other pages is prefetched a few seconds after load, so it doesn't slow the page being opened.
   const later = (on, path) => on ? api(path) : new Promise(r => setTimeout(r, 8000)).then(() => api(path))
   const scanPage = page === 'trend' || page === 'unused'
-  const trend = usePoll(() => later(scanPage, '/api/trend'), scanPage ? 30000 : 3.6e6, [scanPage])
+  const [trendIn, setTrendIn] = useState(false)  // no stocks yet (just after a server restart): check every 4 s on the scanner
+  const trend = usePoll(() => later(scanPage, '/api/trend').then(d => { if (d.rows?.length) setTrendIn(true); return d }), !scanPage ? 3.6e6 : trendIn ? 30000 : 4000, [scanPage, trendIn])
   const crypto = usePoll(() => later(page === 'crypto', '/api/crypto'), page === 'crypto' ? 10000 : 3.6e6, [page === 'crypto'])
   const ipo = usePoll(() => later(page === 'ipo', '/api/ipo'), page === 'ipo' ? 30000 : 300000, [page === 'ipo'])
 

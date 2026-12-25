@@ -80,7 +80,7 @@ export const trendMins = need => Array.from({ length: need === 24 ? 9 : need ===
 
 export function useTrendSettings(prefix = 'trend') {
   const [dir, setDir] = useSessionState(prefix + '.dir', 'bull')
-  const [tfs, setTfs] = useSessionState(prefix + '.tfs', prefix === 'ctrend' ? 'both' : 'b30')
+  const [tfs, setTfs] = useSessionState(prefix + '.tfs', prefix === 'ctrend' ? 'both' : '15')
   const [rsiMin, setRsiMin] = useSessionState(prefix + '.rsi', 60)
   const [adxMin, setAdxMin] = useSessionState(prefix + '.adx', 25)
   const [universe, setUniverse] = useSessionState(prefix + '.universe', 'fo')

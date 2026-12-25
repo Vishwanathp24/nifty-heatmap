@@ -207,7 +207,7 @@ export function OptionOutlook({ live, onOpen, cardsOutside = false }) {  // card
       <div className="ol-sig"><b>If you plan the {S.name}</b><ul>
         <li>Expiry: <b>{o.exp}</b> ({o.days} days){o.skipped ? ` — ${o.skipped} skipped (under 5 days left: fast moves hit sellers hardest)` : ''}.</li>
         <li>Short strike {o.strikeTxt}: beyond the expected move (±{k(o.move)}) and the OI wall{o.lean === 'range' ? 's' : ''}.</li>
-        <li>Full plan with credit, max loss and exits: <button className="linkish" onClick={onOpen}>Intraday Scanner → Option Selling</button>.</li>
+        {!window.matchMedia('(max-width: 700px)').matches && <li>Full plan with credit, max loss and exits: <button className="linkish" onClick={onOpen}>Intraday Scanner → Option Selling</button>.</li>}
         {o.weekend && <li><b>Weekend gap risk:</b> a position opened now carries weekend news into Monday's open.</li>}
       </ul></div>
     </div>}
