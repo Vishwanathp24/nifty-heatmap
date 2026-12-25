@@ -1990,7 +1990,7 @@ button.blog-card { cursor: pointer } button.blog-card:hover { border-color: var(
 .iorb-oi .iorb-tbl td, .iorb-oi .iorb-tbl th { padding: 7px 8px; white-space: nowrap }
 /* Unused Screeners: 14 tabs wrap onto rows on wider screens (phones keep their two-column grid) */
 @media (min-width: 701px) { .scan-tabs.many { display: flex; flex-wrap: wrap; overflow: visible; width: auto; height: auto } .scan-tabs.many button { flex: 0 0 auto; white-space: nowrap; border-bottom: 1px solid var(--line, #dfe3ea) } }
-@media (max-width: 700px) { .orb-switch.learn-cats.scan-tabs.many button:last-child:nth-child(even) { grid-column: auto } }  /* 14 tabs: no gap before the last one */
+@media (max-width: 700px) { .orb-switch.learn-cats.scan-tabs button:last-child:nth-child(even) { grid-column: auto } }  /* even number of tabs: no gap before the last one */
 .mcard .mside .up { color: var(--up) } .mcard .mside .down { color: var(--down); margin-right: 0 } .mcard.mall .mside span > b.up { margin-right: 5px }
 @media (max-width: 1100px) { .mcard.mall .mv.mv-side { flex-wrap: wrap !important; row-gap: 1px } }
 @media (max-width: 600px) { .mcard.mall .mv.mv-side { flex-direction: column; align-items: flex-start } .mcard.mall .mside { align-items: flex-start; line-height: 1.25; margin: 0; font-size: 10px } }
@@ -2057,4 +2057,17 @@ td .pick-box { display: inline-flex; align-items: center; vertical-align: middle
   .mode-switch button { padding: 4px 7px; font-size: 11.5px }
   .hdr-status { gap: 6px }
   .hdr-auto { padding: 2px 6px; font-size: 11px }
+}
+
+/* Phones: Trending / Banking filters fill each line: side + Copy, chart, RSI + ADX (+ F&O / All), search + Min score */
+@media (max-width: 700px) {
+  .trend-bar { display: flex; flex-wrap: wrap; gap: 8px }
+  .trend-bar > * { margin: 0 }
+  .trend-bar > .seg:first-child { order: 1; flex: 1 1 auto } .trend-bar > .seg:first-child button { flex: 1 1 auto }
+  .trend-bar > .copy-tv { order: 1; flex: 1 1 auto; justify-content: center; text-align: center } .trend-bar > .pick-clear { order: 1 }
+  .trend-bar > .seg:nth-child(2) { order: 2; flex: 1 1 100% }
+  .trend-bar > .field-inline { order: 3; flex: 1 1 0; display: flex; align-items: center; gap: 6px; white-space: nowrap } .trend-bar > .field-inline select { flex: 1 1 auto; min-width: 0 }
+  .trend-bar > .seg { order: 3 }
+  .trend-bar > .search { order: 4; flex: 1 1 0; width: auto; min-width: 54% }
+  .trend-bar > .check-label { order: 5 } .trend-bar > .min-f { order: 4; flex: 0 0 auto; white-space: nowrap }
 }

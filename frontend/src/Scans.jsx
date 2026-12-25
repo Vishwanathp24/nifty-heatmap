@@ -242,7 +242,9 @@ function VolumeSpike({ vol, stocks, list, setList, onPick, picked }) {
   </>
 }
 
-const ALL_TABS = [['watch', 'My Watchlist'], ['nse', 'NSE'], ['pbo', 'Premium Breakout'], ['setup', 'Trade Setup'], ['fno', 'F&O Stocks'], ['osell', 'Option Selling'], ['trend', 'Trending Stocks']]
+const ALL_TABS = [['watch', 'My Watchlist'], ['nse', 'NSE'], ['pbo', 'Premium Breakout'], ['setup', 'Trade Setup'], ['fno', 'F&O Stocks'], ['osell', 'Option Selling'], ['trend', 'Trending Stocks'], ['bank', 'Banking Stocks']]
+// Banking Stocks: F&O banks only (NSE's bank indices, plus banks outside them, by name)
+const isBank = r => r.fo && (r.sectors.some(s => / BANK$/.test(s)) || /\bbank\b/i.test(r.company || ''))
 // Unused Screeners page (footer link): scans moved out of the Intraday Scanner
 const UNUSED_TABS = [['common', 'Common Stocks'], ['candle', 'Candlestick'], ['chart', 'Live Chart'], ['vol', 'Volume Spike'], ['btst', 'BTST Stocks'], ['ema', 'EMA 9/21 + RSI'], ['bull', 'Bullish Intraday'], ['bear', 'Bearish Intraday'], ['m5', '5 Min Momentum'], ['vwap', 'VWAP Pullback'], ['vol5', 'Volume > 5 Days'], ['t15', '15 Min Trend'], ['ixsell', 'Index Option Selling'], ['iopt', 'Index Options']]
 // Extra scanners: hidden unless "More scanners" is switched on (remembered in this browser)
@@ -363,7 +365,7 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
   const [nseRaw, setNseTab] = useSessionState('nse.tab', 'mom')
   const nseTab = nseSub(nseRaw)
   // Volume Gainers and IPO in Gain keep their own Top 10 / 20 switch (off at first), so the shared one is hidden there
-  const sharedTop = tab !== 'watch' && tab !== 'pbo' && !(tab === 'nse' && ['volg', 'ipo', 'oic'].includes(nseTab)) && !['iopt', 'ixsell', 'osell', 'chart', 'fno'].includes(tab)
+  const sharedTop = tab !== 'watch' && tab !== 'bank' && tab !== 'pbo' && !(tab === 'nse' && ['volg', 'ipo', 'oic'].includes(nseTab)) && !['iopt', 'ixsell', 'osell', 'chart', 'fno'].includes(tab)
   const [condMin, setCondMin] = useSessionState('scan.min', {})  // Bullish / Bearish Intraday, BTST: minimum conditions met (all by default)
   // Until picked by hand: the strictest score (all conditions) that has stocks, stepping down to 3 at most
   const autoMin = id => {
@@ -374,10 +376,10 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
   const minFor = id => condMin[id] ?? autoMin(id)
   // Trending Stocks: Min score per timeframe choice, the strictest with stocks until picked by hand
   const [trendMinRaw, setTrendMin] = useSessionState('trend.min', {})
-  const trendMin = (side = settings.dir) => {
+  const trendMin = (side = settings.dir, d = data, pass = topPass, key = settings.tfs) => {
     const need = trendNeed(settings.tfs)
-    if (trendMinRaw[settings.tfs] != null) return trendMinRaw[settings.tfs]
-    const sc = data ? topPass(trendRows(data.rows, { ...settings, dir: side }).filter(r => settings.universe === 'all' || r.fo)).map(r => r.score) : []
+    if (trendMinRaw[key] != null) return trendMinRaw[key]
+    const sc = d ? pass(trendRows(d.rows, { ...settings, dir: side }).filter(r => settings.universe === 'all' || r.fo)).map(r => r.score) : []
     return trendMins(need).find(v => sc.some(x => x >= v)) ?? need
   }
   // VWAP Pullback: side follows Market Bias until picked; the high-volume filter is optional (on at first)
@@ -390,6 +392,7 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
   const m5Side = m5Manual || (biasLabel === 'BEARISH' ? 'bear' : 'bull')
   const [volgTop, setVolgTop] = useSessionState('volg.top', 0)  // Volume Gainers: own switch, off at first
   const [oicTop, setOicTop] = useSessionState('oic.top', 0)  // Change in OI: own switch, off at first
+  const [bankTop, setBankTop] = useSessionState('bank.top', 0)  // Banking Stocks: own switch, off at first (few banks are in the Top 10)
   const [watchTop, setWatchTop] = useSessionState('watch.top', 0)  // My Watchlist: own switch, off at first (it is your own list)
   const [pick, setPick] = useState(null)  // stock whose details drawer is open (row click, as on the ORB Scanner)
   const pp = { onPick: r => setPick(r), picked: pick?.symbol }
@@ -397,7 +400,7 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
   const clearAll = () => {
     setSelected([])
     setDirManual(false); base.setDir(biasLabel === 'BEARISH' ? 'bear' : 'bull'); settings.setTfs('b30'); settings.setRsiMin(60); settings.setAdxMin(25); settings.setUniverse('fo')
-    setSessionValue('mom.sideManual', null); setSessionValue('oic.nselist', null); setSessionValue('vol5.dirManual', null); setSessionValue('watch.sideManual', null); setSessionValue('os.kindManual', null); setSessionValue('os.sector', ''); setM5Side(null); setVwSide(null); setVwVol(true); setOicTop(0); setVolgTop(0); setSessionValue('gl.sideManual', null)
+    setSessionValue('mom.sideManual', null); setSessionValue('oic.nselist', null); setSessionValue('vol5.dirManual', null); setSessionValue('watch.sideManual', null); setSessionValue('os.kindManual', null); setSessionValue('os.sector', ''); setM5Side(null); setVwSide(null); setVwVol(true); setOicTop(0); setVolgTop(0); setBankTop(0); setSessionValue('gl.sideManual', null)
     topCtx.setTopN?.(10); topCtx.setTopOn(true)  // back to Top 10 gainers + losers
     setCondMin({}); setTrendMin({}); setSessionValue('trend.allOnly', true)
     setResetKey(k => k + 1)  // remount the tables so search / sort / checkboxes start fresh
@@ -410,15 +413,20 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
   // Tab counts = what each list shows by default, after the sector and Top 20 filters (same as the tables)
   const topPass = useTopPass()
   const { map: topMap, topN, only: topOnly } = useContext(TopMoversCtx)
+  const bankTrend = useMemo(() => ({ ...trend, data: data && { ...data, rows: data.rows.filter(isBank) } }), [trend])
+  const bankPass = topRows(topMap, bankTop)
   const counts = useMemo(() => {
     const need = trendNeed(tfs)
     const tm = trendMin()  // once, not per row
     const c = { trend: data ? topPass(trendRows(data.rows, settings).filter(r => (universe === 'all' || r.fo) && r.score >= tm)).length : null, tmin: tm, tminOther: trendMin(dir === 'bull' ? 'bear' : 'bull') }
+    const bd = bankTrend.data
+    c.bmin = trendMin(dir, bd, bankPass, 'bank' + tfs); c.bminOther = trendMin(dir === 'bull' ? 'bear' : 'bull', bd, bankPass, 'bank' + tfs)
+    c.bank = bd ? bankPass(trendRows(bd.rows, settings).filter(r => r.score >= c.bmin)).length : null
     if (unused) for (const id of ['bull', 'bear', 'btst', 'm5bull', 'm5bear', vwId]) { const m = minFor(id); c[id] = data ? topPass(scanRows(data.rows, id).filter(r => r.met >= m)).length : null; c['min_' + id] = m }
     c.m5 = c[m5Side === 'bear' ? 'm5bear' : 'm5bull']
     c.vwap = c[vwId]
     return c
-  }, [data, dir, tfs, rsiMin, adxMin, universe, topMap, topN, topOnly, condMin, trendMinRaw, m5Side, vwId, unused])
+  }, [data, dir, tfs, rsiMin, adxMin, universe, topMap, topN, topOnly, condMin, trendMinRaw, m5Side, vwId, unused, bankTrend, bankTop])
   const [volList, setVolList] = useSessionState('vol.list', 'fo')
   const vol = usePoll(() => api('/api/volscan'), tab === 'vol' ? 60000 : 300000, [tab === 'vol'])
   const cp = usePoll(() => api('/api/candle-patterns'), tab === 'candle' ? 60000 : 300000, [tab === 'candle'])
@@ -434,7 +442,7 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
     <div className="toolbar"><SectorMulti sectors={live?.sectors || []} selected={selected} setSelected={setSelected} />
       {selected.length > 0 && <button className="btn sm clear-sectors" onClick={() => setSelected([])} title="Clear the sector filter (also clears the heatmap and ORB selection)">✕ Clear sectors ({selected.length})</button>}
       <button className="btn sm" onClick={clearAll} title="Reset every Intraday Scanner filter to its default (Bullish · 15 Min + 30 Min · RSI 60 · ADX 25 · F&O · all sectors)">Clear filters</button>
-      {sharedTop && <TopFilter />}{tab === 'nse' && nseTab === 'volg' && <TopFilter value={volgTop} setValue={setVolgTop} />}{tab === 'nse' && nseTab === 'oic' && <TopFilter value={oicTop} setValue={setOicTop} />}{tab === 'watch' && <TopFilter value={watchTop} setValue={setWatchTop} />}</div>
+      {sharedTop && <TopFilter />}{tab === 'nse' && nseTab === 'volg' && <TopFilter value={volgTop} setValue={setVolgTop} />}{tab === 'nse' && nseTab === 'oic' && <TopFilter value={oicTop} setValue={setOicTop} />}{tab === 'bank' && <TopFilter value={bankTop} setValue={setBankTop} />}{tab === 'watch' && <TopFilter value={watchTop} setValue={setWatchTop} />}</div>
     <div className={'orb-switch learn-cats scan-tabs' + (unused ? ' many' : '')} role="tablist" aria-label="Scan">
       {TABS.map(([v, label]) => <button key={v} role="tab" aria-selected={tab === v} className={tab === v ? 'on' : ''} onClick={() => setTab(v)}>
         {label}{tabCounts[v] != null && <span className="count">{tabCounts[v]}</span>}</button>)}
@@ -466,6 +474,7 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
       : !data ? <Empty>{trend.error || 'Loading scan data…'}</Empty>
       : !data.rows.length ? <Empty>Calculating for the first time — this takes about 2–3 minutes…</Empty>
         : tab === 'trend' ? <Trend key={'t' + resetKey} trend={trend} settings={settings} min={counts.tmin} minOther={counts.tminOther} setMin={v => setTrendMin(m => ({ ...m, [tfs]: v }))} {...pp} />
+        : tab === 'bank' ? <Trend key={'b' + resetKey} trend={bankTrend} settings={settings} noun="bank" fixedList pass={bankPass} min={counts.bmin} minOther={counts.bminOther} setMin={v => setTrendMin(m => ({ ...m, ['bank' + tfs]: v }))} {...pp} />
         : tab === 'common' ? <CommonStocks key={'c' + resetKey} data={data} settings={settings} orbLists={orbLists} bias={live?.bias?.label} {...pp} />
         : <ConditionScan key={tab + resetKey} id={tab} data={data} min={counts['min_' + tab] ?? minFor(tab)} setMin={v => setCondMin(m => ({ ...m, [tab]: v }))} {...pp} />}
     {pick && <StockDrawer stock={live?.stocks?.find(s => s.symbol === pick.symbol) || pick} onClose={() => setPick(null)} />}

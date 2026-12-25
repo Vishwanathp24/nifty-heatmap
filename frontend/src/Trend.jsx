@@ -87,6 +87,7 @@ export function useTrendSettings(prefix = 'trend') {
   return { dir, setDir, tfs, setTfs, rsiMin, setRsiMin, adxMin, setAdxMin, universe, setUniverse }
 }
 
+// Banking Stocks: fixedList = the rows are already the chosen list (no F&O / All switch); pass = its own Top 10 / 20 filter
 // crypto: link(row) renders the symbol link and hides the F&O / All switch
 // min / setMin (stocks): Min score dropdown instead of the "all conditions" checkbox.
 // Trend vs the 52-week range (crypto Trending: coins carry from_high_1y / from_low_1y)
@@ -99,7 +100,7 @@ function trend52(bull, fh, fl) {
   return null
 }
 
-export default function Trend({ trend, settings, link, prefix = 'trend', fmtLtp = fmtNum, noun = 'stock', either = false, onPick, picked, min, minOther, setMin }) {
+export default function Trend({ trend, settings, link, prefix = 'trend', fmtLtp = fmtNum, noun = 'stock', either = false, onPick, picked, min, minOther, setMin, fixedList = false, pass }) {
   const { dir, setDir, tfs, setTfs, rsiMin, setRsiMin, adxMin, setAdxMin, universe, setUniverse } = settings
   const [allOnly, setAllOnly] = useSessionState(prefix + '.allOnly', true)
   const [search, setSearch] = useState('')
@@ -116,12 +117,12 @@ export default function Trend({ trend, settings, link, prefix = 'trend', fmtLtp 
 
   const rows = useMemo(() => trendRows(data?.rows, { dir, tfs, rsiMin, adxMin, either }), [data, dir, tfs, rsiMin, adxMin, either])
   const q = search.trim().toUpperCase()
-  const inList = r => (universe === 'all' || r.fo) && (!q || r.symbol.includes(q) || (r.company || '').toUpperCase().includes(q))
+  const inList = r => (fixedList || universe === 'all' || r.fo) && (!q || r.symbol.includes(q) || (r.company || '').toUpperCase().includes(q))
   const base = rows.filter(r => inList(r)
     && (!is52 || near52(f52, r.from_high_1y, r.from_low_1y)))
     .map(r => { if (!is52) return r; const x = trend52(bull, r.from_high_1y, r.from_low_1y); return { ...r, r52: x, r52_rank: x ? x.rank : 9 } })
   const full = base.filter(r => r.ok)
-  const topPass = useTopPass()
+  const sharedPass = useTopPass(), topPass = pass || sharedPass
   const useMin = min != null && !union
   const sorted = sortRows(useMin ? base.filter(r => r.score >= min) : allOnly ? full : base, sort.key, sort.dir)
   const shown = link ? sorted : topPass(sorted)  // crypto (link) has no NSE Top 20
@@ -132,7 +133,7 @@ export default function Trend({ trend, settings, link, prefix = 'trend', fmtLtp 
   const sp = { sort, setSort }
 
   return <>
-    <div className="toolbar">
+    <div className="toolbar trend-bar">
       <Seg value={dir} onChange={setDir} options={[{ value: 'bull', label: sideLabel('Bullish', bull), tone: 'up' }, { value: 'bear', label: sideLabel('Bearish', !bull), tone: 'down' }]} />
       <Seg value={tfs} onChange={setTfs} options={[...(link ? [{ value: 'both', label: '15 Min + 1 Hour' }] : [{ value: 'b30', label: '15 Min + 30 Min' }, { value: 'all3', label: '15 Min + 30 Min + 1 Hour' }]), { value: '15', label: '15 Min only' }, ...(link ? [] : [{ value: '30', label: '30 Min only' }]), { value: '60', label: '1 Hour only' }]} />
       {!link && <CopyTv symbols={shown.map(r => r.symbol)} />}
@@ -144,9 +145,9 @@ export default function Trend({ trend, settings, link, prefix = 'trend', fmtLtp 
       <label className="field-inline">ADX &gt;
         <select value={adxMin} onChange={e => setAdxMin(Number(e.target.value))}>
           {[20, 25, 30, 40].map(v => <option key={v} value={v}>{v}</option>)}</select></label>
-      {!link && <Seg value={universe} onChange={setUniverse} options={[{ value: 'fo', label: 'F&O' }, { value: 'all', label: 'All' }]} />}
+      {!link && !fixedList && <Seg value={universe} onChange={setUniverse} options={[{ value: 'fo', label: 'F&O' }, { value: 'all', label: 'All' }]} />}
       <input className="search" placeholder="Search symbol" value={search} onChange={e => setSearch(e.target.value)} />
-      {useMin ? <label className="check-label">Min score <select value={min} onChange={e => setMin(Number(e.target.value))}>{[...trendMins(need)].reverse().map(v => <option key={v} value={v}>{v} of {need}</option>)}</select></label>
+      {useMin ? <label className="check-label min-f">Min score <select value={min} onChange={e => setMin(Number(e.target.value))}>{[...trendMins(need)].reverse().map(v => <option key={v} value={v}>{v} of {need}</option>)}</select></label>
         : <label className="check-label"><input type="checkbox" checked={allOnly} onChange={e => setAllOnly(e.target.checked)} />Only {noun}s meeting all {need} conditions{tfWord}</label>}
     </div>
     <p className="muted small qualify-line"><b className={bull ? 'up' : 'down'}>{useMin ? shown.length : full.length}</b> of {base.length} {noun}s meet {useMin && min < need ? `at least ${min} of ${need}` : `all ${need}`} {bull ? 'bullish' : 'bearish'} conditions{tfWord}.{' '}
@@ -185,7 +186,7 @@ export default function Trend({ trend, settings, link, prefix = 'trend', fmtLtp 
             {use60 && <Cells t={r.tf60} c={r.c60} bull={bull} cols={COLS} />}
           <Y52Td s={r} {...(prefix === 'ctrend' ? { own: true, y: isNum(r.high_1y) ? [r.high_1y, r.low_1y] : null, fmt: fmtLtp } : {})} /></tr>)}</tbody>
         </table>
-        {!shown.length && <Empty>No {noun} meets every condition right now. Untick “Only {noun}s meeting all conditions” to see the closest ones (sort by Score).</Empty>}
+        {!shown.length && <Empty>{useMin ? `No ${noun} reaches this score right now. Pick a lower Min score, the other side or another chart.` : `No ${noun} meets every condition right now. Untick “Only ${noun}s meeting all conditions” to see the closest ones (sort by Score).`}</Empty>}
       </div>}
     <p className="muted small">Green = condition met, red = not met, grey = the opposing DI line. Values use the latest candle, which is still forming during market hours, so they change through the day (Yahoo data can lag NSE by a minute or two). An indicator screen, not a buy/sell recommendation.</p>
   </>
