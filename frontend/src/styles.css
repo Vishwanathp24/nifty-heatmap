@@ -2086,3 +2086,5 @@ td .pick-box { display: inline-flex; align-items: center; vertical-align: middle
 
 /* Market Overview movers: long sector names are cut so Vol vs 5D stays in view (full name on hover) */
 .mv-sec { max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+
+.bank-trend-h { margin: 20px 0 8px; font-size: 14px }

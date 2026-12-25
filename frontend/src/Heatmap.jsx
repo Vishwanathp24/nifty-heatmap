@@ -164,17 +164,19 @@ function weekMonth(closes, ltp, session) {
   return { w: pctCh(ltp, before(7)), m: pctCh(ltp, before(30)) }
 }
 
-function FoMovers({ stocks, selected, labels, onOpen, openSym }) {
+// all = a word like 'bank': list every stock given (Banking Stocks tab), not only the top 20 of each side.
+export function FoMovers({ stocks, selected, labels, onOpen, openSym, all = '', prefix = 'fomovers' }) {
   // Follows the heatmap selection: with sectors ticked, only their F&O stocks are ranked.
   const fo = stocks.filter(s => s.fo && isNum(s.pct_prev) && (!selected.length || s.sectors.some(x => selected.includes(x))))
     .sort((a, b) => b.pct_prev - a.pct_prev)
   // Only stocks that are up can be gainers and only falling ones losers (a sector can be all red or all green)
-  const ups = fo.filter(s => s.pct_prev > 0).slice(0, 20), downs = fo.filter(s => s.pct_prev < 0).slice(-20).reverse()
-  const scope = selected.length ? selected.map(x => labels[x] || x).join(', ') : 'All sectors'
+  const ups = fo.filter(s => s.pct_prev > 0).slice(0, all ? fo.length : 20), downs = fo.filter(s => s.pct_prev < 0).slice(all ? 0 : -20).reverse()
+  const flat = all ? fo.filter(s => s.pct_prev === 0) : []  // unchanged: in neither list, so named below them
+  const scope = selected.length ? selected.map(x => labels[x] || x).join(', ') : all ? `All F&O ${all}s` : 'All sectors'
   // Optional "between a and b %" range: narrows the Top 20 to the stocks whose move is inside it
   // (Losers: size of the fall, so 2 to 4 = down 2% to 4%). Either box empty = no limit on that side.
-  const [upR, setUpR] = useSessionState('fomovers.upRange', ['', ''])
-  const [dnR, setDnR] = useSessionState('fomovers.dnRange', ['', ''])
+  const [upR, setUpR] = useSessionState(prefix + '.upRange', ['', ''])
+  const [dnR, setDnR] = useSessionState(prefix + '.dnRange', ['', ''])
   const rng = r => { const [a, b] = r.map(v => Math.abs(parseFloat(v))); return { lo: isNum(a) ? a : null, hi: isNum(b) ? b : null, on: isNum(a) || isNum(b) } }
   const inR = (x, { lo, hi }) => (lo == null || x >= Math.min(lo, hi ?? lo)) && (hi == null || x <= Math.max(hi, lo ?? hi))
   const ur = rng(upR), dr = rng(dnR)
@@ -188,14 +190,14 @@ function FoMovers({ stocks, selected, labels, onOpen, openSym }) {
   const y52 = s => { const y = hres.data?.y52?.[s.symbol]; if (!y || !isNum(s.ltp)) return null
     const hi = Math.max(y[0], s.high || 0, s.ltp), lo = Math.min(y[1], ...[s.low, s.ltp].filter(v => v > 0))
     return { hi, lo, ph: (s.ltp - hi) / hi * 100, pl: (s.ltp - lo) / lo * 100 } }
-  const pctBox = (r, set, down) => <label className="mov-th" title={`Show only the Top 20 ${down ? 'losers down' : 'gainers up'} between these two numbers (either box empty = no limit on that side)`}>
+  const pctBox = (r, set, down) => <label className="mov-th" title={`Show only the ${all ? '' : 'Top 20 '}${down ? 'losers down' : 'gainers up'} between these two numbers (either box empty = no limit on that side)`}>
     <span>{down ? 'Down' : 'Up'} between</span>
     <input type="number" inputMode="decimal" min="0" step="0.5" placeholder="min" value={r[0]} onChange={e => set([e.target.value.replace('-', ''), r[1]])} aria-label="From %" />
     <span>and</span>
     <input type="number" inputMode="decimal" min="0" step="0.5" placeholder="max" value={r[1]} onChange={e => set([r[0], e.target.value.replace('-', '')])} aria-label="To %" /><span>%</span>
     {(r[0] !== '' || r[1] !== '') && <button type="button" onClick={() => set(['', ''])} aria-label="Clear">×</button>}</label>
   const table = (title, rows, cls, box) => <div className="panel">
-    <div className="panel-head"><h3 className={cls}>{title}</h3>{box}<span className="muted small">F&O · {scope} · vs prev close</span><CopyTv symbols={rows.map(s => s.symbol)} label="Copy" /></div>
+    <div className="panel-head"><h3 className={cls}>{title}</h3>{box}<span className="muted small">{all && !selected.length ? scope : 'F&O · ' + scope} · vs prev close</span><CopyTv symbols={rows.map(s => s.symbol)} label="Copy" /></div>
     <div className="tbl-wrap"><table className="tbl compact">
       <thead><tr><th className="num">#</th><th>Symbol</th><th>Sector</th><th className="num">LTP</th><th className="num hide-m">Chg</th><th className="num" title="Today vs previous close">1D %</th><VolTh /><th className="num" title="Price vs the close 1 week ago">1W %</th><th className="num" title="Price vs the close 30 days ago">1M %</th><th className="num hide-m">Volume</th><th className="num" title="52-week high (today's high included) and how far below it the price is">52W High</th><th className="num" title="52-week low (today's low included) and how far above it the price is">52W Low</th></tr></thead>
       <tbody>{rows.map((s, i) => <tr key={s.symbol} className={'clickable' + (openSym === s.symbol ? ' active' : '')} onClick={() => onOpen(s.symbol)} title="Click for chart and details">
@@ -213,13 +215,15 @@ function FoMovers({ stocks, selected, labels, onOpen, openSym }) {
           : <><td className="num muted">…</td><td className="num muted">…</td></>)(y52(s))}
       </tr>)}</tbody>
     </table></div>
-    {!rows.length && <Empty>{(cls === 'up' ? ur : dr).on ? 'None of the top stocks moved within that range today.' : !fo.length ? 'No F&O stocks in the selected sectors.' : `No F&O stock in ${scope} is ${cls === 'up' ? 'up' : 'down'} today.`}</Empty>}
+    {!rows.length && <Empty>{(cls === 'up' ? ur : dr).on ? `None of the ${all ? all + 's' : 'top stocks'} moved within that range today.` : !fo.length ? `No F&O ${all || 'stock'}s in the ${all ? 'current filters' : 'selected sectors'}.` : `No F&O ${all || 'stock'}${all && !selected.length ? '' : ' in ' + scope} is ${cls === 'up' ? 'up' : 'down'} today.`}</Empty>}
   </div>
-  const top = (k, w) => k ? `Top ${k} ${w}` : `Top ${w}`
-  return <div className="fo-movers">
+  const top = (k, w) => all ? `${w} (${k})` : k ? `Top ${k} ${w}` : `Top ${w}`
+  return <><div className="fo-movers">
     {table(ur.on ? `${top(ups.length, 'Gainers')} · up ${rLabel(ur)} (${gain.length})` : top(ups.length, 'Gainers'), gain, 'up', pctBox(upR, setUpR, false))}
     {table(dr.on ? `${top(downs.length, 'Losers')} · down ${rLabel(dr)} (${lose.length})` : top(downs.length, 'Losers'), lose, 'down', pctBox(dnR, setDnR, true))}
   </div>
+    {flat.length > 0 && <p className="muted small">Unchanged today: {flat.map(s => s.symbol).join(', ')}</p>}
+  </>
 }
 
 // Top of the Sector Heatmap: Market Bias, Nifty OI Change and Nifty PCR cards, then the Nifty 50 and F&O universe

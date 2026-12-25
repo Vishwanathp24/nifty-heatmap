@@ -3,6 +3,7 @@ import { BiasPill, CopyTv, Empty, Pct, Seg, SortTh, StockLink, TopFilter, TopMov
 import { api, fmtNum, heatClass, fmtVol, hhmmTo12, isNum, istTime, setSessionValue, sortRows, usePersistentState, usePoll, useSessionState } from './lib.js'
 import Trend, { trendMins, trendNeed, trendRows, useTrendSettings } from './Trend.jsx'
 import { SectorMulti, StockDrawer } from './Scanner.jsx'
+import { FoMovers } from './Heatmap.jsx'
 import { INDIA, OptionsBoard } from './CryptoOptions.jsx'
 import { ChartView } from './Chart.jsx'
 import { OS_CHECKS, OS_KIND, OsPlan, osNear, osRegime, osScore } from './OptSell.jsx'
@@ -480,7 +481,12 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
       : !data ? <Empty>{trend.error || 'Loading scan data…'}</Empty>
       : !data.rows.length ? <Empty>Calculating for the first time — this takes about 2–3 minutes…</Empty>
         : tab === 'trend' ? <Trend key={'t' + resetKey} trend={trend} settings={settings} min={counts.tmin} minOther={counts.tminOther} setMin={v => setTrendMin(m => ({ ...m, [tfs]: v }))} {...pp} />
-        : tab === 'bank' ? <Trend key={'b' + resetKey} trend={bankTrend} settings={settings} noun="bank" fixedList pass={bankPass} min={counts.bmin} minOther={counts.bminOther} setMin={v => setTrendMin(m => ({ ...m, ['bank' + tfs]: v }))} {...pp} />
+        : tab === 'bank' ? <>
+          <h3 className="bank-trend-h">Banks meeting the Trending Stocks conditions</h3>
+          <Trend key={'b' + resetKey} trend={bankTrend} settings={settings} noun="bank" fixedList pass={bankPass} min={counts.bmin} minOther={counts.bminOther} setMin={v => setTrendMin(m => ({ ...m, ['bank' + tfs]: v }))} {...pp} />
+          <h3 className="bank-trend-h">All F&amp;O banks</h3>
+          <FoMovers key={'bm' + resetKey} all="bank" prefix="bankmovers" stocks={bankPass((live?.stocks || []).filter(isBank))} selected={selected || []} labels={{}}
+            onOpen={sym => setPick(live.stocks.find(s => s.symbol === sym))} openSym={pick?.symbol} /></>
         : tab === 'common' ? <CommonStocks key={'c' + resetKey} data={data} settings={settings} orbLists={orbLists} bias={live?.bias?.label} {...pp} />
         : <ConditionScan key={tab + resetKey} id={tab} data={data} min={counts['min_' + tab] ?? minFor(tab)} setMin={v => setCondMin(m => ({ ...m, [tab]: v }))} {...pp} />}
     {pick && <StockDrawer stock={live?.stocks?.find(s => s.symbol === pick.symbol) || pick} onClose={() => setPick(null)} />}
