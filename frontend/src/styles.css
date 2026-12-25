@@ -2037,3 +2037,24 @@ td .pick-box { display: inline-flex; align-items: center; vertical-align: middle
 .trend-tbl.e21:not(.cond-tbl) tr > td:nth-child(15), .trend-tbl.e21:not(.cond-tbl) tr:not(.grp) > th:nth-child(15) { border-left: 0 }
 .trend-tbl.e21:not(.cond-tbl) tr > td:nth-child(16), .trend-tbl.e21:not(.cond-tbl) tr:not(.grp) > th:nth-child(16),
 .trend-tbl.e21:not(.cond-tbl) tr > td:nth-child(25), .trend-tbl.e21:not(.cond-tbl) tr:not(.grp) > th:nth-child(25) { border-left: 2px solid var(--border-strong) }
+
+/* Laptop header: one row with 🔔 Alerts always inside the screen (the live clock stays, the "last updated" time goes) */
+@media (min-width: 1561px) and (max-width: 1720px) {
+  .hdr-nav a, .nav-menu > button { padding: 0 9px }
+  .hdr-status .mkt { display: none }  /* as on smaller laptops: open / closed also shows on the page itself */
+}
+@media (min-width: 1280px) and (max-width: 1560px) {
+  .hdr { gap: 10px }
+  .hdr-nav a, .nav-menu > button { padding: 0 7px }
+  .hdr-status .hdr-upd { display: none }
+  .mode-switch { margin: 0 4px 0 0 }
+  .mode-switch button { padding: 4px 10px }
+}
+@media (min-width: 1280px) and (max-width: 1420px) {
+  .hdr { gap: 8px; padding: 0 10px }
+  .hdr-brand { font-size: 12px; letter-spacing: 0 }
+  .hdr-nav a, .nav-menu > button { padding: 0 5px; font-size: 12px }
+  .mode-switch button { padding: 4px 7px; font-size: 11.5px }
+  .hdr-status { gap: 6px }
+  .hdr-auto { padding: 2px 6px; font-size: 11px }
+}
