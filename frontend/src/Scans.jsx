@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useMemo, useState } from 'react'
-import { BiasPill, CopyTv, Empty, Pct, Seg, SortTh, StockLink, TopFilter, TopMoversCtx, TopTag, topRows, useTopPass, Y52Td, Y52Th, IxTag } from './components.jsx'
+import { BiasPill, CopyTv, Empty, Pct, Seg, SortTh, StockLink, TopFilter, TopMoversCtx, TopTag, topRows, useTopPass, Y52Td, Y52Th, IxTag, VolTd, VolTh } from './components.jsx'
 import { api, fmtNum, heatClass, fmtVol, hhmmTo12, isNum, istTime, setSessionValue, sortRows, usePersistentState, usePoll, useSessionState } from './lib.js'
 import Trend, { trendMins, trendNeed, trendRows, useTrendSettings } from './Trend.jsx'
 import { SectorMulti, StockDrawer } from './Scanner.jsx'
@@ -161,7 +161,7 @@ function ConditionScan({ id, data, min, setMin, onPick, picked }) {
           <SortTh label="Met" k="met" {...sp} num title={`Conditions met out of ${N}`} />
           <SortTh label="Time" k="since" {...sp} title="Time (IST) since when the stock has met every condition today (close of the first qualifying 15-min candle)" />
           {sc.conds.map(c => <SortTh key={c.k} label={c.label} k={'v_' + c.k} {...sp} num title={c.title} />)}
-        <Y52Th /></tr></thead>
+        <VolTh /><Y52Th /></tr></thead>
         <tbody>{shown.map(r => <tr key={r.symbol} onClick={() => onPick(r)} className={picked === r.symbol ? 'active' : undefined}>
           <td><StockLink symbol={r.symbol} company={r.company} className="strong" /><TopTag symbol={r.symbol} /></td>
           <td className="muted">{r.sector}</td>
@@ -170,7 +170,7 @@ function ConditionScan({ id, data, min, setMin, onPick, picked }) {
           <td className={'num strong ' + (r.met === N ? sc.tone : '')}>{r.met}/{N}</td>
           <td className="num">{r.met === N ? (r.since ? hhmmTo12(r.since) : 'just now') : '—'}</td>
           {sc.conds.map((c, i) => <td key={c.k} className={'num ind ' + (r.res[i] ? 'pass' : 'fail')} title={c.title}>{(c.fmt || n2)(r['v_' + c.k], r)}</td>)}
-        <Y52Td s={r} /></tr>)}</tbody>
+        <VolTd symbol={r.symbol} /><Y52Td s={r} /></tr>)}</tbody>
       </table>
       {!shown.length && <Empty>No stock meets {min} of {N} conditions right now. Pick a lower Min score to see the closest ones.</Empty>}
     </div>
@@ -225,7 +225,7 @@ function VolumeSpike({ vol, stocks, list, setList, onPick, picked }) {
           <SortTh label="Volume" k="vol" {...sp} num title="Today's traded volume (NSE)" />
           <SortTh label="SMA 20 Vol" k="sma20" {...sp} num title="Average daily volume of the last 20 sessions, today included" />
           <SortTh label="× Avg" k="ratio" {...sp} num title="Today's volume ÷ SMA(volume, 20); above 3 = signal" />
-        <Y52Th /></tr></thead>
+        <VolTh /><Y52Th /></tr></thead>
         <tbody>{shown.map(r => <tr key={r.symbol} onClick={() => onPick(r)} className={picked === r.symbol ? 'active' : undefined}>
           <td><StockLink symbol={r.symbol} company={r.company} className="strong" /><TopTag symbol={r.symbol} /></td>
           <td className="muted">{r.sector}</td>
@@ -234,7 +234,7 @@ function VolumeSpike({ vol, stocks, list, setList, onPick, picked }) {
           <td className="num">{fmtVol(r.vol)}</td>
           <td className="num muted">{fmtVol(r.sma20)}</td>
           <td className={'num strong ind ' + (r.ratio > VOL_X ? 'pass' : 'fail')}>{isNum(r.ratio) ? r.ratio.toFixed(2) + '×' : '—'}</td>
-        <Y52Td s={r} /></tr>)}</tbody>
+        <VolTd symbol={r.symbol} /><Y52Td s={r} /></tr>)}</tbody>
       </table>
       {!shown.length && <Empty>{p && p.done < p.total ? `Loading 20-day volume history… ${p.done} of ${p.total} stocks` : `No ${listName} stock has more than ${VOL_X}× its average volume right now.`}</Empty>}
     </div>}
@@ -250,10 +250,8 @@ const UNUSED_TABS = [['common', 'Common Stocks'], ['candle', 'Candlestick'], ['c
 // Extra scanners: hidden unless "More scanners" is switched on (remembered in this browser)
 const HIDDEN_TABS = []
 const BASE_TABS = ALL_TABS.filter(([v]) => !HIDDEN_TABS.includes(v))
-// Basic mode: just these four scans
-// Phones: no Option Selling tab; Basic has Trending and Banking Stocks instead
-const PHONE_BASIC = ALL_TABS.filter(([v]) => ['watch', 'nse', 'pbo', 'setup', 'trend', 'bank'].includes(v))
-const BASIC_TABS = [['watch', 'My Watchlist'], ['nse', 'NSE'], ['pbo', 'Premium Breakout'], ['setup', 'Trade Setup'], ['osell', 'Option Selling']]
+// Basic mode shows these scans; phones never show Option Selling
+const BASIC_TABS = ALL_TABS.filter(([v]) => ['watch', 'nse', 'pbo', 'setup', 'trend', 'bank'].includes(v))  // Option Selling: Advanced on computers only
 
 // Live Chart: NSE stock candles (Yahoo) on 1m ... 1M with the indicator table; the stock list
 // follows the sector filter.
@@ -291,7 +289,7 @@ function CommonStocks({ data, settings, orbLists, bias, onPick, picked }) {
     </div>
     <p className="muted small qualify-line"><b className={bull ? 'up' : 'down'}>{all.length}</b> stock{all.length === 1 ? '' : 's'} in all {N} {bull ? 'bullish' : 'bearish'} scans: Trending Stocks, {bull ? 'Bullish' : 'Bearish'} Intraday and the 15 Min, 30 Min and 1 Hour ORB {bull ? 'breakouts' : 'breakdowns'} (each with the filters set on its own tab).</p>
     <div className="tbl-wrap panel"><table className="tbl pickable">
-      <thead><tr><th>Symbol</th><th>Sector</th><th className="num">LTP</th><th className="num">Chg %</th><th className="num">In</th><th className="num" title="When the stock entered the last of its scans (IST): the latest of the times below">Captured</th>{COMMON.map(([k, l]) => <th key={k} className="num">{l}</th>)}<Y52Th /></tr></thead>
+      <thead><tr><th>Symbol</th><th>Sector</th><th className="num">LTP</th><th className="num">Chg %</th><th className="num">In</th><th className="num" title="When the stock entered the last of its scans (IST): the latest of the times below">Captured</th>{COMMON.map(([k, l]) => <th key={k} className="num">{l}</th>)}<VolTh /><Y52Th /></tr></thead>
       <tbody>{shown.map(r => <tr key={r.symbol} onClick={() => onPick(r)} className={picked === r.symbol ? 'active' : undefined}>
         <td><StockLink symbol={r.symbol} company={r.company} className="strong" /><TopTag symbol={r.symbol} /></td>
         <td className="muted">{r.sector}</td>
@@ -300,7 +298,7 @@ function CommonStocks({ data, settings, orbLists, bias, onPick, picked }) {
         <td className={'num strong ' + (r.n === N ? (bull ? 'up' : 'down') : '')}>{r.n}/{N}</td>
         <td className="num strong">{r.at ? hhmmTo12(r.at) : '—'}</td>
         {COMMON.map(([k]) => <td key={k} className={'num ind ' + (r.in[k] ? 'pass' : 'fail')}>{r.in[k] ? '✓' + (typeof r.in[k] === 'string' ? ' ' + hhmmTo12(r.in[k]) : '') : '—'}</td>)}
-      <Y52Td s={r} /></tr>)}</tbody>
+      <VolTd symbol={r.symbol} /><Y52Td s={r} /></tr>)}</tbody>
     </table>
     {!shown.length && <Empty>{allOnly ? `No stock is in all ${N} ${bull ? 'bullish' : 'bearish'} scans right now. Untick “Only stocks in all ${N} scans” to see the closest ones.` : 'No stock is in two or more of these scans right now.'}</Empty>}</div>
     <p className="muted small">✓ = the stock is in that scan right now (green), with the time it entered (ORB: break candle; Trending / Intraday: start of today’s qualifying run, blank when the replay has no start); — = not in it. Captured = the latest of those times. Lists follow each tab’s own filters and the sector selection, so changing a filter there changes this list. Condition screen, not a buy/sell recommendation.</p>
@@ -348,7 +346,7 @@ export function BiasBanner({ bias, onPick }) {
 export default function Scans({ basic = false, unused = false, openOsell, trend: trendRaw, live, selected, setSelected, chartReq = 0, orbLists = {} }) {
   const [more, setMore] = usePersistentState('scans.more', false)  // show BTST, Index Options, Volume Spike, EMA 9/21 + RSI, Candlestick
   const phone = window.matchMedia('(max-width: 700px)').matches
-  const TABS = unused ? UNUSED_TABS : (basic ? (phone ? PHONE_BASIC : BASIC_TABS) : more ? ALL_TABS : BASE_TABS).filter(([v]) => !phone || v !== 'osell')
+  const TABS = unused ? UNUSED_TABS : (basic ? BASIC_TABS : more ? ALL_TABS : BASE_TABS).filter(([v]) => !phone || v !== 'osell')
   const [tabRaw, setTab] = useSessionState(unused ? 'unused.tab' : 'scans.tab', unused ? 'common' : 'setup')  // Trade Setup is the first tab
   const tab = TABS.some(([v]) => v === tabRaw) ? tabRaw : unused ? 'common' : basic ? 'watch' : 'setup'  // a hidden tab opens the default one
   useEffect(() => { if (chartReq && unused) setTab('chart') }, [chartReq])  // chart icon clicked on a stock
@@ -530,7 +528,7 @@ function CandleScan({ res, rows, onPick, picked }) {
           <SortTh label="Confirms at" k="confirm" {...sp} num title="Bullish: a close above the pattern's high. Bearish: a close below its low. Patterns often fail the next day, so many traders wait for this." />
           <SortTh label="Fails at" k="fail" {...sp} num title="Bullish: a close below the pattern's low. Bearish: a close above its high. Beyond this level the pattern no longer holds." />
           <SortTh label="To fail" k="risk_pct" {...sp} num title="How far the fail level is from the close, in %: the move against you before the pattern is proven wrong" />
-        <Y52Th /></tr></thead>
+        <VolTh /><Y52Th /></tr></thead>
         <tbody>{shown.map(r => <tr key={r.symbol} onClick={() => onPick(r)} className={picked === r.symbol ? 'active' : undefined}>
           <td><StockLink symbol={r.symbol} company={r.company} className="strong" /><TopTag symbol={r.symbol} /></td>
           <td className="muted">{r.sector}</td>
@@ -542,7 +540,7 @@ function CandleScan({ res, rows, onPick, picked }) {
           <td className={'num ' + (r.bias === 'bull' ? 'up' : r.bias === 'bear' ? 'down' : 'muted')}>{isNum(r.confirm) ? fmtNum(r.confirm) : '—'}</td>
           <td className="num muted">{isNum(r.fail) ? fmtNum(r.fail) : '—'}</td>
           <td className={'num ' + (r.risk_pct >= 5 ? 'amber' : 'muted')}>{isNum(r.risk_pct) ? r.risk_pct.toFixed(1) + '%' : '—'}</td>
-        <Y52Td s={r} /></tr>)}</tbody>
+        <VolTd symbol={r.symbol} /><Y52Td s={r} /></tr>)}</tbody>
       </table>
       {!shown.length && <Empty>{d.loading ? `Loading daily history… ${d.universe - d.loading} of ${d.universe} stocks` : 'No stock matches these filters.'}</Empty>}
     </div>}
@@ -606,7 +604,7 @@ function EmaRsi({ data, onPick, picked }) {
           <SortTh label="Gap %" k="gap" {...sp} num title="(EMA 9 − EMA 21) ÷ EMA 21: how far apart the two averages are" />
           <SortTh label="RSI 14" k="rsi" {...sp} num />
           <th title="Did the 9 EMA cross the 21 EMA on the latest candle?">Crossover</th>
-        <Y52Th /></tr></thead>
+        <VolTh /><Y52Th /></tr></thead>
         <tbody>{shown.map(r => <tr key={r.symbol} onClick={() => onPick(r)} className={picked === r.symbol ? 'active' : undefined}>
           <td><StockLink symbol={r.symbol} company={r.company} className="strong" /><TopTag symbol={r.symbol} /></td>
           <td className="muted">{r.sector}</td>
@@ -617,7 +615,7 @@ function EmaRsi({ data, onPick, picked }) {
           <td className={'num ' + (r.gap > 0 ? 'up' : r.gap < 0 ? 'down' : '')}>{isNum(r.gap) ? (r.gap > 0 ? '+' : '') + r.gap.toFixed(2) + '%' : '—'}</td>
           <td className={'num strong ' + (side === 'bull' ? 'up' : 'down')}>{fmtNum(r.rsi, 1)}</td>
           <td>{r.cross ? <span className={'cp-pill ' + (r.cross === 'up' ? 'bull' : 'bear')}>{r.cross === 'up' ? 'Crossed up now' : 'Crossed down now'}</span> : <span className="muted small">earlier</span>}</td>
-        <Y52Td s={r} /></tr>)}</tbody>
+        <VolTd symbol={r.symbol} /><Y52Td s={r} /></tr>)}</tbody>
       </table>
       {!shown.length && <Empty>No F&amp;O stock meets these conditions on the {tfName} chart right now.</Empty>}
     </div>
@@ -856,7 +854,7 @@ function TradeSetup({ data, live, onPick, picked }) {
           <SortTh label="Risk %" k="riskPct" {...sp} num title="Distance from entry to stop, in % of the entry price" />
           <th className="num" title="Shares so that hitting the stop loses about your risk per trade (before costs)">Qty</th>
           <th className="num" title="Qty × entry: the money the position needs (intraday margin is usually lower)">Value</th>
-        <Y52Th /></tr></thead>
+        <VolTh sp={sp} /><Y52Th /></tr></thead>
         <tbody>{shown.map(r => { const v = r.lv; return <tr key={r.symbol} onClick={() => onPick(r)} className={picked === r.symbol ? 'active' : undefined}>
           <td><StockLink symbol={r.symbol} company={r.company} className="strong" /><TopTag symbol={r.symbol} />
             <span className="setup-dots">{checks.map(([k, d], i) => <i key={k} className={r.res[i] ? 'ok' : ''} title={(r.res[i] ? '✓ ' : '✗ ') + d} />)}</span></td>
@@ -877,7 +875,7 @@ function TradeSetup({ data, live, onPick, picked }) {
           <td className={'num ' + (v.riskPct > 2 ? 'amber' : 'muted')}>{v.riskPct.toFixed(2)}%</td>
           <td className="num"><b>{v.qty ?? '—'}</b></td>
           <td className="num muted">{v.capital ? '₹' + Math.round(v.capital).toLocaleString('en-IN') : '—'}</td>
-        <Y52Td s={r} /></tr> })}</tbody>
+        <VolTd symbol={r.symbol} /><Y52Td s={r} /></tr> })}</tbody>
       </table>
       {!shown.length && <Empty>No F&amp;O stock passes {minScore} of 8 {side === 'bull' ? 'long' : 'short'} checks right now. That is information too: on a mixed day, fewer clean setups is normal.</Empty>}
     </div>
@@ -1001,7 +999,7 @@ function OptionSelling({ data, live }) {
           <SortTh label="Lot" k="lot" {...sp} num />
           <th>{isWait ? 'Needs' : 'Structure'}</th>
           <th />
-        <Y52Th /></tr></thead>
+        <VolTh sp={sp} /><Y52Th /></tr></thead>
         <tbody>{shown.map(r => [<tr key={r.symbol} onClick={() => !isWait && setOpen(open === r.symbol ? '' : r.symbol)} className={open === r.symbol ? 'active' : undefined}>
           <td><button className={'os-star' + (watched.has(r.symbol) ? ' on' : '')} onClick={e => { e.stopPropagation(); toggleWatch(r.symbol) }}
               title={watched.has(r.symbol) ? 'In My Watchlist: tap to remove' : 'Add to My Watchlist'} aria-label="Bookmark">{watched.has(r.symbol) ? '★' : '☆'}</button>
@@ -1020,7 +1018,7 @@ function OptionSelling({ data, live }) {
           <td>{isWait ? <span className="small">{OS_KIND[r.near.side].strat}: needs <b>{r.near.missing[0]}</b></span>
             : <span className={'cp-pill ' + (K.tone === 'up' ? 'bull' : K.tone === 'down' ? 'bear' : '')}>{K.strat}</span>}</td>
           <td className="muted small">{isWait ? '' : open === r.symbol ? '▲ hide plan' : '▼ strike plan'}</td>
-        <Y52Td s={r} /></tr>, !isWait && open === r.symbol && <tr key={r.symbol + '-plan'} className="os-plan-row"><td colSpan={13}><OsPlan r={r} kind={kind} lot={r.lot} /></td></tr>])}</tbody>
+        <VolTd symbol={r.symbol} /><Y52Td s={r} /></tr>, !isWait && open === r.symbol && <tr key={r.symbol + '-plan'} className="os-plan-row"><td colSpan={14}><OsPlan r={r} kind={kind} lot={r.lot} /></td></tr>])}</tbody>
       </table>
       {!shown.length && <Empty>{isWait ? 'No F&O stock is one condition away right now.' : `No F&O stock fits a ${K.strat.toLowerCase()} with ${minScore}+ checks${sector ? ' in ' + sector : ''} right now.`}</Empty>}
     </div>
@@ -1114,7 +1112,7 @@ function Trend15({ data, live, onPick, picked }) {
           <SortTh label="Score" k="score" {...sp} num />
           <SortTh label="Since" k="since" {...sp} title="When the stock's current run of passing began (close time of the first 15-minute candle today)" />
           {T15_COLS.map(([l]) => <th key={l} className="num">{l}</th>)}
-          <th className="num">ST</th><th className="num">DI+</th><th className="num">DI−</th><SortTh label="RSI" k="rsi" {...sp} num /><SortTh label="ADX" k="adx" {...sp} num /><Y52Th />
+          <th className="num">ST</th><th className="num">DI+</th><th className="num">DI−</th><SortTh label="RSI" k="rsi" {...sp} num /><SortTh label="ADX" k="adx" {...sp} num /><VolTh sp={sp} /><Y52Th />
         </tr></thead>
         <tbody>{shown.map(r => <tr key={r.symbol} onClick={() => onPick(r)} className={picked === r.symbol ? 'active' : undefined}>
           <td><StockLink symbol={r.symbol} company={r.company} className="strong" /><TopTag symbol={r.symbol} /></td>
@@ -1124,7 +1122,7 @@ function Trend15({ data, live, onPick, picked }) {
           <td className="num">{r.since ? hhmmTo12(r.since) : '—'}</td>
           {T15_COLS.map(([, k], i) => <React.Fragment key={k}>{cell(r.res[i], r.t[k])}</React.Fragment>)}
           <td className={'num ind ' + (r.res[4] ? 'pass' : 'fail')}>{r.t.st_dir === 1 ? '▲' : r.t.st_dir === -1 ? '▼' : '—'} {fmtNum(r.t.st)}</td>
-          {cell(r.res[5], r.t.dip, 1)}{cell(r.res[5], r.t.dim, 1)}{cell(r.res[6], r.t.rsi, 1)}{cell(r.res[7], r.t.adx, 1)}<Y52Td s={r} />
+          {cell(r.res[5], r.t.dip, 1)}{cell(r.res[5], r.t.dim, 1)}{cell(r.res[6], r.t.rsi, 1)}{cell(r.res[7], r.t.adx, 1)}<VolTd symbol={r.symbol} /><Y52Td s={r} />
         </tr>)}</tbody>
       </table>
       {!shown.length && <Empty>No F&amp;O stock passes {need === 8 ? 'all 8' : `${need}+ of the 8`} {bull ? 'bullish' : 'bearish'} 15-minute checks right now.</Empty>}
@@ -1226,7 +1224,7 @@ function OiChange({ topN, live, selected, bias, head }) {
         <SortTh label="LTP" k="ltp" {...sp} num />
         <SortTh label="Prev close" k="prev" {...sp} num />
         <SortTh label="Chg %" k="pct" {...sp} num />
-      <Y52Th note=" · of the stock itself (its live price), not of the option or future in the row" /></tr></thead>
+      <VolTh /><Y52Th note=" · of the stock itself (its live price), not of the option or future in the row" /></tr></thead>
       <tbody>{shown.map((r, i) => <tr key={r.symbol + r.inst + r.expiry + r.strike + r.opt + i}>
         <td>{sec[r.symbol] ? <StockLink symbol={r.symbol} company={sec[r.symbol].company} className="strong" /> : <b>{r.symbol}</b>}</td>
         <td>{(rd => rd ? <span className={'nse-read ' + (rd.up ? 'up' : 'down')}><b>{rd.text}</b> <span className="muted">· {rd.why}</span></span> : <span className="muted">—</span>)(oiReading(r))}</td>
@@ -1241,7 +1239,7 @@ function OiChange({ topN, live, selected, bias, head }) {
         <td className="num strong">{fmtNum(r.ltp)}</td>
         <td className="num muted">{fmtNum(r.prev)}</td>
         <td className={'num ' + (r.pct > 0 ? 'up' : r.pct < 0 ? 'down' : '')}>{sg(r.pct)}</td>
-      <Y52Td s={sec[r.symbol] || { symbol: r.symbol }} ltp={sec[r.symbol]?.ltp} /></tr>)}</tbody></table>
+      <VolTd symbol={r.symbol} /><Y52Td s={sec[r.symbol] || { symbol: r.symbol }} ltp={sec[r.symbol]?.ltp} /></tr>)}</tbody></table>
       {!shown.length && <Empty>No stock option or stock future in NSE's top 25 for this list right now (the rest are index contracts).</Empty>}</div>}
     <p className="muted small">Exactly NSE's Change in OI list, stock contracts only. Each row is one contract. Reading = what it says about the stock: ▲ up or ▼ down; Strong = new money coming in (OI rising), Weak = people leaving (OI falling). For a put the price is the premium, which rises when the stock falls, so puts read the other way round. Rise in OI = new positions opened; Slide in OI = positions closed. Not a buy/sell signal.</p>
   </>
@@ -1283,7 +1281,7 @@ function VolumeGainers({ topN, live, selected, bias, head, onPick, picked }) {
         <th title="What the volume and price say: ▲ buying (price up), ▼ selling (price down); Huge = 5× normal or more, Big = 2× or more">Reading</th>
         <SortTh label="Volume" k="volume" {...sp} num title="Shares traded today" />
         <SortTh label="1W avg vol" k="avg1w" {...sp} num />
-        <SortTh label="× 1W" k="x1w" {...sp} num title="Today's volume ÷ the 1-week average" />
+        <SortTh label="Vol vs 5D" k="x1w" {...sp} num title="Today's volume ÷ the 1-week (5-day) average, from NSE" />
         <SortTh label="2W avg vol" k="avg2w" {...sp} num />
         <SortTh label="× 2W" k="x2w" {...sp} num title="Today's volume ÷ the 2-week average" />
         <SortTh label="LTP" k="ltp" {...sp} num />
@@ -1356,7 +1354,7 @@ function GainersLosers({ live, selected, bias, head, onPick, picked }) {
         <SortTh label="Volume" k="volume" {...sp} num />
         <SortTh label="Turnover ₹ Cr" k="turnover" {...sp} num />
         <SortTh label="From 1Y high" k="off_high" {...sp} num title="How far the price is below its 52-week high" />
-      <Y52Th /></tr></thead>
+      <VolTh /><Y52Th /></tr></thead>
       <tbody>{shown.map(r => <tr key={r.symbol + r.series} onClick={() => onPick(px[r.symbol] || r)} className={picked === r.symbol ? 'active' : undefined}>
         <td><StockLink symbol={r.symbol} company={px[r.symbol]?.company} className="strong" /><TopTag symbol={r.symbol} /></td>
         <td>{(rd => rd ? <span className={'nse-read ' + (rd.up ? 'up' : 'down')}><b>{rd.text}</b>{rd.why && <span className="muted"> · {rd.why}</span>}</span> : <span className="muted">—</span>)(glReading(r))}</td>
@@ -1369,7 +1367,7 @@ function GainersLosers({ live, selected, bias, head, onPick, picked }) {
         <td className="num">{fmtVol(r.volume)}</td>
         <td className="num muted">{isNum(r.turnover) ? (r.turnover / 1e7).toLocaleString('en-IN', { maximumFractionDigits: 2 }) : '—'}</td>
         <td className="num muted">{isNum(r.off_high) ? '−' + Math.abs(r.off_high).toFixed(1) + '%' : '—'}</td>
-      <Y52Td s={r} /></tr>)}</tbody></table>
+      <VolTd symbol={r.symbol} /><Y52Td s={r} /></tr>)}</tbody></table>
       {!shown.length && <Empty>No stock matches these filters.</Empty>}</div>}
     <p className="muted small">Same lists as NSE's Top Gainers / Losers page. Pick the group in the drop-down (F&amp;O Securities first). A list of today's biggest moves, not a buy/sell signal.</p>
   </>
@@ -1423,7 +1421,7 @@ function IpoTracker({ live, selected, head, onPick, picked }) {
         <SortTh label="LTP" k="ltp" {...sp} num />
         <SortTh label="Gain / loss" k="gain" {...sp} num title="LTP minus the issue price, per share" />
         <SortTh label="% vs issue" k="gain_pct" {...sp} num />
-      <Y52Th note=" · for a stock listed less than a year ago: the high / low since listing" /></tr></thead>
+      <VolTh /><Y52Th note=" · for a stock listed less than a year ago: the high / low since listing" /></tr></thead>
       <tbody>{shown.map(r => <tr key={r.symbol + r.listed} onClick={() => onPick(px[r.symbol] || r)} className={picked === r.symbol ? 'active' : undefined}>
         <td><StockLink symbol={r.symbol} company={r.company} className="strong" /><TopTag symbol={r.symbol} /></td>
         <td>{(rd => rd ? <span className={'nse-read ' + (rd.up ? 'up' : 'down')}><b>{rd.text}</b> <span className="muted">· {rd.why}</span></span> : <span className="muted">—</span>)(ipoReading(r))}</td>
@@ -1435,7 +1433,7 @@ function IpoTracker({ live, selected, head, onPick, picked }) {
         <td className="num strong">{fmtNum(r.ltp)}</td>
         <td className={'num ' + (r.gain > 0 ? 'up' : r.gain < 0 ? 'down' : '')}>{isNum(r.gain) ? (r.gain > 0 ? '+' : '') + fmtNum(r.gain) : '—'}</td>
         <td className={'num strong ' + (r.gain_pct > 0 ? 'up' : r.gain_pct < 0 ? 'down' : '')}>{sg(r.gain_pct)}</td>
-      <Y52Td s={px[r.symbol] || r} ltp={r.ltp} /></tr>)}</tbody></table>
+      <VolTd symbol={r.symbol} /><Y52Td s={px[r.symbol] || r} ltp={r.ltp} /></tr>)}</tbody></table>
       {!shown.length && <Empty>No IPO matches these filters.</Empty>}</div>}
     <p className="muted small">Same data as NSE's IPO tracker (gain from issue price). SME IPOs are small companies with thin trading. Past listing gains, not a buy/sell signal.</p>
   </>
@@ -1531,8 +1529,8 @@ function MyWatchlist({ topN, live, onPick, picked }) {
           <th title="Latest cross of EMA 9 and EMA 21">9 × 21 cross</th>
           <th title="Latest cross of EMA 5 and EMA 21">5 × 21 cross</th>
           <th title="After the latest EMA 9 / 21 cross: did price come back to EMA 9 or 21 and bounce?">Pullback</th>
-        <Y52Th /></tr></thead>
-        <tbody>{shown.map(r => r.error ? <tr key={r.symbol}><td className="strong">{r.symbol}</td><td colSpan={12} className="muted">Not found on NSE (check the spelling)</td></tr>
+        <VolTh /><Y52Th /></tr></thead>
+        <tbody>{shown.map(r => r.error ? <tr key={r.symbol}><td className="strong">{r.symbol}</td><td colSpan={13} className="muted">Not found on NSE (check the spelling)</td></tr>
           : <tr key={r.symbol} onClick={() => px[r.symbol] && onPick(px[r.symbol])} className={picked === r.symbol ? 'active' : undefined}>
           <td><StockLink symbol={r.symbol} company={px[r.symbol]?.company} className="strong" /><TopTag symbol={r.symbol} /></td>
           <td>{r.read && <span className={'nse-read ' + r.read.tone}><b>{r.read.text}</b> <span className="muted">· {r.read.why}</span></span>}</td>
@@ -1540,7 +1538,7 @@ function MyWatchlist({ topN, live, onPick, picked }) {
           <td className={'num ' + (r.pct > 0 ? 'up' : r.pct < 0 ? 'down' : '')}>{isNum(r.pct) ? (r.pct > 0 ? '+' : '') + r.pct.toFixed(2) + '%' : '—'}</td>
           <td className="num">{fmtNum(r.ema5)}</td><td className="num">{fmtNum(r.ema9)}</td><td className="num">{fmtNum(r.ema21)}</td>
           <XCell x={r.x59} /><XCell x={r.x921} /><XCell x={r.x521} /><PbCell p={r.pullback} />
-        <Y52Td s={r} /></tr>)}</tbody></table>
+        <VolTd symbol={r.symbol} /><Y52Td s={r} /></tr>)}</tbody></table>
         {!shown.length && <Empty>No stock in your list matches this view right now.</Empty>}</div></>}
     <p className="muted small">EMA 5 crossing above EMA 9 is the earliest sign of a turn up; EMA 9 above EMA 21 confirms it; all three stacked (5 &gt; 9 &gt; 21) = uptrend (the reverse for down). The latest candle is still forming in market hours. Not a buy/sell signal.</p>
   </>
@@ -1715,7 +1713,7 @@ function Momentum({ live, selected, bias, head, onPick, picked }) {
           <SortTh label="Low" k="low" {...sp} num />
           <SortTh label="Volume" k="volume" {...sp} num />
           <SortTh label="Weight" k="weight" {...sp} num title="Share of the index by free-float market cap (approximate; NSE also caps each stock's weight)" />
-        <Y52Th /></tr></thead>
+        <VolTh /><Y52Th /></tr></thead>
         <tbody>{shown.map(r => <tr key={r.symbol} onClick={() => onPick(r)} className={picked === r.symbol ? 'active' : undefined}>
           <td><StockLink symbol={r.symbol} company={r.company} className="strong" /><TopTag symbol={r.symbol} /></td>
           <td className="num">{fmtNum(r.ltp)}</td>
@@ -1725,7 +1723,7 @@ function Momentum({ live, selected, bias, head, onPick, picked }) {
           <td className="num muted">{fmtNum(r.low)}</td>
           <td className="num">{fmtVol(r.volume)}</td>
           <td className="num muted">{isNum(r.weight) ? r.weight.toFixed(1) + '%' : '—'}</td>
-        <Y52Td s={r} /></tr>)}</tbody></table></div>}
+        <VolTd symbol={r.symbol} /><Y52Td s={r} /></tr>)}</tbody></table></div>}
     <p className="muted small">Members of NSE's momentum indices: the stocks with the strongest 6- and 12-month price momentum (risk-adjusted), reviewed every June and December. Today's move from NSE. A list of strong past performers, not a buy/sell signal.</p>
   </>
 }
@@ -1763,7 +1761,7 @@ function VolumeUp5({ data, live, onPick, picked }) {
           <SortTh label="Highest of last 5" k="max5" {...sp} num title="The biggest daily volume of the 5 sessions before today" />
           <SortTh label="× that" k="x" {...sp} num title="Today’s volume ÷ the highest of the last 5 days" />
           <th className="num" title="Volumes of the 5 sessions before today, oldest first">Last 5 days</th>
-          <Y52Th />
+          <VolTh sp={sp} /><Y52Th />
         </tr></thead>
         <tbody>{shown.map(r => <tr key={r.symbol} onClick={() => onPick(r)} className={picked === r.symbol ? 'active' : undefined}>
           <td><StockLink symbol={r.symbol} company={r.company} className="strong" /><TopTag symbol={r.symbol} /></td>
@@ -1774,7 +1772,7 @@ function VolumeUp5({ data, live, onPick, picked }) {
           <td className="num muted">{fmtVol(r.max5)}</td>
           <td className="num strong up">{isNum(r.x) ? r.x.toFixed(2) + '×' : '—'}</td>
           <td className="num muted small">{r.p5.map(v => fmtVol(v)).join(' · ')}</td>
-          <Y52Td s={r} />
+          <VolTd symbol={r.symbol} /><Y52Td s={r} />
         </tr>)}</tbody>
       </table>
       {!shown.length && <Empty>No F&amp;O stock has more volume today than on each of the last 5 days{dir !== 'all' ? (dir === 'up' ? ' with price up' : ' with price down') : ''} right now.</Empty>}

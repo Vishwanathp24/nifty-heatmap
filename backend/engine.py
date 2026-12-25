@@ -385,6 +385,22 @@ class Engine:
             return None, "time-adjusted · baseline not recorded yet"
         return round(day_volume / avg, 2), f"time-adjusted · {n} recorded session{'s' if n != 1 else ''}"
 
+    def vol5_last(self, syms):
+        """Stocks outside the live list (IPOs, small caps): {sym: [ratio, date]}: the last full day's volume vs
+        the average of the 5 sessions before it (NSE bhavcopy). Needs at least 3 earlier sessions."""
+        days = [r[0] for r in self.store.q("SELECT DISTINCT d FROM dvol ORDER BY d DESC LIMIT ?", (BASELINE_SESSIONS + 1,))]
+        if len(days) < 4 or not syms:
+            return {}
+        per = {}
+        for sym, d, v in self.store.q(f"SELECT sym, d, vol FROM dvol WHERE d IN ({','.join('?' * len(days))}) AND sym IN ({','.join('?' * len(syms))})", (*days, *syms)):
+            per.setdefault(sym, {})[d] = v
+        out = {}
+        for sym, p in per.items():
+            prev = [p[d] * sources.vol_factor(sym, d, days[0]) for d in days[1:] if p.get(d)]
+            if p.get(days[0]) and len(prev) >= 3:
+                out[sym] = [round(p[days[0]] / mean(prev), 2), days[0]]
+        return out
+
     # ---- ORB ----------------------------------------------------------------------------------
 
     def _signal(self, sym, meta, tf, clock, over, confirm3=False, orm=60):

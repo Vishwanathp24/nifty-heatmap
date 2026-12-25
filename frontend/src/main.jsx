@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './styles.css'
 import favicon from './icons/favicon-64.png'
 import { api, istDate, istTime, nseTs, setSessionValue, useClock, usePersistentState, useSessionState, usePoll } from './lib.js'
-import { IndexCtx, StockChartCtx, TopMoversCtx } from './components.jsx'
+import { IndexCtx, StockChartCtx, TopMoversCtx, VolCtx } from './components.jsx'
 import Overview from './Overview.jsx'
 import Scanner, { DEFAULT_FILTERS, filterRows } from './Scanner.jsx'
 import { MiniCards } from './Pcr.jsx'
@@ -77,8 +77,8 @@ const ORDER_FLOW_URL = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? 'h
 const NEWS_TABS = [['stocknews', 'Stock News'], ['policy', 'Policy News']]  // the News button of the top switch
 const OF_TABS = [['home', 'Home'], ['ob', 'Order Block'], ['list', 'All F&O stocks'], ['guide', 'How to read']]
 function OrderFlow({ tab, setTab }) {
-  const frame = useRef(null), ix = React.useContext(IndexCtx)
-  const send = useCallback(() => frame.current?.contentWindow?.postMessage({ ix }, '*'), [ix])  // Nifty 50 / 100 members, for its highlights
+  const frame = useRef(null), ix = React.useContext(IndexCtx), vol = React.useContext(VolCtx)
+  const send = useCallback(() => frame.current?.contentWindow?.postMessage({ ix, vol }, '*'), [ix, vol])  // Nifty 50 / 100 members and Vol vs 5D, for its lists
   useEffect(() => { send() }, [send])
   useEffect(() => {  // links inside the embedded app (e.g. "Open Order Block") switch its page: keep the tabs in step
     const onMsg = e => { const t = e.data?.orderFlowTab; if (OF_TABS.some(([id]) => id === t)) { setTab(t); send() } }
@@ -139,7 +139,7 @@ function NavMenu({ pages, page, go }) {
 }
 
 // Basic site (header switch): only these pages, exactly as in Advanced.
-const BASIC_PAGES = ['overview', 'heatmap', 'scanner', 'trend']  // Intraday Scanner in Basic shows 3 scans + Option Selling (Scans.jsx BASIC_TABS)
+const BASIC_PAGES = ['overview', 'heatmap', 'scanner', 'trend']  // Intraday Scanner in Basic shows fewer tabs (Scans.jsx BASIC_TABS)
 
 // One real URL per page, so each can be linked, indexed and shared. The server serves the same app for these paths.
 const PATHS = { overview: '/', heatmap: '/heatmap', scanner: '/orb-scanner', trend: '/intraday-scanner', unused: '/unused-screeners', crypto: '/crypto', orderflow: '/order-flow', ipo: '/ipo', fiidii: '/fii-dii-data', policy: '/policy-news', stocknews: '/stock-news', learning: '/learning',  // /journal (removed) opens Market Overview
@@ -436,6 +436,7 @@ function App() {
   // Nifty 50 / Nifty 100 members, for the highlighted rows (rebuilt only when NSE's lists change)
   const ixKey = (live.data?.stocks || []).filter(s => s.n50 || s.n100).map(s => s.symbol + ':' + (s.n50 ? 50 : 100)).sort().join(',')
   const ixMap = useMemo(() => Object.fromEntries(ixKey ? ixKey.split(',').map(x => { const [s, n] = x.split(':'); return [s, +n] }) : []), [ixKey])
+  const volMap = useMemo(() => Object.fromEntries((live.data?.stocks || []).map(s => [s.symbol, s.vol_ratio])), [live.data?.stocks])  // Vol vs 5D column
   const topCut = rows => topOn ? rows.filter(r => topMovers.map[r.symbol]?.[1] <= topN) : rows  // tab counts match the list shown
   const toggleSector = useCallback(sym => setSelected(s => s.includes(sym) ? s.filter(x => x !== sym) : [...s, sym]), [setSelected])
   const orbCount = orb.data?.rows ? topCut(filterRows(orb.data.rows, orbFilters, selected, orb.data)).length : null
@@ -452,13 +453,13 @@ function App() {
     setChartReq(n => n + 1); setPage('unused'); window.scrollTo({ top: 0 })
   }, [])
 
-  return <IndexCtx.Provider value={ixMap}><StockChartCtx.Provider value={openStockChart}><TopMoversCtx.Provider value={topMovers}><div className={'app tab-app' + (fullData ? ' full-data' : '')}>
+  return <IndexCtx.Provider value={ixMap}><VolCtx.Provider value={volMap}><StockChartCtx.Provider value={openStockChart}><TopMoversCtx.Provider value={topMovers}><div className={'app tab-app' + (fullData ? ' full-data' : '')}>
     <header className="hdr">
       <button className="hdr-brand" onClick={() => { setPage('overview'); window.scrollTo({ top: 0 }) }} title="Go to homepage (Market Overview)">
         <span>NSE Sector Heatmap</span></button>
       <div className="seg mode-switch" role="group" aria-label="Site version">
         {[['basic', 'Basic'], ['advanced', 'Advanced'], ['crypto', 'Crypto'], ['orderflow', 'Order Flow'], ['news', 'News']].map(([v, l]) => <button key={v} className={(ownMode ? v === (isNews ? 'news' : page) : mode === v) ? 'on' : ''} onClick={() => pickMode(v)}
-          title={v === 'basic' ? 'Simple view: Market Overview, Sector Heatmap, ORB Scanner, Trade Setup, intraday scans, Option Selling and the NSE lists' : v === 'crypto' ? 'Crypto market: prices, heatmap, movers, ORB and options (trades 24x7)' : v === 'orderflow' ? 'F&O Order Flow: order blocks, OI build-up and sector flow for all F&O stocks' : v === 'news' ? 'News: company filings on NSE, and Cabinet, ministry, RBI and SEBI decisions' : 'Full view: every scanner, chart and tool'}>{l}</button>)}
+          title={v === 'basic' ? 'Simple view: Market Overview, Sector Heatmap, ORB Scanner, Trade Setup, Trending Stocks, Banking Stocks and the NSE lists' : v === 'crypto' ? 'Crypto market: prices, heatmap, movers, ORB and options (trades 24x7)' : v === 'orderflow' ? 'F&O Order Flow: order blocks, OI build-up and sector flow for all F&O stocks' : v === 'news' ? 'News: company filings on NSE, and Cabinet, ministry, RBI and SEBI decisions' : 'Full view: every scanner, chart and tool'}>{l}</button>)}
       </div>
       <button className={'full-toggle' + (fullData ? ' on' : '')} role="switch" aria-checked={fullData} onClick={() => setFullData(f => !f)}
         title="Phones and tablets: show the full data panels (as in the first version) instead of the small cards"><i />Full data</button>
@@ -523,7 +524,7 @@ function App() {
       Decision-support scanner — no buy/sell, target or stop-loss recommendations. Data: NSE (indices, quotes, per-minute prices, bhavcopy volumes, FII/DII, GIFT Nifty, market status), BSE (Sensex), Yahoo Finance (overseas indices, Scanner candles, opening-range fallback).
       {live.data?.source_ts && <> Latest NSE quote: {istDate(nseTs(live.data.source_ts))} {istTime(nseTs(live.data.source_ts))} IST.</>}
     </footer>
-  </div></TopMoversCtx.Provider></StockChartCtx.Provider></IndexCtx.Provider>
+  </div></TopMoversCtx.Provider></StockChartCtx.Provider></VolCtx.Provider></IndexCtx.Provider>
 }
 
 createRoot(document.getElementById('root')).render(<App />)

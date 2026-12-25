@@ -79,7 +79,7 @@ function Coins({ coins }) {
         <SortTh label="24h %" k="pct_24h" {...sp} num />
         <SortTh label="From ATH %" k="from_ath" {...sp} num title="How far below the all-time high" />
         <SortTh label="52W read" k="r52_rank" {...sp} defaultDir="asc" title="Today's move vs the 52-week range" />
-        <SortTh label="52W High" k="from_high_1y" {...sp} num title="Highest price of the last 52 weeks and how far below it the price is: (price − 52W high) ÷ 52W high × 100" />
+        <SortTh label="Vol vs 5D" k="vol_5d" {...sp} num title="Last 24 hours' volume ÷ the average of the last 5 full days (OKX): 1× = normal, 1.5× or more = busy" /><SortTh label="52W High" k="from_high_1y" {...sp} num title="Highest price of the last 52 weeks and how far below it the price is: (price − 52W high) ÷ 52W high × 100" />
         <SortTh label="52W Low" k="from_low_1y" {...sp} num defaultDir="asc" title="Lowest price of the last 52 weeks and how far above it the price is: (price − 52W low) ÷ 52W low × 100" />
         <SortTh label="Market Cap" k="market_cap" {...sp} num />
         <SortTh label="24h Volume" k="volume" {...sp} num />
@@ -195,7 +195,7 @@ function CategoryDrawer({ name, coins, onClose, onPick }) {
         <SortTh label="Coin" k="symbol" {...sp} defaultDir="asc" /><SortTh label="Price" k="price" {...sp} num />
         <SortTh label="Today %" k="pct_day" {...sp} num title="Since 12:00 AM IST" /><SortTh label="24h %" k="pct_24h" {...sp} num />
         <SortTh label="1W %" k="pct_7d" {...sp} num /><SortTh label="1M %" k="pct_30d" {...sp} num /><SortTh label="1Y %" k="pct_1y" {...sp} num />
-        <SortTh label="52W High" k="from_high_1y" {...sp} num /><SortTh label="52W Low" k="from_low_1y" {...sp} num defaultDir="asc" />
+        <SortTh label="Vol vs 5D" k="vol_5d" {...sp} num title="Last 24 hours' volume ÷ the average of the last 5 full days (OKX): 1× = normal, 1.5× or more = busy" /><SortTh label="52W High" k="from_high_1y" {...sp} num /><SortTh label="52W Low" k="from_low_1y" {...sp} num defaultDir="asc" />
         <SortTh label="Market Cap" k="market_cap" {...sp} num />
       </tr></thead>
       <tbody>{rows.map(c => <tr key={c.symbol} className="clickable" onClick={() => onPick(c.symbol)} title="Click for chart and details">
@@ -208,8 +208,9 @@ function CategoryDrawer({ name, coins, onClose, onPick }) {
   </Drawer>
 }
 
-// 52W High / Low cells for a coin (OKX 1-year daily candles; the live price folded in on the server)
+// Vol vs 5D + 52W High / Low cells for a coin (OKX 1-year daily candles; the live price folded in on the server)
 const C52 = ({ c }) => <>
+  <td className={'num ' + (c.vol_5d >= 1.5 ? 'up strong' : 'muted')}>{isNum(c.vol_5d) ? c.vol_5d.toFixed(2) + '×' : '—'}</td>
   <td className="num y52" title={isNum(c.high_1y) ? `52-week high ${fmtPx(c.high_1y)}${c.high_1y_date ? ' on ' + c.high_1y_date : ''}` : 'OKX daily history not available'}>{isNum(c.high_1y) ? <>{fmtPx(c.high_1y)} <span className={'num ' + toneOf(c.from_high_1y)}>{fmtPct(c.from_high_1y)}</span></> : <span className="muted">—</span>}</td>
   <td className="num y52" title={isNum(c.low_1y) ? `52-week low ${fmtPx(c.low_1y)}${c.low_1y_date ? ' on ' + c.low_1y_date : ''}` : 'OKX daily history not available'}>{isNum(c.low_1y) ? <>{fmtPx(c.low_1y)} <span className={'num ' + toneOf(c.from_low_1y)}>{fmtPct(c.from_low_1y)}</span></> : <span className="muted">—</span>}</td></>
 const orbSignals = (coins, orm, side, holding, f52 = 'all') => coins.map(c => ({ ...c, o: c['orb' + orm] })).filter(c => c.o?.signal)
@@ -250,7 +251,7 @@ function Orb({ coins, bias }) {
         <SortTh label="Signal" k="signal" {...sp} defaultDir="asc" /><SortTh label="52W read" k="r52_rank" {...sp} defaultDir="asc" title="The signal vs the 52-week range: a breakout near the 52W high or a breakdown near the 52W low is also a 1-year extreme" /><SortTh label="Price" k="price" {...sp} num />
         <th className="num">OR High</th><th className="num">OR Low</th><th className="num">Break Candle</th><th className="num">Break Close</th><th className="num">1-min Close</th>
         <SortTh label="Signal Time" k="time" {...sp} /><SortTh label="Dist ORB %" k="dist" {...sp} num /><th className="num" title="Breaks whose 1-min confirmation failed">Rejected</th>
-        <SortTh label="52W High" k="from_high_1y" {...sp} num title="Highest price of the last 52 weeks and how far below it the price is" /><SortTh label="52W Low" k="from_low_1y" {...sp} num defaultDir="asc" title="Lowest price of the last 52 weeks and how far above it the price is" />
+        <SortTh label="Vol vs 5D" k="vol_5d" {...sp} num title="Last 24 hours' volume ÷ the average of the last 5 full days (OKX): 1× = normal, 1.5× or more = busy" /><SortTh label="52W High" k="from_high_1y" {...sp} num title="Highest price of the last 52 weeks and how far below it the price is" /><SortTh label="52W Low" k="from_low_1y" {...sp} num defaultDir="asc" title="Lowest price of the last 52 weeks and how far above it the price is" />
       </tr></thead>
       <tbody>{shown.map(c => <tr key={c.symbol} {...rowOpen(pick, c)}>
         <td className="num muted">{c.rank}</td><td><CoinLink c={c} /></td><td className="muted">{c.category}</td>
@@ -273,6 +274,7 @@ function MoversPanel({ title, rows, val, note }) {
     <div className="tbl-wrap"><table className="tbl compact">
       <thead><tr><th>Coin</th><th>Category</th><th className="num">Price</th><th className="num">Chg %</th><th title="The move vs the 52-week range">52W read</th><th className="num hide-m">Volume</th>
         <th className="num hide-m" title="24h volume ÷ market cap: how much of the coin changed hands in a day">Vol / MCap</th>
+        <th className="num" title="Last 24 hours' volume ÷ the average of the last 5 full days (OKX): 1× = normal, 1.5× or more = busy">Vol vs 5D</th>
         <th className="num" title="Highest price of the last 52 weeks and how far below it the price is">52W High</th><th className="num" title="Lowest price of the last 52 weeks and how far above it the price is">52W Low</th></tr></thead>
       <tbody>{rows.length ? rows.map(c => <tr key={c.symbol} {...rowOpen(pick, c)}>
         <td><CoinLink c={c} /></td><td className="muted">{c.category}</td>
@@ -281,7 +283,7 @@ function MoversPanel({ title, rows, val, note }) {
         <td className="num hide-m">{fmtBig(c.volume)}</td>
         <td className={'num hide-m ' + (c.turnover >= 0.2 ? 'strong' : '')}>{isNum(c.turnover) ? (c.turnover * 100).toFixed(1) + '%' : '—'}</td>
         <C52 c={c} />
-      </tr>) : <tr><td colSpan="9" className="muted">N/A</td></tr>}</tbody>
+      </tr>) : <tr><td colSpan="10" className="muted">N/A</td></tr>}</tbody>
     </table></div>
   </div>
 }

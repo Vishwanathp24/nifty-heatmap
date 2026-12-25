@@ -639,7 +639,10 @@ def y52_api(symbols: str = ""):
     import yearhl
 
     syms = [x.strip().upper() for x in symbols.split(",") if x.strip()][:400]
-    return {r["symbol"]: [r["y_high"], r["y_low"]] for r in yearhl.levels([{"symbol": x} for x in syms]) if r.get("y_high")}
+    # + [volume vs 5 days, its date] for the Vol vs 5D column of stocks that are not in the live list
+    vol = engine.vol5_last(syms)
+    return {r["symbol"]: [r["y_high"], r["y_low"], *vol.get(r["symbol"], [None, None])]
+            for r in yearhl.levels([{"symbol": x} for x in syms]) if r.get("y_high")}
 
 
 @app.get("/api/stock-history")

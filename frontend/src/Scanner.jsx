@@ -350,8 +350,9 @@ export default function Scanner({ orb, live, selected, setSelected, tf, setTf, c
           <SortTh label="Chg %" k="pct_prev" {...sp} num title="Change vs previous close" />
           <SortTh label="Total Volume" k="volume" {...sp} num title="Shares traded today so far (NSE), all of today's session" />
           {filters.volBasis === 'now'
-            ? <SortTh label={data?.live ? 'Vol Ratio (session)' : 'Vol Ratio (full day)'} k="vol_ratio_now" {...sp} num title={data?.live ? 'Volume so far vs recorded sessions to the same time' : 'Full-day volume vs 5-day average (NSE bhavcopy)'} />
-            : <SortTh label="Vol Ratio" k="vol_ratio" {...sp} num title="Cum Vol / 5D Avg at break time (time-adjusted)" />}
+            ? <SortTh label="Vol vs 5D" k="vol_ratio_now" {...sp} num title={data?.live ? 'Volume so far vs recorded sessions to the same time' : 'Full-day volume vs 5-day average (NSE bhavcopy)'} />
+            : <><SortTh label="Vol at break" k="vol_ratio" {...sp} num title="Cum Vol / 5D Avg at break time (time-adjusted)" />
+              <SortTh label="Vol vs 5D" k="vol_ratio_now" {...sp} num title={data?.live ? 'Volume so far today vs the 5-day average to the same time' : 'Full-day volume vs the 5-day average (NSE bhavcopy)'} /></>}
           <th className="num">OR High</th><th className="num">OR Low</th>
           <th className="num">Break Price</th>
           <SortTh label="Break Time" k="break_min" {...sp} num title="Close time of the first candle closing beyond the range. Click: Latest → Earliest / Earliest → Latest" />
@@ -370,7 +371,7 @@ export default function Scanner({ orb, live, selected, setSelected, tf, setTf, c
             <td className="num">{fmtNum(r.ltp)}</td>
             <td className="num"><Pct v={r.pct_prev} /></td>
             <td className="num">{fmtVol(r.volume)}</td>
-            {(v => <td className={'num strong ' + (v >= 1.5 ? 'up' : v < 1 ? 'muted' : '')}>{fmtRatio(v)}</td>)(filters.volBasis === 'now' ? r.vol_ratio_now : r.vol_ratio)}
+            {(filters.volBasis === 'now' ? [r.vol_ratio_now] : [r.vol_ratio, r.vol_ratio_now]).map((v, i) => <td key={i} className={'num strong ' + (v >= 1.5 ? 'up' : v < 1 ? 'muted' : '')}>{fmtRatio(v)}</td>)}
             <td className="num" title={r.or_exact ? '' : 'Approximate: from NSE 1-minute prices'}>{!r.or_exact && <span className="approx">≈</span>}{fmtNum(r.or_high)}</td>
             <td className="num" title={r.or_exact ? '' : 'Approximate: from NSE 1-minute prices'}>{!r.or_exact && <span className="approx">≈</span>}{fmtNum(r.or_low)}</td>
             <td className="num">{fmtNum(r.break_price)}</td>

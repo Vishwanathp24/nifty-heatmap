@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react'
-import { CopyTv, Empty, NEAR52_HIGH, NEAR52_LOW, NEAR52_OPTS, near52, Seg, SortTh, StockLink, TopTag, useTopPass, Y52Td, Y52Th } from './components.jsx'
+import React, { useContext, useMemo, useState } from 'react'
+import { CopyTv, Empty, NEAR52_HIGH, NEAR52_LOW, NEAR52_OPTS, near52, Seg, SortTh, StockLink, TopTag, useTopPass, VolCtx, VolTd, VolTh, Y52Td, Y52Th } from './components.jsx'
 import { fmtNum, hhmmTo12, isNum, sortRows, useSessionState } from './lib.js'
 
 // Indicator checks per timeframe. Bullish: price above VWAP / EMA 5 / EMA 9,
@@ -118,8 +118,10 @@ export default function Trend({ trend, settings, link, prefix = 'trend', fmtLtp 
   const rows = useMemo(() => trendRows(data?.rows, { dir, tfs, rsiMin, adxMin, either }), [data, dir, tfs, rsiMin, adxMin, either])
   const q = search.trim().toUpperCase()
   const inList = r => (fixedList || universe === 'all' || r.fo) && (!q || r.symbol.includes(q) || (r.company || '').toUpperCase().includes(q))
+  const vol5 = useContext(VolCtx)  // Vol vs 5D, so the column can be sorted
   const base = rows.filter(r => inList(r)
     && (!is52 || near52(f52, r.from_high_1y, r.from_low_1y)))
+    .map(r => ({ ...r, vol_ratio: vol5[r.symbol] }))
     .map(r => { if (!is52) return r; const x = trend52(bull, r.from_high_1y, r.from_low_1y); return { ...r, r52: x, r52_rank: x ? x.rank : 9 } })
   const full = base.filter(r => r.ok)
   const sharedPass = useTopPass(), topPass = pass || sharedPass
@@ -171,7 +173,7 @@ export default function Trend({ trend, settings, link, prefix = 'trend', fmtLtp 
               {use15 && COLS.map(([k, l]) => k === 'rsi' ? <SortTh key={'a' + k} label={l} k="rsi15" {...sp} num /> : k === 'adx' ? <SortTh key={'a' + k} label={l} k="adx15" {...sp} num /> : <th key={'a' + k} className="num">{l}</th>)}
               {use30 && COLS.map(([k, l]) => k === 'rsi' ? <SortTh key={'c' + k} label={l} k="rsi30" {...sp} num /> : k === 'adx' ? <SortTh key={'c' + k} label={l} k="adx30" {...sp} num /> : <th key={'c' + k} className="num">{l}</th>)}
               {use60 && COLS.map(([k, l]) => k === 'rsi' ? <SortTh key={'b' + k} label={l} k="rsi60" {...sp} num /> : k === 'adx' ? <SortTh key={'b' + k} label={l} k="adx60" {...sp} num /> : <th key={'b' + k} className="num">{l}</th>)}
-            <Y52Th /></tr>
+            {prefix === 'ctrend' ? <SortTh label="Vol vs 5D" k="vol_5d" {...sp} num title="Last 24 hours' volume ÷ the average of the last 5 full days (OKX)" /> : <VolTh sp={sp} />}<Y52Th /></tr>
           </thead>
           <tbody>{shown.map(r => <tr key={r.symbol} onClick={onPick && (() => onPick(r))} className={picked === r.symbol ? 'active' : undefined}>
             <td>{link ? link(r) : <><StockLink symbol={r.symbol} company={r.company} className="strong" /><TopTag symbol={r.symbol} /></>}</td>
@@ -184,7 +186,7 @@ export default function Trend({ trend, settings, link, prefix = 'trend', fmtLtp 
             {use15 && <Cells t={r.tf15} c={r.c15} bull={bull} cols={COLS} />}
             {use30 && <Cells t={r.tf30} c={r.c30} bull={bull} cols={COLS} />}
             {use60 && <Cells t={r.tf60} c={r.c60} bull={bull} cols={COLS} />}
-          <Y52Td s={r} {...(prefix === 'ctrend' ? { own: true, y: isNum(r.high_1y) ? [r.high_1y, r.low_1y] : null, fmt: fmtLtp } : {})} /></tr>)}</tbody>
+          {prefix === 'ctrend' ? <td className={'num ' + (r.vol_5d >= 1.5 ? 'up strong' : 'muted')}>{isNum(r.vol_5d) ? r.vol_5d.toFixed(2) + '×' : '—'}</td> : <VolTd symbol={r.symbol} />}<Y52Td s={r} {...(prefix === 'ctrend' ? { own: true, y: isNum(r.high_1y) ? [r.high_1y, r.low_1y] : null, fmt: fmtLtp } : {})} /></tr>)}</tbody>
         </table>
         {!shown.length && <Empty>{useMin ? `No ${noun} reaches this score right now. Pick a lower Min score, the other side or another chart.` : `No ${noun} meets every condition right now. Untick “Only ${noun}s meeting all conditions” to see the closest ones (sort by Score).`}</Empty>}
       </div>}

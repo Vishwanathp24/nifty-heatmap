@@ -95,6 +95,12 @@ def _hhmm(m):
     return f"{m // 60:02d}:{m % 60:02d}"
 
 
+def _avg_vol5(d1):
+    """Average daily volume (in coins) of the last 5 finished daily candles."""
+    v = [b["v"] for b in d1 if b["done"]][-5:]
+    return sum(v) / len(v) if len(v) == 5 else None
+
+
 def _closes_ago(d1, days):
     """{"7d": close, "30d": ..., "1y": ...}: the last daily close on or before today − n days (IST dates)."""
     if not d1:
@@ -225,7 +231,7 @@ class CryptoData:
                 for x in _get(OKX + "tickers", {"instType": "SPOT"})["data"]:
                     coin, _, quote = x["instId"].partition("-")
                     if quote == "USDT" and x.get("last"):
-                        t[coin] = {"last": float(x["last"]), "vol_usdt": float(x["volCcy24h"] or 0)}
+                        t[coin] = {"last": float(x["last"]), "vol_usdt": float(x["volCcy24h"] or 0), "vol": float(x["vol24h"] or 0)}
                 with self.lock:
                     self.tick = t
                 self.at["tick"] = now
@@ -310,6 +316,7 @@ class CryptoData:
                                "day_open": c1[0]["o"] if c1 and c1[0]["ts"] == since else None,
                                "low_1y": min(b["l"] for b in d1) if d1 else None,
                                "high_1y": max(b["h"] for b in d1) if d1 else None,
+                               "vol5": _avg_vol5(d1),
                                "high_1y_date": max(d1, key=lambda b: b["h"])["d"] if d1 else None,
                                # closes 7 / 30 / 365 days ago (IST dates) for the heatmap's Weekly / Monthly / Yearly
                                "ago": _closes_ago(d1, (7, 30, 365)),
@@ -358,6 +365,7 @@ class CryptoData:
                 "pct_day": round((price - day_open) / day_open * 100, 2) if price and day_open else None,
                 "pct_24h": round(m["price_change_percentage_24h"], 2) if m.get("price_change_percentage_24h") is not None else None,
                 "market_cap": m.get("market_cap"), "volume": m.get("total_volume"),
+                "vol_5d": round(t["vol"] / row["vol5"], 2) if t and t.get("vol") and row.get("vol5") else None,
                 "ath": ath, "ath_date": (m.get("ath_date") or "")[:10], "low_1y": low1y, "low_1y_date": row.get("low_1y_date"),
                 "from_ath": round((price - ath) / ath * 100, 2) if price and ath else None,
                 "from_low_1y": round((price - low1y) / low1y * 100, 2) if price and low1y else None,

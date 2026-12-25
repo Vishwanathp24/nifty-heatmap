@@ -115,8 +115,8 @@ function TopMovers({ stocks, baseline }) {
   return <Section title="Top Movers" subtitle="F&O universe · change vs previous close · click a stock for its chart and details">
     {sym && <StockDrawer stock={stocks.find(x => x.symbol === sym)} onClose={() => setSym(null)} />}
     <div className="movers">
-      <MoversTable title="Top 5 Gainers" rows={byChg.slice(0, 5)} {...op} />
-      <MoversTable title="Top 5 Losers" rows={byChg.slice(-5).reverse()} {...op} />
+      <MoversTable title="Top 5 Gainers" rows={byChg.filter(s => s.pct_prev > 0).slice(0, 5)} {...op} />
+      <MoversTable title="Top 5 Losers" rows={byChg.filter(s => s.pct_prev < 0).slice(-5).reverse()} {...op} />
       <MoversTable title="High Volume" rows={byVol.slice(0, 5)} {...op}
         note={haveRatio ? 'ranked by ' + (fo.find(s => isNum(s.vol_ratio))?.vol_basis || 'volume ratio') : 'ranked by raw volume · no time-adjusted baseline recorded yet'} />
     </div>

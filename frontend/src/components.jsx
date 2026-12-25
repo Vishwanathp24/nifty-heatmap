@@ -263,6 +263,19 @@ function useY52(symbol) {
   }, [symbol])
   return Y52.map[symbol]
 }
+// Vol vs 5D: today's volume vs the 5-day average. Live stocks: the server's ratio (compared up to the same time of
+// day in market hours); other stocks: NSE's last full day, marked * with its date in the tooltip.
+export const VolCtx = createContext({})
+export const VOL5_TIP = "Today's volume ÷ the 5-day average: 1× = normal, 1.5× or more (green) = busy. In market hours it compares up to the same time of day. * = last full trading day"
+export function VolTh({ sp }) {
+  return sp ? <SortTh label="Vol vs 5D" k="vol_ratio" {...sp} num title={VOL5_TIP} /> : <th className="num" title={VOL5_TIP}>Vol vs 5D</th>
+}
+export function VolTd({ symbol }) {
+  const live = useContext(VolCtx)[symbol], y = useY52(isNum(live) ? null : symbol)
+  const v = isNum(live) ? live : y?.[2]
+  if (!isNum(v)) return <td className="num muted">{y ? '—' : '…'}</td>
+  return <td className={'num ' + (v >= 1.5 ? 'up strong' : 'muted')} title={isNum(live) ? undefined : 'Full day of ' + y[3] + ' vs the 5 sessions before it (NSE)'}>{v.toFixed(2)}×{isNum(live) ? '' : '*'}</td>
+}
 export function Y52Th({ note = '' }) {
   return <><th className="num" title={'52-week high (today included) and how far below it the price is: (LTP − 52W high) ÷ 52W high × 100' + note}>52W High</th>
     <th className="num" title={'52-week low (today included) and how far above it the price is: (LTP − 52W low) ÷ 52W low × 100' + note}>52W Low</th></>
