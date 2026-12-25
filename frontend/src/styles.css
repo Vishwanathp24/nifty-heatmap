@@ -458,7 +458,7 @@ th .arrow { font-size: 9px; margin-left: 4px; opacity: .6 }
 .trend-tbl td.ind.pass { background: #DDF3E4; color: #14532D }
 .trend-tbl td.ind.fail { background: #FBE3E3; color: #7F1D1D }
 .trend-tbl td.ind.neutral { background: var(--panel-2); color: var(--muted) }
-.trend-tbl:not(.cond-tbl) tr > td:nth-child(7), .trend-tbl:not(.cond-tbl) tr:not(.grp) > th:nth-child(7), .trend-tbl:not(.cond-tbl) tr > td:nth-child(15), .trend-tbl:not(.cond-tbl) tr:not(.grp) > th:nth-child(15) { border-left: 2px solid var(--border-strong) }
+.trend-tbl:not(.cond-tbl) tr > td:nth-child(8), .trend-tbl:not(.cond-tbl) tr:not(.grp) > th:nth-child(8), .trend-tbl:not(.cond-tbl) tr > td:nth-child(16), .trend-tbl:not(.cond-tbl) tr:not(.grp) > th:nth-child(16) { border-left: 2px solid var(--border-strong) }
 @media (max-width: 700px) {
   .orb-switch.learn-cats.scan-tabs { grid-template-columns: repeat(2, 1fr) }
   .orb-switch.learn-cats.scan-tabs button:last-child:nth-child(odd) { grid-column: 1 / -1 }  /* odd tab count: last one full width */
@@ -2034,9 +2034,9 @@ td .pick-box { display: inline-flex; align-items: center; vertical-align: middle
 @media (pointer: coarse) { td .pick-box { padding: 9px 8px 9px 2px; margin: -9px 0 } .pick-box input { width: 16px; height: 16px } }
 
 /* Trending Stocks has 9 columns per timeframe (EMA 21 added), so its second divider sits one column later */
-.trend-tbl.e21:not(.cond-tbl) tr > td:nth-child(15), .trend-tbl.e21:not(.cond-tbl) tr:not(.grp) > th:nth-child(15) { border-left: 0 }
-.trend-tbl.e21:not(.cond-tbl) tr > td:nth-child(16), .trend-tbl.e21:not(.cond-tbl) tr:not(.grp) > th:nth-child(16),
-.trend-tbl.e21:not(.cond-tbl) tr > td:nth-child(25), .trend-tbl.e21:not(.cond-tbl) tr:not(.grp) > th:nth-child(25) { border-left: 2px solid var(--border-strong) }
+.trend-tbl.e21:not(.cond-tbl) tr > td:nth-child(16), .trend-tbl.e21:not(.cond-tbl) tr:not(.grp) > th:nth-child(16) { border-left: 0 }
+.trend-tbl.e21:not(.cond-tbl) tr > td:nth-child(17), .trend-tbl.e21:not(.cond-tbl) tr:not(.grp) > th:nth-child(17),
+.trend-tbl.e21:not(.cond-tbl) tr > td:nth-child(26), .trend-tbl.e21:not(.cond-tbl) tr:not(.grp) > th:nth-child(26) { border-left: 2px solid var(--border-strong) }
 
 /* Laptop header: one row with 🔔 Alerts always inside the screen (the live clock stays, the "last updated" time goes) */
 @media (min-width: 1561px) and (max-width: 1720px) {
@@ -2083,3 +2083,6 @@ td .pick-box { display: inline-flex; align-items: center; vertical-align: middle
 .sn-h i.ix { font-size: 9.5px; font-weight: 700; padding: 2px 4px; border-radius: 3px; margin-left: 5px; color: #fff } .sn-h i.ix50 { background: #6D3FC8 } .sn-h i.ix100 { background: #0B7A8A }
 .pn-chip .ix { color: #fff }
 .sn-h .stock-link, .sn-h .tv-link { white-space: normal; max-width: 100%; overflow-wrap: anywhere }  /* long company names wrap on phones */
+
+/* Market Overview movers: long sector names are cut so Vol vs 5D stays in view (full name on hover) */
+.mv-sec { max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }

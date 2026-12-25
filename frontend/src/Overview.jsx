@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { AdChips, AdText, BreadthBar, CopyTv, Empty, IndexLink, Pct, Section, StockLink, Y52Td, Y52Th } from './components.jsx'
+import { AdChips, AdText, BreadthBar, CopyTv, Empty, IndexLink, Pct, Section, StockLink, VolTd, VolTh, Y52Td, Y52Th } from './components.jsx'
 import { MarketBias, OiChange, useOiChange } from './Pcr.jsx'
 import { PageGuide } from './guides.jsx'
 import { StockDrawer } from './Scanner.jsx'
@@ -91,14 +91,14 @@ function MoversTable({ title, rows, note, onOpen, openSym }) {
   return <div className="panel">
     <div className="panel-head"><h3>{title}</h3>{note && <span className="muted small">{note}</span>}<CopyTv symbols={rows.map(s => s.symbol)} label="Copy" /></div>
     <div className="tbl-wrap"><table className="tbl compact">
-      <thead><tr><th>Symbol</th><th>Sector</th><th className="num">LTP</th><th className="num" title="vs previous close">Chg %</th><th className="num hide-m">Volume</th><th className="num hide-m" title="Volume vs 5-day average: time-adjusted vs recorded sessions during market hours; full day vs NSE bhavcopy 5-day average after the close">Vol vs 5D</th><Y52Th /></tr></thead>
+      <thead><tr><th>Symbol</th><th>Sector</th><th className="num">LTP</th><th className="num" title="vs previous close">Chg %</th><VolTh /><th className="num hide-m">Volume</th><Y52Th /></tr></thead>
       <tbody>{rows.length ? rows.map(s => <tr key={s.symbol} className={'clickable' + (openSym === s.symbol ? ' active' : '')} onClick={() => onOpen(s.symbol)} title="Click for chart and details">
         <td><StockLink symbol={s.symbol} company={s.company} className="strong" /></td>
-        <td className="muted">{s.sector}</td>
+        <td className="muted mv-sec" title={s.sector}>{s.sector}</td>
         <td className="num">{fmtNum(s.ltp)}</td>
         <td className="num"><Pct v={s.pct_prev} /></td>
+        <VolTd symbol={s.symbol} />
         <td className="num hide-m">{fmtVol(s.volume)}</td>
-        <td className={'num hide-m ' + (s.vol_ratio >= 1.5 ? 'strong' : '')}>{fmtRatio(s.vol_ratio)}</td>
         <Y52Td s={s} />
       </tr>) : <tr><td colSpan="8" className="muted">N/A</td></tr>}</tbody>
     </table></div>

@@ -50,11 +50,12 @@ function DailyGrid({ rows, sp }) {
   return <>
     <h4 className="h-copy">Daily % change · last {dates.length} sessions <span className="muted small">newest first · scroll sideways for older days · each cell = that day's close vs the day before</span><CopyTv symbols={rows.map(s => s.symbol)} /></h4>
     <div className="tbl-wrap d30-wrap"><table className="tbl compact d30">
-      <thead><tr><SortTh label="Symbol" k="symbol" {...sp} defaultDir="asc" /><SortTh label="1D %" k="pct_prev" {...sp} num title="Today vs previous close" /><SortTh label="1W %" k="pct_1w" {...sp} num title="Price vs the close 1 week ago" /><SortTh label="1M %" k="pct_30d" {...sp} num title="Price vs the close 30 days ago" /><VolTh sp={sp} /><Y52Th />{dates.map(d => <th key={d} className="num">{dayHead(d)}</th>)}</tr></thead>
+      <thead><tr><SortTh label="Symbol" k="symbol" {...sp} defaultDir="asc" /><SortTh label="1D %" k="pct_prev" {...sp} num title="Today vs previous close" /><VolTh sp={sp} /><SortTh label="1W %" k="pct_1w" {...sp} num title="Price vs the close 1 week ago" /><SortTh label="1M %" k="pct_30d" {...sp} num title="Price vs the close 30 days ago" /><Y52Th />{dates.map(d => <th key={d} className="num">{dayHead(d)}</th>)}</tr></thead>
       <tbody>{rows.map(s => <tr key={s.symbol}>
         <td><StockLink symbol={s.symbol} company={s.company} className="strong" /></td>
-        {[s.pct_prev, s.pct_1w, s.pct_30d].map((v, i) => <td key={i} className="num">{isNum(v) ? <Pct v={v} /> : '—'}</td>)}
-        <VolTd symbol={s.symbol} /><Y52Td s={s} />
+        <td className="num"><Pct v={s.pct_prev} /></td><VolTd symbol={s.symbol} />
+        {[s.pct_1w, s.pct_30d].map((v, i) => <td key={i} className="num">{isNum(v) ? <Pct v={v} /> : '—'}</td>)}
+        <Y52Td s={s} />
         {dates.map(d => { const v = s.daily?.[d]; return <td key={d} className={'num ' + (isNum(v) ? heatClass(v) : '')}>{isNum(v) ? (v > 0 ? '+' : '') + v.toFixed(1) : '—'}</td> })}
       </tr>)}</tbody>
     </table></div>
@@ -116,11 +117,11 @@ function SectorPanel({ sector, basis, selected, toggle, from30, hl }) {
         {hl && <SortTh label="52W read" k="rev_rank" {...sp} defaultDir="asc" title="▲ Bouncing from 52W low = within 5% of its 52-week low and up today; ▼ Turning from 52W high = within 3% of its 52-week high and down today" />}
         <SortTh label="LTP" k="ltp" {...sp} num />
         <SortTh label="1D %" k="pct_prev" {...sp} num title="Change vs previous close" />
+        <VolTh sp={sp} />
         <SortTh label="1W %" k="pct_1w" {...sp} num title="Price vs the close 1 week ago" />
         <SortTh label="1M %" k="pct_30d" {...sp} num title="Price vs the close 30 days ago" />
         <SortTh label="Open" k="open" {...sp} num title="Today's open price" />
         <SortTh label="Volume" k="volume" {...sp} num />
-        <VolTh sp={sp} />
         <SortTh label="52W High" k="y_high" {...sp} num title="Highest price of the last 1 year (52 weeks, split / bonus adjusted, includes today)" />
         <SortTh label="From 52W High" k="pct_y_high" {...sp} num title="% below the highest price of the last 1 year (52 weeks, split / bonus adjusted; hover a value for the level)" />
         <SortTh label="52W Low" k="y_low" {...sp} num title="Lowest price of the last 1 year (52 weeks, split / bonus adjusted, includes today)" />
@@ -129,9 +130,9 @@ function SectorPanel({ sector, basis, selected, toggle, from30, hl }) {
       <tbody>{all.map(s => <tr key={s.symbol}>
         <td><StockLink symbol={s.symbol} company={s.company} className="strong" /></td>
         {hl && <td className={s.rev ? s.rev.tone + ' strong small' : 'muted'}>{s.rev ? s.rev.text : '—'}</td>}
-        <td className="num">{fmtNum(s.ltp)}</td><td className="num"><Pct v={s.pct_prev} /></td>
+        <td className="num">{fmtNum(s.ltp)}</td><td className="num"><Pct v={s.pct_prev} /></td><VolTd symbol={s.symbol} />
         {[s.pct_1w, s.pct_30d].map((v, i) => <td key={i} className="num">{isNum(v) ? <Pct v={v} /> : <span className="muted">…</span>}</td>)}
-        <td className="num">{fmtNum(s.open)}</td><td className="num">{fmtVol(s.volume)}</td><VolTd symbol={s.symbol} />
+        <td className="num">{fmtNum(s.open)}</td><td className="num">{fmtVol(s.volume)}</td>
         <td className="num">{isNum(s.y_high) ? fmtNum(s.y_high) : <span className="muted">…</span>}</td>
         <td className="num" title={isNum(s.y_high) ? '1-year high ' + fmtNum(s.y_high) : 'Loading history…'}>{isNum(s.pct_y_high) ? <PctFar v={s.pct_y_high} /> : <span className="muted">…</span>}</td>
         <td className="num">{isNum(s.y_low) ? fmtNum(s.y_low) : <span className="muted">…</span>}</td>
@@ -196,7 +197,7 @@ function FoMovers({ stocks, selected, labels, onOpen, openSym }) {
   const table = (title, rows, cls, box) => <div className="panel">
     <div className="panel-head"><h3 className={cls}>{title}</h3>{box}<span className="muted small">F&O · {scope} · vs prev close</span><CopyTv symbols={rows.map(s => s.symbol)} label="Copy" /></div>
     <div className="tbl-wrap"><table className="tbl compact">
-      <thead><tr><th className="num">#</th><th>Symbol</th><th>Sector</th><th className="num">LTP</th><th className="num hide-m">Chg</th><th className="num" title="Today vs previous close">1D %</th><th className="num" title="Price vs the close 1 week ago">1W %</th><th className="num" title="Price vs the close 30 days ago">1M %</th><th className="num hide-m">Volume</th><VolTh /><th className="num" title="52-week high (today's high included) and how far below it the price is">52W High</th><th className="num" title="52-week low (today's low included) and how far above it the price is">52W Low</th></tr></thead>
+      <thead><tr><th className="num">#</th><th>Symbol</th><th>Sector</th><th className="num">LTP</th><th className="num hide-m">Chg</th><th className="num" title="Today vs previous close">1D %</th><VolTh /><th className="num" title="Price vs the close 1 week ago">1W %</th><th className="num" title="Price vs the close 30 days ago">1M %</th><th className="num hide-m">Volume</th><th className="num" title="52-week high (today's high included) and how far below it the price is">52W High</th><th className="num" title="52-week low (today's low included) and how far above it the price is">52W Low</th></tr></thead>
       <tbody>{rows.map((s, i) => <tr key={s.symbol} className={'clickable' + (openSym === s.symbol ? ' active' : '')} onClick={() => onOpen(s.symbol)} title="Click for chart and details">
         <td className="num muted">{i + 1}</td>
         <td><StockLink symbol={s.symbol} company={s.company} className="strong" /></td>
@@ -204,9 +205,9 @@ function FoMovers({ stocks, selected, labels, onOpen, openSym }) {
         <td className="num">{fmtNum(s.ltp)}</td>
         <td className={'num hide-m ' + tone(s.change)}>{fmtSigned(s.change)}</td>
         <td className="num strong"><Pct v={s.pct_prev} /></td>
+        <VolTd symbol={s.symbol} />
         {(({ w, m }) => [w, m].map((v, k) => <td key={k} className="num">{isNum(v) ? <Pct v={v} /> : <span className="muted">…</span>}</td>))(wm(s))}
         <td className="num hide-m">{fmtVol(s.volume)}</td>
-        <VolTd symbol={s.symbol} />
         {(y => y ? <><td className="num y52" title={'52-week high ' + fmtNum(y.hi)}>{Math.round(y.hi).toLocaleString('en-IN')} <PctFar v={y.ph} /></td>
           <td className="num y52" title={'52-week low ' + fmtNum(y.lo)}>{Math.round(y.lo).toLocaleString('en-IN')} <PctFar v={y.pl} /></td></>
           : <><td className="num muted">…</td><td className="num muted">…</td></>)(y52(s))}

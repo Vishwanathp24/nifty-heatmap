@@ -158,7 +158,7 @@ export default function Trend({ trend, settings, link, prefix = 'trend', fmtLtp 
     {<div className="tbl-wrap panel trend-wrap">
         <table className={'tbl trend-tbl' + (either ? '' : ' e21') + (onPick ? ' pickable' : '')}>
           <thead>
-            <tr className="grp"><th colSpan={is52 ? 7 : 6} />
+            <tr className="grp"><th colSpan={is52 ? 8 : 7} />
               {use15 && <th colSpan={COLS.length} className="grp-h">15 Min</th>}
               {use30 && <th colSpan={COLS.length} className="grp-h">30 Min</th>}
               {use60 && <th colSpan={COLS.length} className="grp-h">1 Hour</th>}</tr>
@@ -167,26 +167,28 @@ export default function Trend({ trend, settings, link, prefix = 'trend', fmtLtp 
               <SortTh label="Sector" k="sector" {...sp} defaultDir="asc" />
               <SortTh label="LTP" k="ltp" {...sp} num />
               <SortTh label="Chg %" k="pct_prev" {...sp} num />
+              {prefix === 'ctrend' ? <SortTh label="Vol vs 5D" k="vol_5d" {...sp} num title="Last 24 hours' volume ÷ the average of the last 5 full days (OKX)" /> : <VolTh sp={sp} />}
               <SortTh label="Score" k="score" {...sp} num title={union ? 'Conditions met on 15 Min · on 1 Hour (out of 7 each)' : `Conditions met out of ${need}`} />
               {is52 && <SortTh label="52W read" k="r52_rank" {...sp} defaultDir="asc" title="The trend vs the 52-week range: an uptrend near the 52W high or a downtrend near the 52W low is also at a 1-year extreme" />}
               <SortTh label="Time" k="since" {...sp} title={`Time (IST) since when the ${noun} has met every selected condition today (close of the first qualifying 15-min candle)`} />
               {use15 && COLS.map(([k, l]) => k === 'rsi' ? <SortTh key={'a' + k} label={l} k="rsi15" {...sp} num /> : k === 'adx' ? <SortTh key={'a' + k} label={l} k="adx15" {...sp} num /> : <th key={'a' + k} className="num">{l}</th>)}
               {use30 && COLS.map(([k, l]) => k === 'rsi' ? <SortTh key={'c' + k} label={l} k="rsi30" {...sp} num /> : k === 'adx' ? <SortTh key={'c' + k} label={l} k="adx30" {...sp} num /> : <th key={'c' + k} className="num">{l}</th>)}
               {use60 && COLS.map(([k, l]) => k === 'rsi' ? <SortTh key={'b' + k} label={l} k="rsi60" {...sp} num /> : k === 'adx' ? <SortTh key={'b' + k} label={l} k="adx60" {...sp} num /> : <th key={'b' + k} className="num">{l}</th>)}
-            {prefix === 'ctrend' ? <SortTh label="Vol vs 5D" k="vol_5d" {...sp} num title="Last 24 hours' volume ÷ the average of the last 5 full days (OKX)" /> : <VolTh sp={sp} />}<Y52Th /></tr>
+            <Y52Th /></tr>
           </thead>
           <tbody>{shown.map(r => <tr key={r.symbol} onClick={onPick && (() => onPick(r))} className={picked === r.symbol ? 'active' : undefined}>
             <td>{link ? link(r) : <><StockLink symbol={r.symbol} company={r.company} className="strong" /><TopTag symbol={r.symbol} /></>}</td>
             <td className="muted">{r.sector}</td>
             <td className="num">{fmtLtp(r.ltp)}</td>
             <td className={'num ' + (r.pct_prev > 0 ? 'up' : r.pct_prev < 0 ? 'down' : '')}>{isNum(r.pct_prev) ? (r.pct_prev > 0 ? '+' : '') + r.pct_prev.toFixed(2) + '%' : '—'}</td>
+            {prefix === 'ctrend' ? <td className={'num ' + (r.vol_5d >= 1.5 ? 'up strong' : 'muted')}>{isNum(r.vol_5d) ? r.vol_5d.toFixed(2) + '×' : '—'}</td> : <VolTd symbol={r.symbol} />}
             <td className={'num strong ' + (r.ok ? (bull ? 'up' : 'down') : '')}>{union ? <><span className={r.p15 === 7 ? '' : 'muted'}>{r.p15}</span> · <span className={r.p60 === 7 ? '' : 'muted'}>{r.p60}</span></> : `${r.score}/${need}`}</td>
             {is52 && <td className={r.r52 ? r.r52.tone + ' strong small' : 'muted'} title={r.r52?.tip}>{r.r52 ? r.r52.text : '—'}</td>}
             <td className="num">{!r.ok ? '—' : r.since ? hhmmTo12(r.since) : 'just now'}</td>
             {use15 && <Cells t={r.tf15} c={r.c15} bull={bull} cols={COLS} />}
             {use30 && <Cells t={r.tf30} c={r.c30} bull={bull} cols={COLS} />}
             {use60 && <Cells t={r.tf60} c={r.c60} bull={bull} cols={COLS} />}
-          {prefix === 'ctrend' ? <td className={'num ' + (r.vol_5d >= 1.5 ? 'up strong' : 'muted')}>{isNum(r.vol_5d) ? r.vol_5d.toFixed(2) + '×' : '—'}</td> : <VolTd symbol={r.symbol} />}<Y52Td s={r} {...(prefix === 'ctrend' ? { own: true, y: isNum(r.high_1y) ? [r.high_1y, r.low_1y] : null, fmt: fmtLtp } : {})} /></tr>)}</tbody>
+          <Y52Td s={r} {...(prefix === 'ctrend' ? { own: true, y: isNum(r.high_1y) ? [r.high_1y, r.low_1y] : null, fmt: fmtLtp } : {})} /></tr>)}</tbody>
         </table>
         {!shown.length && <Empty>{useMin ? `No ${noun} reaches this score right now. Pick a lower Min score, the other side or another chart.` : `No ${noun} meets every condition right now. Untick “Only ${noun}s meeting all conditions” to see the closest ones (sort by Score).`}</Empty>}
       </div>}

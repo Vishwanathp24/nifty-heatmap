@@ -222,10 +222,10 @@ function Recent({ rows, board, below, search }) {
         <SortTh label="Listing Price" k="listing_price" {...sp} num title="Opening price on the listing day (NSE bhavcopy)" />
         <SortTh label="Listing Gain" k="listing_gain" {...sp} num title="Listing price vs issue price" />
         <SortTh label="Current Price" k="ltp" {...sp} num />
+        <VolTh />
         <SortTh label="% Since Listing" k="pct_since_listing" {...sp} num title="Current price vs listing price" />
         <SortTh label="% vs Issue Price" k="pct_vs_issue" {...sp} num />
         <SortTh label="Since Listing" k="days" {...sp} num defaultDir="asc" title="Calendar days since the listing date" />
-        <VolTh />
       </tr></thead>
       <tbody>{shown.map(r => <tr key={r.symbol + r.listing_date}>
         <td><StockLink symbol={r.symbol} company={r.company} className="strong" /><div className="muted small ellipsis">{r.company}</div></td>
@@ -235,10 +235,10 @@ function Recent({ rows, board, below, search }) {
         <td className="num">{isNum(r.listing_price) ? '₹' + fmtNum(r.listing_price) : <span className="muted">—</span>}</td>
         <td className="num">{chg(r.listing_gain)}</td>
         <td className="num">{isNum(r.ltp) ? '₹' + fmtNum(r.ltp) : <span className="muted">loading…</span>}</td>
+        <VolTd symbol={r.symbol} />
         <td className="num strong">{chg(r.pct_since_listing)}</td>
         <td className="num strong">{chg(r.pct_vs_issue)}</td>
         <td className="num">{r.days == null ? 'N/A' : `${r.days} ${r.days === 1 ? 'day' : 'days'}`}</td>
-        <VolTd symbol={r.symbol} />
       </tr>)}</tbody>
     </table>
     {!shown.length && <Empty>No recent IPOs match.</Empty>}
