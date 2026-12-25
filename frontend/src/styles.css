@@ -2032,3 +2032,8 @@ td .pick-box { display: inline-flex; align-items: center; vertical-align: middle
 .pick-box input { width: 14px; height: 14px; margin: 0; cursor: pointer; accent-color: var(--accent) }
 .pick-clear { margin-left: 4px }
 @media (pointer: coarse) { td .pick-box { padding: 9px 8px 9px 2px; margin: -9px 0 } .pick-box input { width: 16px; height: 16px } }
+
+/* Trending Stocks has 9 columns per timeframe (EMA 21 added), so its second divider sits one column later */
+.trend-tbl.e21:not(.cond-tbl) tr > td:nth-child(15), .trend-tbl.e21:not(.cond-tbl) tr:not(.grp) > th:nth-child(15) { border-left: 0 }
+.trend-tbl.e21:not(.cond-tbl) tr > td:nth-child(16), .trend-tbl.e21:not(.cond-tbl) tr:not(.grp) > th:nth-child(16),
+.trend-tbl.e21:not(.cond-tbl) tr > td:nth-child(25), .trend-tbl.e21:not(.cond-tbl) tr:not(.grp) > th:nth-child(25) { border-left: 2px solid var(--border-strong) }

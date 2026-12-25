@@ -128,7 +128,7 @@ def _trend_tf(t, bull):
         return False
     c = t.get("close")
     side = (lambda v: gt(c, v)) if bull else (lambda v: lt(c, v))
-    return all([side(t.get("vwap")), side(t.get("ema5")), side(t.get("ema9")), t.get("st_dir") == (1 if bull else -1),
+    return all([side(t.get("vwap")), side(t.get("ema5")), side(t.get("ema9")), side(t.get("ema21")), t.get("st_dir") == (1 if bull else -1),
                 gt(t.get("rsi"), 60) if bull else lt(t.get("rsi"), 40), gt(t.get("adx"), 25),
                 gt(t.get("dip"), t.get("dim")) if bull else gt(t.get("dim"), t.get("dip"))])
 
@@ -147,7 +147,7 @@ def _setup_score(r, bull, bias, nifty, vol_ratio):
 
 
 def check_rest(rows, live, gl, sent):
-    """Trending Stocks (all 14 conditions, 15 min + 1 hour, RSI 60 / ADX 25), Trade Setup (6 or more of 8 checks, the
+    """Trending Stocks (all 16 conditions, 15 min + 30 min, RSI 60 / ADX 25), Trade Setup (6 or more of 8 checks, the
     page's default) and NSE Gainers / Losers (F&O Securities)."""
     now = datetime.now(IST).strftime("%H:%M")
     out = []
@@ -163,7 +163,7 @@ def check_rest(rows, live, gl, sent):
         fo.append({**r, "pct_prev": s.get("pct_prev", r.get("pct_prev")), "vol_ratio": s.get("vol_ratio")})
     for bull, word in ((True, "▲ Bullish"), (False, "▼ Bearish")):
         _group(out, sent, "trend", f"trend{int(bull)}", f"📈 Trending Stocks {word}",
-               [r["symbol"] for r in fo if _trend_tf(r.get("tf15"), bull) and _trend_tf(r.get("tf60"), bull)], now)
+               [r["symbol"] for r in fo if _trend_tf(r.get("tf15"), bull) and _trend_tf(r.get("tf30"), bull)], now)
         _group(out, sent, "setup", f"setup{int(bull)}", f"🎯 Trade Setup {'▲ Long' if bull else '▼ Short'}",
                [r["symbol"] for r in fo if r.get("tf15") and _setup_score(r, bull, bias, nifty, r["vol_ratio"]) >= 6], now)
     for side, word in (("gainers", "▲ Top gainers"), ("losers", "▼ Top losers")):
@@ -181,7 +181,7 @@ def check_unused(rows, orb_scans, volscan, candles, sent):
     for bull, word in ((True, "▲ Bullish"), (False, "▼ Bearish")):
         sig = "BREAKOUT" if bull else "BREAKDOWN"
         orb_sets = [{r["symbol"] for r in ((orb_scans or {}).get(o) or {}).get("rows") or [] if r.get("signal") == sig and orb_ok(r)} for o in (15, 30, 60)]
-        common = [r["symbol"] for r in fo if _trend_tf(r.get("tf15"), bull) and _trend_tf(r.get("tf60"), bull) and _intraday(r, bull)
+        common = [r["symbol"] for r in fo if _trend_tf(r.get("tf15"), bull) and _trend_tf(r.get("tf30"), bull) and _intraday(r, bull)
                   and all(r["symbol"] in st for st in orb_sets)]
         _group(out, sent, "unused", f"common{int(bull)}", f"🤝 Common Stocks {word}", common, now)
         ema = []

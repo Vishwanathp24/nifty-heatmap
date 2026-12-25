@@ -337,19 +337,19 @@ def to_hourly(c15, mins=60):
     return out
 
 
-def scan_flags(t15, t60, d, h):
+def scan_flags(t15, t30, d, h):
     """Which scans a stock passes, with the app's default thresholds (Trending:
-    RSI 60, ADX 25, both 15-min and 1-hour; the other three are fixed rules)."""
+    RSI 60, ADX 25, both 15-min and 30-min; the other three are fixed rules)."""
     def trend_ok(t, bull):
         if not t or t.get("vwap") is None:
             return False
         c = t["close"]
         above = (lambda v: v is not None and (c > v if bull else c < v))
-        return (above(t["vwap"]) and above(t["ema5"]) and above(t["ema9"]) and t["st_dir"] == (1 if bull else -1)
+        return (above(t["vwap"]) and above(t["ema5"]) and above(t["ema9"]) and above(t["ema21"]) and t["st_dir"] == (1 if bull else -1)
                 and t["rsi"] is not None and (t["rsi"] > 60 if bull else t["rsi"] < 40)
                 and t["adx"] is not None and t["adx"] > 25 and (t["dip"] > t["dim"] if bull else t["dim"] > t["dip"]))
-    f = {"trend_bull": trend_ok(t15, True) and trend_ok(t60, True),
-         "trend_bear": trend_ok(t15, False) and trend_ok(t60, False), "bull": False, "bear": False, "btst": False}
+    f = {"trend_bull": trend_ok(t15, True) and trend_ok(t30, True),
+         "trend_bear": trend_ok(t15, False) and trend_ok(t30, False), "bull": False, "bear": False, "btst": False}
     if d and h and None not in (d["sma20"], d["rsi"], h["sma20"], h["rsi"]):
         f["bull"] = (d["close"] > d["sma20"] and d["close"] > d["hi5"] and h["close"] > h["sma20"]
                      and h["close"] > h["hi5"] and d["rsi"] > 60 and h["rsi"] > 60)
@@ -375,11 +375,11 @@ def radar_times(c15, daily, now_min):
     for i in range(first, len(c15)):
         part = c15[:i + 1]
         h1 = to_hourly(part)
-        t15, t60 = indicators(part), indicators(h1)
-        flags = scan_flags(t15, t60, daily_metrics(with_today(hist, part)), hourly_metrics(to_hourly_clock(part)))
+        t15, t60, t30 = indicators(part), indicators(h1), indicators(to_hourly(part, 30))
+        flags = scan_flags(t15, t30, daily_metrics(with_today(hist, part)), hourly_metrics(to_hourly_clock(part)))
         end = min(c15[i]["m"] + 15, now_min, CLOSE)
         hhmm = f"{end // 60:02d}:{end % 60:02d}"
-        steps.append([hhmm, pack(t15), pack(t60)])
+        steps.append([hhmm, pack(t15), pack(t60), pack(t30)])  # 30-min last: the page reads by position
         for k, ok in flags.items():
             if ok:
                 since.setdefault(k, hhmm)

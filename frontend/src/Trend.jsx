@@ -5,16 +5,18 @@ import { fmtNum, hhmmTo12, isNum, sortRows, useSessionState } from './lib.js'
 // Indicator checks per timeframe. Bullish: price above VWAP / EMA 5 / EMA 9,
 // Supertrend up, RSI above the threshold, ADX above the threshold (trend strength),
 // DI+ above DI-. Bearish mirrors each one (RSI below 100 - threshold, DI- above DI+).
-const COLS = [
+// Stocks also check EMA 21 (8 conditions per timeframe); crypto keeps 7.
+const COLS7 = [
   ['vwap', 'VWAP'], ['ema5', 'EMA 5'], ['ema9', 'EMA 9'], ['st', 'ST'],
   ['rsi', 'RSI'], ['adx', 'ADX'], ['dip', 'DI +'], ['dim', 'DI −'],
 ]
+const COLS8 = [...COLS7.slice(0, 3), ['ema21', 'EMA 21'], ...COLS7.slice(3)]
 
-function checks(t, bull, rsiMin, adxMin) {
+function checks(t, bull, rsiMin, adxMin, e21) {
   if (!t) return null
   const above = v => isNum(v) && (bull ? t.close > v : t.close < v)
   return {
-    vwap: above(t.vwap), ema5: above(t.ema5), ema9: above(t.ema9),
+    vwap: above(t.vwap), ema5: above(t.ema5), ema9: above(t.ema9), ...(e21 ? { ema21: above(t.ema21) } : {}),
     st: t.st_dir === (bull ? 1 : -1),
     rsi: isNum(t.rsi) && (bull ? t.rsi > rsiMin : t.rsi < 100 - rsiMin),
     adx: isNum(t.adx) && t.adx > adxMin,
@@ -23,7 +25,7 @@ function checks(t, bull, rsiMin, adxMin) {
 }
 const passCount = c => c ? Object.values(c).filter(Boolean).length : 0
 
-function Cells({ t, c, bull }) {
+function Cells({ t, c, bull, cols: COLS }) {
   if (!t) return COLS.map(([k]) => <td key={k} className="num muted">—</td>)
   return COLS.map(([k]) => {
     // DI−/DI+: the line against the chosen direction is shown neutral, as in the reference table.
@@ -36,27 +38,30 @@ function Cells({ t, c, bull }) {
 }
 
 // Rows with their pass/fail checks and score for the chosen settings.
-const STEP_KEYS = ['close', 'vwap', 'ema5', 'ema9', 'st_dir', 'rsi', 'adx', 'dip', 'dim']
+const STEP_KEYS = ['close', 'vwap', 'ema5', 'ema9', 'st_dir', 'rsi', 'adx', 'dip', 'dim', 'ema21']
 const unpack = a => a ? Object.fromEntries(STEP_KEYS.map((k, i) => [k, a[i]])) : null
 
 // Replay today's 15-min candles: the time from which every selected condition has held.
-function sinceFor(steps, bull, rsiMin, adxMin, use15, use60) {
+function sinceFor(steps, bull, rsiMin, adxMin, use15, use60, e21, use30 = false) {
   let since = null
-  for (const [t, a15, a60] of steps || []) {
-    const n = (use15 ? passCount(checks(unpack(a15), bull, rsiMin, adxMin)) : 0) + (use60 ? passCount(checks(unpack(a60), bull, rsiMin, adxMin)) : 0)
-    const ok = n === (use15 ? 7 : 0) + (use60 ? 7 : 0)
+  for (const [t, a15, a60, a30] of steps || []) {
+    const n = (use15 ? passCount(checks(unpack(a15), bull, rsiMin, adxMin, e21)) : 0) + (use60 ? passCount(checks(unpack(a60), bull, rsiMin, adxMin, e21)) : 0) + (use30 ? passCount(checks(unpack(a30), bull, rsiMin, adxMin, e21)) : 0)
+    const ok = n === (use15 ? (e21 ? 8 : 7) : 0) + (use60 ? (e21 ? 8 : 7) : 0) + (use30 ? (e21 ? 8 : 7) : 0)
     since = ok ? (since || t) : null
   }
   return since
 }
 
+// Timeframe choice -> which charts count: '15', '30', '60', 'b30' (15 + 30), 'all3' (15 + 30 + 60) or 'both' (15 + 60, crypto only)
+const tfUse = tfs => ({ use15: ['15', 'b30', 'both', 'all3'].includes(tfs), use30: ['30', 'b30', 'all3'].includes(tfs), use60: ['60', 'both', 'all3'].includes(tfs) })
+
 // either: with both timeframes selected, a row qualifies when all 7 hold on 15-min OR on 1-hour
 // (crypto); otherwise all selected conditions must hold together (stocks).
 export function trendRows(rows, { dir, tfs, rsiMin, adxMin, either = false }) {
-  const bull = dir === 'bull', use15 = tfs === 'both' || tfs === '15', use60 = tfs === 'both' || tfs === '60', use30 = tfs === '30'
-  const union = either && use15 && use60
+  const bull = dir === 'bull', { use15, use30, use60 } = tfUse(tfs)
+  const union = either && use15 && use60, e21 = !either
   return (rows || []).map(r => {
-    const c15 = checks(r.tf15, bull, rsiMin, adxMin), c60 = checks(r.tf60, bull, rsiMin, adxMin), c30 = checks(r.tf30, bull, rsiMin, adxMin)
+    const c15 = checks(r.tf15, bull, rsiMin, adxMin, e21), c60 = checks(r.tf60, bull, rsiMin, adxMin, e21), c30 = checks(r.tf30, bull, rsiMin, adxMin, e21)
     const p15 = passCount(c15), p60 = passCount(c60), p30 = passCount(c30)
     const score = (use15 ? p15 : 0) + (use60 ? p60 : 0) + (use30 ? p30 : 0)
     let since, ok
@@ -64,18 +69,18 @@ export function trendRows(rows, { dir, tfs, rsiMin, adxMin, either = false }) {
       const s = [p15 === 7 && sinceFor(r.steps, bull, rsiMin, adxMin, true, false), p60 === 7 && sinceFor(r.steps, bull, rsiMin, adxMin, false, true)].filter(Boolean).sort()
       since = s[0] || null; ok = p15 === 7 || p60 === 7
     } else {
-      since = use30 ? undefined : sinceFor(r.steps, bull, rsiMin, adxMin, use15, use60); ok = score === trendNeed(tfs)  // no start time kept for 30-min
+      since = sinceFor(r.steps, bull, rsiMin, adxMin, use15, use60, e21, use30); ok = score === trendNeed(tfs, either)
     }
     return { ...r, c15, c30, c60, p15, p30, p60, rsi30: r.tf30?.rsi, adx30: r.tf30?.adx, score, ok, since, adx15: r.tf15?.adx, adx60: r.tf60?.adx, rsi15: r.tf15?.rsi, rsi60: r.tf60?.rsi }
   })
 }
-export const trendNeed = tfs => tfs === 'both' ? 14 : 7
+export const trendNeed = (tfs, crypto = false) => (crypto ? 7 : 8) * (tfs === 'all3' ? 3 : tfs === 'both' || tfs === 'b30' ? 2 : 1)
 // Min score choices: all conditions down to about two-thirds of them
-export const trendMins = need => Array.from({ length: need === 14 ? 5 : 4 }, (_, i) => need - i)
+export const trendMins = need => Array.from({ length: need === 24 ? 9 : need === 16 ? 6 : 4 }, (_, i) => need - i)
 
 export function useTrendSettings(prefix = 'trend') {
   const [dir, setDir] = useSessionState(prefix + '.dir', 'bull')
-  const [tfs, setTfs] = useSessionState(prefix + '.tfs', 'both')
+  const [tfs, setTfs] = useSessionState(prefix + '.tfs', prefix === 'ctrend' ? 'both' : 'b30')
   const [rsiMin, setRsiMin] = useSessionState(prefix + '.rsi', 60)
   const [adxMin, setAdxMin] = useSessionState(prefix + '.adx', 25)
   const [universe, setUniverse] = useSessionState(prefix + '.universe', 'fo')
@@ -94,7 +99,7 @@ function trend52(bull, fh, fl) {
   return null
 }
 
-export default function Trend({ trend, settings, link, prefix = 'trend', fmtLtp = fmtNum, noun = 'stock', either = false, onPick, picked, min, setMin }) {
+export default function Trend({ trend, settings, link, prefix = 'trend', fmtLtp = fmtNum, noun = 'stock', either = false, onPick, picked, min, minOther, setMin }) {
   const { dir, setDir, tfs, setTfs, rsiMin, setRsiMin, adxMin, setAdxMin, universe, setUniverse } = settings
   const [allOnly, setAllOnly] = useSessionState(prefix + '.allOnly', true)
   const [search, setSearch] = useState('')
@@ -103,15 +108,16 @@ export default function Trend({ trend, settings, link, prefix = 'trend', fmtLtp 
   const [sort, setSort] = useState({ key: 'score', dir: 'desc' })
   const data = trend.data
   const bull = dir === 'bull'
-  const use15 = tfs === 'both' || tfs === '15', use60 = tfs === 'both' || tfs === '60', use30 = tfs === '30'
+  const { use15, use30, use60 } = tfUse(tfs)
   const union = either && use15 && use60
-  const need = union ? 7 : trendNeed(tfs)
+  const need = union ? 7 : trendNeed(tfs, either)
+  const COLS = either ? COLS7 : COLS8, emas = either ? 'EMA 5 and EMA 9' : 'EMA 5, EMA 9 and EMA 21'
   const tfWord = union ? ' on 15 Min or 1 Hour' : ''
 
   const rows = useMemo(() => trendRows(data?.rows, { dir, tfs, rsiMin, adxMin, either }), [data, dir, tfs, rsiMin, adxMin, either])
   const q = search.trim().toUpperCase()
-  const base = rows.filter(r => (universe === 'all' || r.fo)
-    && (!q || r.symbol.includes(q) || (r.company || '').toUpperCase().includes(q))
+  const inList = r => (universe === 'all' || r.fo) && (!q || r.symbol.includes(q) || (r.company || '').toUpperCase().includes(q))
+  const base = rows.filter(r => inList(r)
     && (!is52 || near52(f52, r.from_high_1y, r.from_low_1y)))
     .map(r => { if (!is52) return r; const x = trend52(bull, r.from_high_1y, r.from_low_1y); return { ...r, r52: x, r52_rank: x ? x.rank : 9 } })
   const full = base.filter(r => r.ok)
@@ -119,12 +125,16 @@ export default function Trend({ trend, settings, link, prefix = 'trend', fmtLtp 
   const useMin = min != null && !union
   const sorted = sortRows(useMin ? base.filter(r => r.score >= min) : allOnly ? full : base, sort.key, sort.dir)
   const shown = link ? sorted : topPass(sorted)  // crypto (link) has no NSE Top 20
+  // Stocks: how many each side lists. The other side is counted with the Min score it opens on.
+  const other = useMemo(() => link ? [] : trendRows(data?.rows, { dir: bull ? 'bear' : 'bull', tfs, rsiMin, adxMin }), [data, dir, tfs, rsiMin, adxMin])
+  const nOther = link ? 0 : topPass(other.filter(r => inList(r) && r.score >= (minOther ?? need))).length
+  const sideLabel = (word, on) => link ? word : <>{word} <span className="count">{on ? shown.length : nOther}</span></>
   const sp = { sort, setSort }
 
   return <>
     <div className="toolbar">
-      <Seg value={dir} onChange={setDir} options={[{ value: 'bull', label: 'Bullish', tone: 'up' }, { value: 'bear', label: 'Bearish', tone: 'down' }]} />
-      <Seg value={tfs} onChange={setTfs} options={[{ value: 'both', label: '15 Min + 1 Hour' }, { value: '15', label: '15 Min only' }, ...(link ? [] : [{ value: '30', label: '30 Min only' }]), { value: '60', label: '1 Hour only' }]} />
+      <Seg value={dir} onChange={setDir} options={[{ value: 'bull', label: sideLabel('Bullish', bull), tone: 'up' }, { value: 'bear', label: sideLabel('Bearish', !bull), tone: 'down' }]} />
+      <Seg value={tfs} onChange={setTfs} options={[...(link ? [{ value: 'both', label: '15 Min + 1 Hour' }] : [{ value: 'b30', label: '15 Min + 30 Min' }, { value: 'all3', label: '15 Min + 30 Min + 1 Hour' }]), { value: '15', label: '15 Min only' }, ...(link ? [] : [{ value: '30', label: '30 Min only' }]), { value: '60', label: '1 Hour only' }]} />
       {!link && <CopyTv symbols={shown.map(r => r.symbol)} />}
       {is52 && <Seg value={f52} onChange={setF52} options={NEAR52_OPTS} />}
       {is52 && <CopyTv symbols={shown.map(r => r.symbol)} tv={s => 'OKX:' + s + 'USDT'} />}
@@ -140,10 +150,10 @@ export default function Trend({ trend, settings, link, prefix = 'trend', fmtLtp 
         : <label className="check-label"><input type="checkbox" checked={allOnly} onChange={e => setAllOnly(e.target.checked)} />Only {noun}s meeting all {need} conditions{tfWord}</label>}
     </div>
     <p className="muted small qualify-line"><b className={bull ? 'up' : 'down'}>{useMin ? shown.length : full.length}</b> of {base.length} {noun}s meet {useMin && min < need ? `at least ${min} of ${need}` : `all ${need}`} {bull ? 'bullish' : 'bearish'} conditions{tfWord}.{' '}
-      VWAP · EMA 5 · EMA 9 · Supertrend (10, 3) · RSI 14 · ADX / DI 14 on 15-min, 30-min and 1-hour candles ({bull ? `price above VWAP, EMA 5 and EMA 9 · Supertrend UP · RSI > ${rsiMin} · ADX > ${adxMin} · DI+ > DI−` : `price below VWAP, EMA 5 and EMA 9 · Supertrend DOWN · RSI < ${100 - rsiMin} · ADX > ${adxMin} · DI− > DI+`}
-      {union ? ', on 15-min or on 1-hour — either is enough' : use15 && use60 ? ', on both 15-min and 1-hour' : use15 ? ', on 15-min' : use30 ? ', on 30-min' : ', on 1-hour'}).</p>
+      VWAP · EMA 5 · EMA 9{either ? '' : ' · EMA 21'} · Supertrend (10, 3) · RSI 14 · ADX / DI 14 on 15-min, 30-min and 1-hour candles ({bull ? `price above VWAP, ${emas} · Supertrend UP · RSI > ${rsiMin} · ADX > ${adxMin} · DI+ > DI−` : `price below VWAP, ${emas} · Supertrend DOWN · RSI < ${100 - rsiMin} · ADX > ${adxMin} · DI− > DI+`}
+      {union ? ', on 15-min or on 1-hour — either is enough' : tfs === 'all3' ? ', on 15-min, 30-min and 1-hour together' : tfs === 'b30' ? ', on both 15-min and 30-min' : use15 && use60 ? ', on both 15-min and 1-hour' : use15 ? ', on 15-min' : use30 ? ', on 30-min' : ', on 1-hour'}).</p>
     {<div className="tbl-wrap panel trend-wrap">
-        <table className={'tbl trend-tbl' + (onPick ? ' pickable' : '')}>
+        <table className={'tbl trend-tbl' + (either ? '' : ' e21') + (onPick ? ' pickable' : '')}>
           <thead>
             <tr className="grp"><th colSpan={is52 ? 7 : 6} />
               {use15 && <th colSpan={COLS.length} className="grp-h">15 Min</th>}
@@ -169,10 +179,10 @@ export default function Trend({ trend, settings, link, prefix = 'trend', fmtLtp 
             <td className={'num ' + (r.pct_prev > 0 ? 'up' : r.pct_prev < 0 ? 'down' : '')}>{isNum(r.pct_prev) ? (r.pct_prev > 0 ? '+' : '') + r.pct_prev.toFixed(2) + '%' : '—'}</td>
             <td className={'num strong ' + (r.ok ? (bull ? 'up' : 'down') : '')}>{union ? <><span className={r.p15 === 7 ? '' : 'muted'}>{r.p15}</span> · <span className={r.p60 === 7 ? '' : 'muted'}>{r.p60}</span></> : `${r.score}/${need}`}</td>
             {is52 && <td className={r.r52 ? r.r52.tone + ' strong small' : 'muted'} title={r.r52?.tip}>{r.r52 ? r.r52.text : '—'}</td>}
-            <td className="num">{!r.ok || use30 ? '—' : r.since ? hhmmTo12(r.since) : 'just now'}</td>
-            {use15 && <Cells t={r.tf15} c={r.c15} bull={bull} />}
-            {use30 && <Cells t={r.tf30} c={r.c30} bull={bull} />}
-            {use60 && <Cells t={r.tf60} c={r.c60} bull={bull} />}
+            <td className="num">{!r.ok ? '—' : r.since ? hhmmTo12(r.since) : 'just now'}</td>
+            {use15 && <Cells t={r.tf15} c={r.c15} bull={bull} cols={COLS} />}
+            {use30 && <Cells t={r.tf30} c={r.c30} bull={bull} cols={COLS} />}
+            {use60 && <Cells t={r.tf60} c={r.c60} bull={bull} cols={COLS} />}
           <Y52Td s={r} {...(prefix === 'ctrend' ? { own: true, y: isNum(r.high_1y) ? [r.high_1y, r.low_1y] : null, fmt: fmtLtp } : {})} /></tr>)}</tbody>
         </table>
         {!shown.length && <Empty>No {noun} meets every condition right now. Untick “Only {noun}s meeting all conditions” to see the closest ones (sort by Score).</Empty>}

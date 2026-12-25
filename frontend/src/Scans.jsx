@@ -374,10 +374,10 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
   const minFor = id => condMin[id] ?? autoMin(id)
   // Trending Stocks: Min score per timeframe choice, the strictest with stocks until picked by hand
   const [trendMinRaw, setTrendMin] = useSessionState('trend.min', {})
-  const trendMin = () => {
+  const trendMin = (side = settings.dir) => {
     const need = trendNeed(settings.tfs)
     if (trendMinRaw[settings.tfs] != null) return trendMinRaw[settings.tfs]
-    const sc = data ? topPass(trendRows(data.rows, settings).filter(r => settings.universe === 'all' || r.fo)).map(r => r.score) : []
+    const sc = data ? topPass(trendRows(data.rows, { ...settings, dir: side }).filter(r => settings.universe === 'all' || r.fo)).map(r => r.score) : []
     return trendMins(need).find(v => sc.some(x => x >= v)) ?? need
   }
   // VWAP Pullback: side follows Market Bias until picked; the high-volume filter is optional (on at first)
@@ -396,7 +396,7 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
   // Clear filters: sectors, Trending settings, search, sort and the "all conditions only" boxes.
   const clearAll = () => {
     setSelected([])
-    setDirManual(false); base.setDir(biasLabel === 'BEARISH' ? 'bear' : 'bull'); settings.setTfs('both'); settings.setRsiMin(60); settings.setAdxMin(25); settings.setUniverse('fo')
+    setDirManual(false); base.setDir(biasLabel === 'BEARISH' ? 'bear' : 'bull'); settings.setTfs('b30'); settings.setRsiMin(60); settings.setAdxMin(25); settings.setUniverse('fo')
     setSessionValue('mom.sideManual', null); setSessionValue('oic.nselist', null); setSessionValue('vol5.dirManual', null); setSessionValue('watch.sideManual', null); setSessionValue('os.kindManual', null); setSessionValue('os.sector', ''); setM5Side(null); setVwSide(null); setVwVol(true); setOicTop(0); setVolgTop(0); setSessionValue('gl.sideManual', null)
     topCtx.setTopN?.(10); topCtx.setTopOn(true)  // back to Top 10 gainers + losers
     setCondMin({}); setTrendMin({}); setSessionValue('trend.allOnly', true)
@@ -413,7 +413,7 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
   const counts = useMemo(() => {
     const need = trendNeed(tfs)
     const tm = trendMin()  // once, not per row
-    const c = { trend: data ? topPass(trendRows(data.rows, settings).filter(r => (universe === 'all' || r.fo) && r.score >= tm)).length : null, tmin: tm }
+    const c = { trend: data ? topPass(trendRows(data.rows, settings).filter(r => (universe === 'all' || r.fo) && r.score >= tm)).length : null, tmin: tm, tminOther: trendMin(dir === 'bull' ? 'bear' : 'bull') }
     if (unused) for (const id of ['bull', 'bear', 'btst', 'm5bull', 'm5bear', vwId]) { const m = minFor(id); c[id] = data ? topPass(scanRows(data.rows, id).filter(r => r.met >= m)).length : null; c['min_' + id] = m }
     c.m5 = c[m5Side === 'bear' ? 'm5bear' : 'm5bull']
     c.vwap = c[vwId]
@@ -433,7 +433,7 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
         {cyc?.finished ? ` · last full pass ${istTime(cyc.finished)}` : ''}{cyc?.state === 'running' ? ` · refreshing ${cyc.done}/${cyc.total}` : ''}</span></div>
     <div className="toolbar"><SectorMulti sectors={live?.sectors || []} selected={selected} setSelected={setSelected} />
       {selected.length > 0 && <button className="btn sm clear-sectors" onClick={() => setSelected([])} title="Clear the sector filter (also clears the heatmap and ORB selection)">✕ Clear sectors ({selected.length})</button>}
-      <button className="btn sm" onClick={clearAll} title="Reset every Intraday Scanner filter to its default (Bullish · 15 Min + 1 Hour · RSI 60 · ADX 25 · F&O · all sectors)">Clear filters</button>
+      <button className="btn sm" onClick={clearAll} title="Reset every Intraday Scanner filter to its default (Bullish · 15 Min + 30 Min · RSI 60 · ADX 25 · F&O · all sectors)">Clear filters</button>
       {sharedTop && <TopFilter />}{tab === 'nse' && nseTab === 'volg' && <TopFilter value={volgTop} setValue={setVolgTop} />}{tab === 'nse' && nseTab === 'oic' && <TopFilter value={oicTop} setValue={setOicTop} />}{tab === 'watch' && <TopFilter value={watchTop} setValue={setWatchTop} />}</div>
     <div className={'orb-switch learn-cats scan-tabs' + (unused ? ' many' : '')} role="tablist" aria-label="Scan">
       {TABS.map(([v, label]) => <button key={v} role="tab" aria-selected={tab === v} className={tab === v ? 'on' : ''} onClick={() => setTab(v)}>
@@ -465,7 +465,7 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
       : tab === 'chart' ? <StockLive key={'sl' + chartReq} stocks={live?.stocks || []} selected={selected} bias={live?.bias?.label} nifty={live?.indices?.nifty50} />
       : !data ? <Empty>{trend.error || 'Loading scan data…'}</Empty>
       : !data.rows.length ? <Empty>Calculating for the first time — this takes about 2–3 minutes…</Empty>
-        : tab === 'trend' ? <Trend key={'t' + resetKey} trend={trend} settings={settings} min={counts.tmin} setMin={v => setTrendMin(m => ({ ...m, [tfs]: v }))} {...pp} />
+        : tab === 'trend' ? <Trend key={'t' + resetKey} trend={trend} settings={settings} min={counts.tmin} minOther={counts.tminOther} setMin={v => setTrendMin(m => ({ ...m, [tfs]: v }))} {...pp} />
         : tab === 'common' ? <CommonStocks key={'c' + resetKey} data={data} settings={settings} orbLists={orbLists} bias={live?.bias?.label} {...pp} />
         : <ConditionScan key={tab + resetKey} id={tab} data={data} min={counts['min_' + tab] ?? minFor(tab)} setMin={v => setCondMin(m => ({ ...m, [tab]: v }))} {...pp} />}
     {pick && <StockDrawer stock={live?.stocks?.find(s => s.symbol === pick.symbol) || pick} onClose={() => setPick(null)} />}
