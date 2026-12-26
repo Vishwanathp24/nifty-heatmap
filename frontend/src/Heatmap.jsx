@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react'
-import { AdChips, BreadthBar, ChartIcon, CopyTv, Drawer, Empty, IndexLink, Pct, Seg, SortTh, StockLink, VolTd, VolTh, Y52Td, Y52Th } from './components.jsx'
-import { StockDrawer } from './Scanner.jsx'
+import React, { useContext, useEffect, useMemo, useState } from 'react'
+import { AdChips, BreadthBar, ChartIcon, CopyTv, Drawer, Empty, IndexLink, IxTag, Pct, Seg, SortTh, StockLink, TopFilter, TopMoversCtx, topRows, VolTd, VolTh, Y52Td, Y52Th } from './components.jsx'
+import { SectorMulti, StockDrawer } from './Scanner.jsx'
 import { OiCard, PcrCard } from './Pcr.jsx'
 import { BreadthPanel } from './Overview.jsx'
 import { api, fmtNum, fmtPct, fmtRatio, fmtSigned, fmtVol, heatClass, isNum, istTime, sortRows, tone, usePoll, useSessionState } from './lib.js'
@@ -310,7 +310,74 @@ function RotationBody({ sectors, period, basis, session, onOpen, openSym, close 
   </div>
 }
 
+function HeatLegend({ basis }) {
+  return <div className="legend">
+      <span>Colour scale ({({ open: 'vs open', prev: 'vs prev close', week: '1 week', month: '1 month', year: '1 year' })[basis]}):</span>
+      {(() => { const k = SCALE[basis], f = v => +(v * k).toFixed(2)
+        return [['heat-dn-4', `≤ −${f(2)}%`], ['heat-dn-3', `−${f(1)} to −${f(2)}%`], ['heat-dn-2', `−${f(0.5)} to −${f(1)}%`], ['heat-dn-1', `−${f(0.1)} to −${f(0.5)}%`], ['heat-0', `±${f(0.1)}%`], ['heat-up-1', `+${f(0.1)} to +${f(0.5)}%`], ['heat-up-2', `+${f(0.5)} to +${f(1)}%`], ['heat-up-3', `+${f(1)} to +${f(2)}%`], ['heat-up-4', `≥ +${f(2)}%`]].map(([c, l]) =>
+          <span key={c} className="legend-item"><i className={c} />{l}</span>) })()}
+    </div>
+}
+
+// F&O Stock Heatmap tab: one tile per F&O stock, coloured by its % change. Follows the sector selection.
+function FoHeatmap({ live, selected, setSelected, onOpen, openSym }) {
+  const { map } = useContext(TopMoversCtx)
+  const [search, setSearch] = useState('')
+  const [view, setView] = useSessionState('hmfo.view', 'all')
+  const [sort, setSort] = useSessionState('hmfo.sort', 'desc')
+  const [period, setPeriod] = useSessionState('hmfo.period', 'day')
+  const [dayBasis, setBasis] = useSessionState('hmfo.basis', 'prev')
+  const [top, setTop] = useSessionState('hmfo.top', 0)
+  const basis = period === 'day' ? dayBasis : period
+  const fo = live.stocks.filter(s => s.fo)
+  // Weekly / Monthly: daily closes of every F&O stock, asked for only when one of them is picked (60 a call)
+  const syms = period === 'day' ? '' : fo.map(s => s.symbol).sort().join(',')
+  const hist = usePoll(async () => {
+    if (!syms) return null
+    const all = syms.split(','), parts = []
+    for (let i = 0; i < all.length; i += 60) parts.push(all.slice(i, i + 60))
+    const res = await Promise.all(parts.map(p => api('/api/stock-history?symbols=' + encodeURIComponent(p.join(',')))))
+    return { closes: Object.assign({}, ...res.map(r => r.closes)), session: res[0]?.session }
+  }, 60000, [syms])
+  const wm = useMemo(() => Object.fromEntries(fo.map(s => [s.symbol, weekMonth(hist.data?.closes?.[s.symbol], s.ltp, hist.data?.session)])), [hist.data, live])
+  const pct = s => period === 'day' ? s[PCT_KEY[basis]] : wm[s.symbol]?.[period === 'week' ? 'w' : 'm']
+  const q = search.trim().toLowerCase()
+  const pool = topRows(map, top)(fo.filter(s => (!selected.length || s.sectors.some(x => selected.includes(x))) && (!q || s.symbol.toLowerCase().includes(q) || (s.company || '').toLowerCase().includes(q))))
+  const up = pool.filter(s => pct(s) > 0).length, down = pool.filter(s => pct(s) < 0).length
+  const rows = pool.filter(s => view === 'pos' ? pct(s) > 0 : view === 'neg' ? pct(s) < 0 : true).sort((a, b) => {
+    if (sort === 'alpha') return a.symbol.localeCompare(b.symbol)
+    const x = pct(a), y = pct(b)
+    if (!isNum(x) || !isNum(y)) return (isNum(y) ? 1 : 0) - (isNum(x) ? 1 : 0)  // no figure yet: last
+    return sort === 'asc' ? x - y : y - x
+  })
+  return <>
+    <div className="page-title"><h1>F&O Stock Heatmap</h1>
+      <span className="muted small">Every stock with futures and options · click a tile for its chart and details</span></div>
+    <div className="toolbar">
+      <SectorMulti sectors={live.sectors || []} selected={selected} setSelected={setSelected} />
+      {selected.length > 0 && <button className="btn sm clear-sectors" onClick={() => setSelected([])} title="Clear the sector filter (also clears the Sector Heatmap and ORB selection)">✕ Clear sectors ({selected.length})</button>}
+      <input className="search" placeholder="Search stock" value={search} onChange={e => setSearch(e.target.value)} />
+      <Seg value={view} onChange={setView} options={[{ value: 'all', label: `All ${pool.length}` }, { value: 'pos', label: `Positive ${up}`, tone: 'up' }, { value: 'neg', label: `Negative ${down}`, tone: 'down' }]} />
+      <select value={sort} onChange={e => setSort(e.target.value)} aria-label="Sort stocks">
+        <option value="desc">% Change High → Low</option><option value="asc">% Change Low → High</option><option value="alpha">Alphabetical</option>
+      </select>
+      <Seg value={period} onChange={setPeriod} options={[{ value: 'day', label: 'Daily', title: "Today's move" }, { value: 'week', label: 'Weekly', title: 'Change vs the close one week ago' }, { value: 'month', label: 'Monthly', title: 'Change vs the close 30 days ago' }]} />
+      {period === 'day' && <Seg value={dayBasis} onChange={setBasis} options={[{ value: 'prev', label: 'vs Prev Close', title: "Change vs yesterday's close" }, { value: 'open', label: 'vs Open', title: "Change since today's 9:15 AM open" }]} />}
+      <TopFilter value={top} setValue={setTop} />
+      <CopyTv symbols={rows.map(s => s.symbol)} />
+    </div>
+    {rows.length ? <div className="mom-grid">{rows.map(s => { const p = pct(s)
+      return <button key={s.symbol} className={'mom-tile ' + heatClass(isNum(p) ? p / SCALE[basis] : null) + (openSym === s.symbol ? ' selected' : '')} onClick={() => onOpen(s.symbol)}
+        title={`${s.company || s.symbol} · ${s.sector} · LTP ${fmtNum(s.ltp)}`}>
+        <b>{s.symbol}</b><span>{isNum(p) ? fmtPct(p) : '…'}</span><small>{fmtNum(s.ltp)}<IxTag symbol={s.symbol} /></small></button> })}</div>
+      : <Empty>No F&O stocks match.</Empty>}
+    {period !== 'day' && hist.error && !hist.data && <p className="muted small">Weekly and monthly changes are unavailable right now.</p>}
+    <HeatLegend basis={basis} />
+  </>
+}
+
 export default function Heatmap({ live, selected, setSelected, toggle, goto, basic }) {
+  const [tab, setTab] = useSessionState('hm.tab', 'sector')  // 'sector' | 'fo'
   const [search, setSearch] = useState('')
   const [view, setView] = useSessionState('hm.view', 'all')
   // Selection cleared elsewhere (ORB / Intraday Scanner "Clear"): show all sectors again.
@@ -354,8 +421,20 @@ export default function Heatmap({ live, selected, setSelected, toggle, goto, bas
   const pick = { all: [], pos, neg, gain: gainers, lose: losers }  // 'All' clears the selection
   const detailSector = detail && sectors.find(s => s.symbol === detail)
 
+  const tabs = <div className="orb-switch learn-cats scan-tabs" role="tablist" aria-label="Heatmap">
+    {[['sector', 'Sector Heatmap', sectors.length], ['fo', 'F&O Stock Heatmap', live.stocks.filter(s => s.fo).length]].map(([v, label, n]) =>
+      <button key={v} role="tab" aria-selected={tab === v} className={tab === v ? 'on' : ''} onClick={() => { setStockSym(null); setDetail(null); setTab(v) }}>{label}<span className="count">{n}</span></button>)}</div>
+  const stockDrawer = stockSym && <StockDrawer stock={live.stocks.find(x => x.symbol === stockSym)} onClose={() => setStockSym(null)} />
+  if (tab === 'fo') return <>
+    <TopCards live={live} />
+    {tabs}
+    <FoHeatmap live={live} selected={selected} setSelected={setSelected} onOpen={setStockSym} openSym={stockSym} />
+    {stockDrawer}
+  </>
+
   return <>
     <TopCards live={live} />
+    {tabs}
     <div className="page-title"><h1>Sector Heatmap</h1>
       <span className="muted small">Click a card to see its stocks · ☐ selects it for the ORB Scanner · ↗ opens the TradingView chart</span></div>
     <div className="toolbar">
@@ -411,15 +490,10 @@ export default function Heatmap({ live, selected, setSelected, toggle, goto, bas
       })}
       {!shown.length && <Empty>No sectors match.</Empty>}
     </div>
-    <div className="legend">
-      <span>Colour scale ({({ open: 'vs open', prev: 'vs prev close', week: '1 week', month: '1 month', year: '1 year' })[basis]}):</span>
-      {(() => { const k = SCALE[basis], f = v => +(v * k).toFixed(2)
-        return [['heat-dn-4', `≤ −${f(2)}%`], ['heat-dn-3', `−${f(1)} to −${f(2)}%`], ['heat-dn-2', `−${f(0.5)} to −${f(1)}%`], ['heat-dn-1', `−${f(0.1)} to −${f(0.5)}%`], ['heat-0', `±${f(0.1)}%`], ['heat-up-1', `+${f(0.1)} to +${f(0.5)}%`], ['heat-up-2', `+${f(0.5)} to +${f(1)}%`], ['heat-up-3', `+${f(1)} to +${f(2)}%`], ['heat-up-4', `≥ +${f(2)}%`]].map(([c, l]) =>
-          <span key={c} className="legend-item"><i className={c} />{l}</span>) })()}
-    </div>
+    <HeatLegend basis={basis} />
     {!basic && <SectorRotation sectors={sectors} period={period === 'year' || isHl ? 'month' : period} basis={period === 'day' ? 'prev' : period === 'year' || isHl ? 'month' : period} session={live.session_date} onOpen={sym => { setDetailFrom('rotation'); setDetail(sym) }} openSym={detail} />}
     <FoMovers stocks={live.stocks} selected={selected} labels={Object.fromEntries(sectors.map(x => [x.symbol, x.label]))} onOpen={setStockSym} openSym={stockSym} />
-    {stockSym && <StockDrawer stock={live.stocks.find(x => x.symbol === stockSym)} onClose={() => setStockSym(null)} />}
+    {stockDrawer}
     <Drawer open={!!detailSector} onClose={() => setDetail(null)} wide title={detailSector?.label ? `${detailSector.label} · ${detailSector.symbol}` : ''}>
       {detailSector && <SectorPanel sector={detailSector} basis={dayBasis} selected={selected} toggle={toggle} from30={detailFrom === 'rotation'} hl={isHl && detailFrom !== 'rotation'} />}
     </Drawer>
