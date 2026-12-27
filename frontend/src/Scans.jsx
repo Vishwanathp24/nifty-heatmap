@@ -16,6 +16,8 @@ const n2 = v => fmtNum(v, 2)
 const gt = (a, b) => isNum(a) && isNum(b) && a > b
 const lt = (a, b) => isNum(a) && isNum(b) && a < b
 
+const m1Pct = (a, b) => isNum(a) && b ? (a / b - 1) * 100 : null
+
 const SCANS = {
   bull: {
     title: 'Bullish Intraday', universe: 'fo', tone: 'up',
@@ -93,6 +95,25 @@ const SCANS = {
       { k: 'pat', label: 'Pattern', title: 'Shooting star (high − open ≥ 2 × body, close − low ≤ body) OR bearish engulfing (previous green, open ≥ previous close, close ≤ previous open)', val: r => bearPattern(r.m3), fmt: v => v || '—', pass: r => !!bearPattern(r.m3) },
     ],
   },
+  // First 1-minute candle of the day (9:15), fixed once 9:16 starts. Same rules as the user's two Chartink scans.
+  m1bull: {
+    title: 'First Minute (Bullish)', universe: 'fo', tone: 'up', fixed: true,
+    about: 'F&O stocks that opened above yesterday’s close, dipped below the open inside the first minute (9:15), and closed that minute above the open.',
+    conds: [
+      { k: 'gap', label: 'Gap %', title: 'First 1-minute open > yesterday’s close', val: r => m1Pct(r.m1?.o, r.m1?.prev), fmt: v => isNum(v) ? (v > 0 ? '+' : '') + v.toFixed(2) + '%' : '—', pass: r => gt(r.m1?.o, r.m1?.prev) },
+      { k: 'dip', label: 'Dip %', title: 'First 1-minute low < its open', val: r => m1Pct(r.m1?.l, r.m1?.o), fmt: v => isNum(v) ? (v > 0 ? '+' : '') + v.toFixed(2) + '%' : '—', pass: r => lt(r.m1?.l, r.m1?.o) },
+      { k: 'end', label: '1-min Close %', title: 'First 1-minute close > its open (shown as % from the open)', val: r => m1Pct(r.m1?.c, r.m1?.o), fmt: v => isNum(v) ? (v > 0 ? '+' : '') + v.toFixed(2) + '%' : '—', pass: r => gt(r.m1?.c, r.m1?.o) },
+    ],
+  },
+  m1bear: {
+    title: 'First Minute (Bearish)', universe: 'fo', tone: 'down', fixed: true,
+    about: 'F&O stocks that opened below yesterday’s close, rose above the open inside the first minute (9:15), and closed that minute below the open.',
+    conds: [
+      { k: 'gap', label: 'Gap %', title: 'First 1-minute open < yesterday’s close', val: r => m1Pct(r.m1?.o, r.m1?.prev), fmt: v => isNum(v) ? (v > 0 ? '+' : '') + v.toFixed(2) + '%' : '—', pass: r => lt(r.m1?.o, r.m1?.prev) },
+      { k: 'dip', label: 'Rise %', title: 'First 1-minute high > its open', val: r => m1Pct(r.m1?.h, r.m1?.o), fmt: v => isNum(v) ? (v > 0 ? '+' : '') + v.toFixed(2) + '%' : '—', pass: r => gt(r.m1?.h, r.m1?.o) },
+      { k: 'end', label: '1-min Close %', title: 'First 1-minute close < its open (shown as % from the open)', val: r => m1Pct(r.m1?.c, r.m1?.o), fmt: v => isNum(v) ? (v > 0 ? '+' : '') + v.toFixed(2) + '%' : '—', pass: r => lt(r.m1?.c, r.m1?.o) },
+    ],
+  },
   btst: {
     title: 'BTST Stocks', universe: 'fo', tone: 'up',
     about: 'F&O stocks (futures segment) with volume above 3× the 5-day average, daily RSI above 65, open and close above yesterday’s, and close within 15% of the 250-day high.',
@@ -133,23 +154,24 @@ export function scanRows(rows, id) {
   })
 }
 
-function ConditionScan({ id, data, min, setMin, onPick, picked }) {
+function ConditionScan({ id, data, min, setMin, onPick, picked, pass }) {
   const sc = SCANS[id]
   const [search, setSearch] = useState('')
-  const [sort, setSort] = useState({ key: 'met', dir: 'desc' })
-  const rows = useMemo(() => scanRows(data?.rows, id).map(r => ({ ...r, ...Object.fromEntries(sc.conds.map(c => ['v_' + c.k, c.val(r)])) })), [data, id])
+  const [sort, setSort] = useState(sc.fixed ? { key: 'v_gap', dir: id === 'm1bear' ? 'asc' : 'desc' } : { key: 'met', dir: 'desc' })
+  const rows = useMemo(() => scanRows(data?.rows, id).map(r => ({ ...r, ...Object.fromEntries(sc.conds.map(c => ['v_' + c.k, c.val(r)])), ...(sc.fixed && r.m1 ? { m1h: r.m1.h, m1l: r.m1.l, m1since: m1Pct(r.ltp, r.m1.c) } : {}) })), [data, id])
+  const ready = !sc.fixed || rows.some(r => r.m1)
   const q = search.trim().toUpperCase()
   const base = rows.filter(r => !q || r.symbol.includes(q) || (r.company || '').toUpperCase().includes(q))
   const N = sc.conds.length
   const full = base.filter(r => r.met >= min)
-  const topPass = useTopPass()
+  const shared = useTopPass(), topPass = pass || shared
   const shown = topPass(sortRows(full, sort.key, sort.dir))
   const sp = { sort, setSort }
   return <>
     <p className="muted small qualify-line"><b className={sc.tone}>{shown.length}</b> of {base.length} stocks meet {min === N ? `all ${N}` : `at least ${min} of ${N}`} conditions. {sc.about}</p>
     <div className="toolbar">
       <input className="search" placeholder="Search symbol" value={search} onChange={e => setSearch(e.target.value)} />
-      <label className="check-label">Min score <select value={min} onChange={e => setMin(Number(e.target.value))}>{Array.from({ length: N - 2 }, (_, i) => N - i).reverse().map(v => <option key={v} value={v}>{v} of {N}</option>)}</select></label>
+      {!sc.fixed && <label className="check-label">Min score <select value={min} onChange={e => setMin(Number(e.target.value))}>{Array.from({ length: N - 2 }, (_, i) => N - i).reverse().map(v => <option key={v} value={v}>{v} of {N}</option>)}</select></label>}
       <CopyTv symbols={shown.map(r => r.symbol)} />
     </div>
     <div className="tbl-wrap panel trend-wrap">
@@ -160,9 +182,11 @@ function ConditionScan({ id, data, min, setMin, onPick, picked }) {
           <SortTh label="LTP" k="ltp" {...sp} num />
           <SortTh label="Chg %" k="pct_prev" {...sp} num />
           <VolTh />
-          <SortTh label="Met" k="met" {...sp} num title={`Conditions met out of ${N}`} />
-          <SortTh label="Time" k="since" {...sp} title="Time (IST) since when the stock has met every condition today (close of the first qualifying 15-min candle)" />
+          {!sc.fixed && <><SortTh label="Met" k="met" {...sp} num title={`Conditions met out of ${N}`} />
+          <SortTh label="Time" k="since" {...sp} title="Time (IST) since when the stock has met every condition today (close of the first qualifying 15-min candle)" /></>}
           {sc.conds.map(c => <SortTh key={c.k} label={c.label} k={'v_' + c.k} {...sp} num title={c.title} />)}
+          {sc.fixed && <><SortTh label="1-min High" k="m1h" {...sp} num title="High of the 9:15 one-minute candle" /><SortTh label="1-min Low" k="m1l" {...sp} num title="Low of the 9:15 one-minute candle" />
+            <SortTh label="Since 9:16" k="m1since" {...sp} num title="LTP against the close of the 9:15 candle: what the price did after the signal" /></>}
         <Y52Th /></tr></thead>
         <tbody>{shown.map(r => <tr key={r.symbol} onClick={() => onPick(r)} className={picked === r.symbol ? 'active' : undefined}>
           <td><StockLink symbol={r.symbol} company={r.company} className="strong" /><TopTag symbol={r.symbol} /></td>
@@ -170,14 +194,16 @@ function ConditionScan({ id, data, min, setMin, onPick, picked }) {
           <td className="num">{fmtNum(r.ltp)}</td>
           <td className={'num ' + (r.pct_prev > 0 ? 'up' : r.pct_prev < 0 ? 'down' : '')}>{isNum(r.pct_prev) ? (r.pct_prev > 0 ? '+' : '') + r.pct_prev.toFixed(2) + '%' : '—'}</td>
           <VolTd symbol={r.symbol} />
-          <td className={'num strong ' + (r.met === N ? sc.tone : '')}>{r.met}/{N}</td>
-          <td className="num">{r.met === N ? (r.since ? hhmmTo12(r.since) : 'just now') : '—'}</td>
+          {!sc.fixed && <><td className={'num strong ' + (r.met === N ? sc.tone : '')}>{r.met}/{N}</td>
+          <td className="num">{r.met === N ? (r.since ? hhmmTo12(r.since) : 'just now') : '—'}</td></>}
           {sc.conds.map((c, i) => <td key={c.k} className={'num ind ' + (r.res[i] ? 'pass' : 'fail')} title={c.title}>{(c.fmt || n2)(r['v_' + c.k], r)}</td>)}
+          {sc.fixed && <><td className="num">{n2(r.m1h)}</td><td className="num">{n2(r.m1l)}</td><td className={'num ' + (r.m1since > 0 ? 'up' : r.m1since < 0 ? 'down' : '')}>{isNum(r.m1since) ? (r.m1since > 0 ? '+' : '') + r.m1since.toFixed(2) + '%' : '—'}</td></>}
         <Y52Td s={r} /></tr>)}</tbody>
       </table>
-      {!shown.length && <Empty>No stock meets {min} of {N} conditions right now. Pick a lower Min score to see the closest ones.</Empty>}
+      {!shown.length && sc.fixed && <Empty>{ready ? 'No stock met all 3 conditions in the first minute.' : 'The 9:15 candle is not ready yet. The list fills in the first minutes after 9:16.'}</Empty>}
+      {!shown.length && !sc.fixed && <Empty>No stock meets {min} of {N} conditions right now. Pick a lower Min score to see the closest ones.</Empty>}
     </div>
-    <p className="muted small">Each cell shows the level the condition compares against (hover for the exact rule); green = met, red = not met. Daily values use today’s live candle, so results change during the session. Condition screen, not a buy/sell recommendation.</p>
+    <p className="muted small">{sc.fixed ? 'First 1-minute candle (9:15) from Yahoo Finance, yesterday’s close and LTP from NSE. A stock can differ from Chartink when the two data feeds disagree by a tick. The candle is final after 9:16, so the list stays the same for the rest of the day. ' : 'Each cell shows the level the condition compares against (hover for the exact rule); green = met, red = not met. Daily values use today’s live candle, so results change during the session. '}Condition screen, not a buy/sell recommendation.</p>
   </>
 }
 
@@ -247,7 +273,7 @@ function VolumeSpike({ vol, stocks, list, setList, onPick, picked }) {
   </>
 }
 
-const ALL_TABS = [['watch', 'My Watchlist'], ['nse', 'NSE'], ['pbo', 'Premium Breakout'], ['setup', 'Trade Setup'], ['fno', 'F&O Stocks'], ['osell', 'Option Selling'], ['trend', 'Trending Stocks'], ['bank', 'Banking Stocks']]
+const ALL_TABS = [['watch', 'My Watchlist'], ['nse', 'NSE'], ['pbo', 'Premium Breakout'], ['setup', 'Trade Setup'], ['fno', 'F&O Stocks'], ['osell', 'Option Selling'], ['trend', 'Trending Stocks'], ['bank', 'Banking Stocks'], ['m1', 'First Minute (9:15)']]
 // Banking Stocks: F&O banks only (NSE's bank indices, plus banks outside them, by name)
 const isBank = r => r.fo && (r.sectors.some(s => / BANK$/.test(s)) || /\bbank\b/i.test(r.company || ''))
 // Unused Screeners page (footer link): scans moved out of the Intraday Scanner
@@ -372,7 +398,7 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
   const [nseRaw, setNseTab] = useSessionState('nse.tab', 'mom')
   const nseTab = nseSub(nseRaw)
   // Volume Gainers and IPO in Gain keep their own Top 10 / 20 switch (off at first), so the shared one is hidden there
-  const sharedTop = tab !== 'watch' && tab !== 'bank' && tab !== 'pbo' && !(tab === 'nse' && ['volg', 'ipo', 'oic'].includes(nseTab)) && !['iopt', 'ixsell', 'osell', 'chart', 'fno'].includes(tab)
+  const sharedTop = tab !== 'watch' && tab !== 'bank' && tab !== 'm1' && tab !== 'pbo' && !(tab === 'nse' && ['volg', 'ipo', 'oic'].includes(nseTab)) && !['iopt', 'ixsell', 'osell', 'chart', 'fno'].includes(tab)
   const [condMin, setCondMin] = useSessionState('scan.min', {})  // Bullish / Bearish Intraday, BTST: minimum conditions met (all by default)
   // Until picked by hand: the strictest score (all conditions) that has stocks, stepping down to 3 at most
   const autoMin = id => {
@@ -397,6 +423,10 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
   // 5 Min Momentum: Bullish / Bearish follows Market Bias until picked by hand
   const [m5Manual, setM5Side] = useSessionState('m5.sideManual', null)
   const m5Side = m5Manual || (biasLabel === 'BEARISH' ? 'bear' : 'bull')
+  // First Minute (9:15): side follows Market Bias until picked; own Top switch, off at first so the list equals the Chartink scan
+  const [m1Manual, setM1Side] = useSessionState('m1.sideManual', null)
+  const m1Side = m1Manual || (biasLabel === 'BEARISH' ? 'bear' : 'bull')
+  const [m1Top, setM1Top] = useSessionState('m1.top', 0)
   const [volgTop, setVolgTop] = useSessionState('volg.top', 0)  // Volume Gainers: own switch, off at first
   const [oicTop, setOicTop] = useSessionState('oic.top', 0)  // Change in OI: own switch, off at first
   const [bankTop, setBankTop] = useSessionState('bank.top', 0)  // Banking Stocks: own switch, off at first (few banks are in the Top 10)
@@ -407,7 +437,7 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
   const clearAll = () => {
     setSelected([])
     setDirManual(false); base.setDir(biasLabel === 'BEARISH' ? 'bear' : 'bull'); settings.setTfs('15'); settings.setRsiMin(60); settings.setAdxMin(25); settings.setUniverse('fo')
-    setSessionValue('mom.sideManual', null); setSessionValue('oic.nselist', null); setSessionValue('vol5.dirManual', null); setSessionValue('watch.sideManual', null); setSessionValue('os.kindManual', null); setSessionValue('os.sector', ''); setM5Side(null); setVwSide(null); setVwVol(true); setOicTop(0); setVolgTop(0); setBankTop(0); setSessionValue('gl.sideManual', null)
+    setSessionValue('mom.sideManual', null); setSessionValue('oic.nselist', null); setSessionValue('vol5.dirManual', null); setSessionValue('watch.sideManual', null); setSessionValue('os.kindManual', null); setSessionValue('os.sector', ''); setM5Side(null); setM1Side(null); setM1Top(0); setVwSide(null); setVwVol(true); setOicTop(0); setVolgTop(0); setBankTop(0); setSessionValue('gl.sideManual', null)
     topCtx.setTopN?.(10); topCtx.setTopOn(true)  // back to Top 10 gainers + losers
     setCondMin({}); setTrendMin({}); setSessionValue('trend.allOnly', true)
     setResetKey(k => k + 1)  // remount the tables so search / sort / checkboxes start fresh
@@ -421,7 +451,7 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
   const topPass = useTopPass()
   const { map: topMap, topN, only: topOnly } = useContext(TopMoversCtx)
   const bankTrend = useMemo(() => ({ ...trend, data: data && { ...data, rows: data.rows.filter(isBank) } }), [trend])
-  const bankPass = topRows(topMap, bankTop)
+  const bankPass = topRows(topMap, bankTop), m1Pass = topRows(topMap, m1Top)
   const counts = useMemo(() => {
     const need = trendNeed(tfs)
     const tm = trendMin()  // once, not per row
@@ -429,11 +459,13 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
     const bd = bankTrend.data
     c.bmin = trendMin(dir, bd, bankPass, 'bank' + tfs); c.bminOther = trendMin(dir === 'bull' ? 'bear' : 'bull', bd, bankPass, 'bank' + tfs)
     c.bank = bd ? bankPass(trendRows(bd.rows, settings).filter(r => r.score >= c.bmin)).length : null
+    for (const s of ['bull', 'bear']) c['m1' + s] = data ? m1Pass(scanRows(data.rows, 'm1' + s).filter(r => r.met === 3)).length : null
+    c.m1 = c['m1' + m1Side]
     if (unused) for (const id of ['bull', 'bear', 'btst', 'm5bull', 'm5bear', vwId]) { const m = minFor(id); c[id] = data ? topPass(scanRows(data.rows, id).filter(r => r.met >= m)).length : null; c['min_' + id] = m }
     c.m5 = c[m5Side === 'bear' ? 'm5bear' : 'm5bull']
     c.vwap = c[vwId]
     return c
-  }, [data, dir, tfs, rsiMin, adxMin, universe, topMap, topN, topOnly, condMin, trendMinRaw, m5Side, vwId, unused, bankTrend, bankTop])
+  }, [data, dir, tfs, rsiMin, adxMin, universe, topMap, topN, topOnly, condMin, trendMinRaw, m5Side, vwId, unused, bankTrend, bankTop, m1Side, m1Top])
   const [volList, setVolList] = useSessionState('vol.list', 'fo')
   const vol = usePoll(() => api('/api/volscan'), tab === 'vol' ? 60000 : 300000, [tab === 'vol'])
   const cp = usePoll(() => api('/api/candle-patterns'), tab === 'candle' ? 60000 : 300000, [tab === 'candle'])
@@ -449,7 +481,7 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
     <div className="toolbar"><SectorMulti sectors={live?.sectors || []} selected={selected} setSelected={setSelected} />
       {selected.length > 0 && <button className="btn sm clear-sectors" onClick={() => setSelected([])} title="Clear the sector filter (also clears the heatmap and ORB selection)">✕ Clear sectors ({selected.length})</button>}
       <button className="btn sm" onClick={clearAll} title="Reset every Intraday Scanner filter to its default (Bullish · 15 Min only · RSI 60 · ADX 25 · F&O · all sectors)">Clear filters</button>
-      {sharedTop && <TopFilter />}{tab === 'nse' && nseTab === 'volg' && <TopFilter value={volgTop} setValue={setVolgTop} />}{tab === 'nse' && nseTab === 'oic' && <TopFilter value={oicTop} setValue={setOicTop} />}{tab === 'bank' && <TopFilter value={bankTop} setValue={setBankTop} />}{tab === 'watch' && <TopFilter value={watchTop} setValue={setWatchTop} />}</div>
+      {sharedTop && <TopFilter />}{tab === 'nse' && nseTab === 'volg' && <TopFilter value={volgTop} setValue={setVolgTop} />}{tab === 'nse' && nseTab === 'oic' && <TopFilter value={oicTop} setValue={setOicTop} />}{tab === 'bank' && <TopFilter value={bankTop} setValue={setBankTop} />}{tab === 'm1' && <TopFilter value={m1Top} setValue={setM1Top} />}{tab === 'watch' && <TopFilter value={watchTop} setValue={setWatchTop} />}</div>
     <div className={'orb-switch learn-cats scan-tabs' + (unused ? ' many' : '')} role="tablist" aria-label="Scan">
       {TABS.map(([v, label]) => <button key={v} role="tab" aria-selected={tab === v} className={tab === v ? 'on' : ''} onClick={() => setTab(v)}>
         {label}{tabCounts[v] != null && <span className="count">{tabCounts[v]}</span>}</button>)}
@@ -464,6 +496,9 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
       : tab === 'm5' ? (!data ? <Empty>{trend.error || 'Loading scan data…'}</Empty> : <>
           <div className="toolbar"><Seg value={m5Side} onChange={setM5Side} options={[{ value: 'bull', label: 'Bullish', tone: 'up' }, { value: 'bear', label: 'Bearish', tone: 'down' }]} /></div>
           <ConditionScan key={'m5' + m5Side + resetKey} id={'m5' + m5Side} data={data} min={counts['min_m5' + m5Side] ?? minFor('m5' + m5Side)} setMin={v => setCondMin(m => ({ ...m, ['m5' + m5Side]: v }))} {...pp} /></>)
+      : tab === 'm1' ? (!data ? <Empty>{trend.error || 'Loading scan data…'}</Empty> : <>
+          <div className="toolbar"><Seg value={m1Side} onChange={setM1Side} options={[{ value: 'bull', label: <>Bullish <span className="count">{counts.m1bull}</span></>, tone: 'up' }, { value: 'bear', label: <>Bearish <span className="count">{counts.m1bear}</span></>, tone: 'down' }]} /></div>
+          <ConditionScan key={'m1' + m1Side + resetKey} id={'m1' + m1Side} data={data} min={3} pass={m1Pass} {...pp} /></>)
       : tab === 'vwap' ? (!data ? <Empty>{trend.error || 'Loading scan data…'}</Empty> : <>
           <div className="toolbar"><Seg value={vwSide} onChange={setVwSide} options={[{ value: 'bull', label: 'Bullish (buy side)', tone: 'up' }, { value: 'bear', label: 'Bearish (sell side)', tone: 'down' }]} />
             <label className="check-label" title="Adds: latest 3-min volume above 1.5 × the average of the 20 candles before it"><input type="checkbox" checked={vwVol} onChange={e => setVwVol(e.target.checked)} />High-volume filter</label></div>

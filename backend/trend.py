@@ -457,6 +457,15 @@ def yahoo_1m_today(symbol):
     return day, out
 
 
+def first_minute(y1m, prev):
+    """The 9:15 one-minute candle with yesterday's close (First Minute screens). None until the
+    9:16 candle has started (the first one is final only then) or when Yahoo lacks that minute."""
+    b = y1m.get(OPEN)
+    if not b or not prev or max(y1m) <= OPEN:
+        return None
+    return {"o": round(b[0], 2), "h": round(b[1], 2), "l": round(b[2], 2), "c": round(b[3], 2), "prev": prev}
+
+
 def today_from_minutes(session, y1m, nse_bars, ltp=None, size=15):
     """Today's 15-min candles built minute by minute: Yahoo 1-min OHLCV where present
     (true intra-minute high/low), NSE's per-minute bars for minutes Yahoo lacks (it
@@ -643,7 +652,7 @@ class TrendScan:
             q = (self.engine.quotes or {}).get(s)
             nse_q = q if q and self.engine.session == (c15[-1]["d"] if c15 else None) else None
             d1 = with_today(self.daily[s][1], c15, nse_q)
-            row = {"15": indicators(c15), "30": indicators(to_hourly(c15, 30)), "60": indicators(h1), "m5": m5_metrics(c5), "m3": m3_metrics(c3), "daily": daily_metrics(d1), "weekly": weekly_metrics(d1),
+            row = {"15": indicators(c15), "30": indicators(to_hourly(c15, 30)), "60": indicators(h1), "m5": m5_metrics(c5), "m3": m3_metrics(c3), "m1": first_minute(y1m, (q or {}).get("prev")) if minutes and y_day == session else None, "daily": daily_metrics(d1), "weekly": weekly_metrics(d1),
                    "hourly": hourly_metrics(to_hourly_clock(c15)), "at": time.time()}
             now = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
             now_min = now.hour * 60 + now.minute if now.date().isoformat() == (c15[-1]["d"] if c15 else "") else CLOSE
@@ -674,7 +683,7 @@ class TrendScan:
             out.append({"symbol": s, "company": meta.get("company"), "sector": meta.get("sector"),
                         "sectors": meta.get("sectors", []), "fo": meta.get("fo"),
                         "ltp": ltp, "pct_prev": round((ltp - prev) / prev * 100, 2) if ltp and prev else None,
-                        "tf15": row["15"], "tf30": row.get("30"), "tf60": row["60"], "m5": row.get("m5"), "m3": row.get("m3"), "daily": row.get("daily"), "weekly": row.get("weekly"), "hourly": row.get("hourly"),
+                        "tf15": row["15"], "tf30": row.get("30"), "tf60": row["60"], "m5": row.get("m5"), "m3": row.get("m3"), "m1": row.get("m1"), "daily": row.get("daily"), "weekly": row.get("weekly"), "hourly": row.get("hourly"),
                         "since": {k: v for k, v in row.get("since", {}).items() if k != "steps"},
                         "steps": row.get("since", {}).get("steps", [])})
         return {"rows": out, "cycle": self.cycle, "fetched_at": datetime.now(timezone.utc).isoformat()}
