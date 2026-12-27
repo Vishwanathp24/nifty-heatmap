@@ -282,7 +282,7 @@ const UNUSED_TABS = [['common', 'Common Stocks'], ['candle', 'Candlestick'], ['c
 const HIDDEN_TABS = []
 const BASE_TABS = ALL_TABS.filter(([v]) => !HIDDEN_TABS.includes(v))
 // Basic mode shows these scans; phones never show Option Selling
-const BASIC_TABS = ALL_TABS.filter(([v]) => ['watch', 'nse', 'pbo', 'setup', 'trend', 'bank'].includes(v))  // Option Selling: Advanced on computers only
+const BASIC_TABS = ALL_TABS.filter(([v]) => ['watch', 'nse', 'pbo', 'setup', 'trend', 'bank', 'm1'].includes(v))  // Option Selling: Advanced on computers only
 
 // Live Chart: NSE stock candles (Yahoo) on 1m ... 1M with the indicator table; the stock list
 // follows the sector filter.
