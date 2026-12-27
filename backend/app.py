@@ -668,6 +668,22 @@ def stock_news_api(days: int = 1):
     return snap() if stock_news._status["loading"] else swr(f"stocknews{days}", 15, snap)
 
 
+@app.get("/api/note-pdfs")
+def note_pdfs_api(request: Request):
+    """Strategy Notes whose PDF can be opened here (this computer only; always empty on the public site)."""
+    import note_pdfs
+    return {"ids": note_pdfs.available() if note_pdfs.is_local(request) else []}
+
+
+@app.get("/note-pdf/{note_id}.pdf", include_in_schema=False)
+def note_pdf(note_id: str, request: Request):
+    import note_pdfs
+    f = note_pdfs.path(note_id) if note_pdfs.is_local(request) else None
+    if not f:
+        raise HTTPException(status_code=404, detail="Not found")
+    return FileResponse(f, media_type="application/pdf", filename=f.name, content_disposition_type="inline")
+
+
 @app.get("/api/policy-news")
 def policy_news():
     """Policy News: government / RBI / SEBI announcements with the sector and stocks they relate to."""

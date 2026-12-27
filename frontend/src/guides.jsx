@@ -268,6 +268,7 @@ const GUIDES = {
     items: [
       ['📚', 'Courses', 'Short lessons on the stock market, charts, options and risk, grouped by topic.'],
       ['🗂️', 'Categories', 'Pick a category to see only the lessons on that topic.'],
+      ['📝', 'Strategy Notes', 'Short notes in simple words on 54 free PDFs by CA Kaushal Somani, sorted into 8 topics from Start Here to Options & Expiry. Filter by topic or level, or search. Click a note for its infographic: a drawing of the idea with the steps, stop loss, exit and what to keep in mind. The prices in the drawings are made up. Click the picture for full size, or open Read as text. Then mark it as read; the button at the end opens the original PDF. The level is our own guide to how hard a method is. We have not tested these methods, and they are not buy or sell advice.'],
       ['🔖', 'Bookmarks', 'Save a lesson to come back to it later.'],
       ['🎯', 'Learn, then look', 'After a lesson, open the matching page (for example PCR or ORB) and see the idea on real data.'],
     ],
