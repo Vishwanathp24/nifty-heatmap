@@ -527,4 +527,26 @@ function App() {
   </div></TopMoversCtx.Provider></StockChartCtx.Provider></VolCtx.Provider></IndexCtx.Provider>
 }
 
+// A phone app brought back from the background keeps running the version it was opened with. On return, compare
+// this page's script name with the server's and reload when it changed. At most one check a minute; never while
+// typing or with a video open.
+const bundleOf = html => html.match(/assets\/index-[\w-]+\.js/)?.[0]
+const RUNNING = bundleOf([...document.scripts].map(x => x.src).join(' '))
+let lastCheck = Date.now()
+async function reloadIfUpdated() {
+  if (!RUNNING || document.hidden || Date.now() - lastCheck < 60000) return
+  lastCheck = Date.now()
+  try {
+    const r = await fetch('/', { cache: 'no-store' })
+    const latest = r.ok && bundleOf(await r.text())
+    const busy = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') || document.querySelector('iframe')
+    if (latest && latest !== RUNNING && !busy) {
+      try { sessionStorage.setItem('nseid:chunkPage', window.location.pathname) } catch { /* private mode */ }  // reopen the same page
+      window.location.reload()
+    }
+  } catch { /* offline: try again on the next return */ }
+}
+document.addEventListener('visibilitychange', reloadIfUpdated)
+window.addEventListener('pageshow', reloadIfUpdated)
+
 createRoot(document.getElementById('root')).render(<App />)
