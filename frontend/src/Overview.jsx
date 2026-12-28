@@ -123,11 +123,13 @@ function TopMovers({ stocks, baseline }) {
   </Section>
 }
 
+const US_CUES = ['Dow Jones', 'S&P 500', 'Nasdaq']  // kept together in one row of three
 function GlobalCues({ ctx }) {
   const g = ctx?.global
+  const rows = g?.data || ['GIFT Nifty', 'Nikkei 225', 'Hang Seng', ...US_CUES].map(label => ({ label }))
   return <Section title="Global Cues" subtitle="Context only, not a trading signal" className="cues"
     right={g?.fetched_at && <span className="muted small">Fetched {istTime(g.fetched_at)}{g.error ? ' · refresh failed, showing last data' : ''}</span>}>
-    <div className="cards six">{(g?.data || ['GIFT Nifty', 'Dow Jones', 'S&P 500', 'Nasdaq', 'Nikkei 225', 'Hang Seng'].map(label => ({ label }))).map(r =>
+    <div className="cards six">{[...rows.filter(r => !US_CUES.includes(r.label)), ...rows.filter(r => US_CUES.includes(r.label))].map(r =>
       <div className={'card tinted ' + tone(r.change)} key={r.label}>
         <div className="card-k">{r.label}<span className={'status-tag ' + (r.status || '').toLowerCase().replace(/\s/g, '-')}>{r.status || 'N/A'}</span></div>
         <div className="card-v">{fmtNum(r.last)}{isNum(r.change) && r.change !== 0 && <span className={'cue-arrow ' + tone(r.change)} title={`${r.change > 0 ? 'Up' : 'Down'} vs the previous close`} aria-label={r.change > 0 ? 'up' : 'down'}>{r.change > 0 ? '▲' : '▼'}</span>}</div>
@@ -155,7 +157,7 @@ function FiiDii({ ctx, children }) {
 
 // Plain-language guide at the bottom of Market Overview (written for a first-time reader).
 const HOW_TO = [
-  ['🌍', 'Global Cues', 'How markets in other countries did. Like checking the weather in nearby towns before you go out. The round ▲ / ▼ next to each number shows whether it is up (green) or down (red) compared with its previous close; for GIFT Nifty that hints at how Nifty may open. It is a hint, not a rule.'],
+  ['🌍', 'Global Cues', 'How markets in other countries did. Like checking the weather in nearby towns before you go out. The round ▲ / ▼ next to each number shows whether it is up (green) or down (red) compared with its previous close; for GIFT Nifty that hints at how Nifty may open. The three US markets (Dow Jones, S&P 500, Nasdaq) sit together in one row. On phones the round mark is left out: the colour and the + or − sign show the direction. It is a hint, not a rule.'],
   ['📊', 'Nifty 50, Nifty Bank, Sensex', 'Each one is a "score" for a group of big Indian companies. Green and + means the score went up today. Red and − means it went down.'],
   ['😨', 'India VIX', 'The "fear meter". When it goes up, people are more worried. When it goes down, people are calmer.'],
   ['📏', 'Expected Move (top of the page)', 'How far option traders expect Nifty to move by this expiry. ±234 means Nifty will probably stay between the two numbers shown, about 2 times out of 3. Higher fear (VIX) = a wider range. It shrinks as expiry gets closer.'],

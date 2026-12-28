@@ -2106,3 +2106,12 @@ td .pick-box { display: inline-flex; align-items: center; vertical-align: middle
 .notes-words dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 6px 18px; margin: 8px 0 }
 .notes-words dt { font-weight: 600 } .notes-words dd { margin: 0; color: var(--ink-2) }
 @media (max-width: 700px) { .learning-page .orb-switch.learn-cats button { white-space: normal; line-height: 1.2 } }
+
+/* Global Cues: rows of three, so Dow Jones, S&P 500 and Nasdaq share one row at every width */
+@media (max-width: 1100px) { .app.tab-app .ov .cues .cards.six { grid-template-columns: repeat(3, minmax(0, 1fr)) !important } }
+@media (max-width: 600px) {
+  .app.tab-app .ov .cues .card { display: block; padding: 7px 8px }
+  .app.tab-app .ov .cues .card-k { flex-direction: column; align-items: flex-start; gap: 2px }
+  .app.tab-app .ov .cues .card-v { font-size: 14px; margin: 3px 0 0 }
+  .app.tab-app .ov .cues .cue-arrow { display: none }
+}
