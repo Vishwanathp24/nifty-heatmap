@@ -164,6 +164,16 @@ function weekMonth(closes, ltp, session) {
   return { w: pctCh(ltp, before(7)), m: pctCh(ltp, before(30)) }
 }
 
+// "Between min and max %" range boxes, shared by Top 20 Gainers / Losers, Banking Stocks and Volume Gainers
+export const rng = r => { const [a, b] = r.map(v => Math.abs(parseFloat(v))); return { lo: isNum(a) ? a : null, hi: isNum(b) ? b : null, on: isNum(a) || isNum(b) } }
+export const inR = (x, { lo, hi }) => (lo == null || x >= Math.min(lo, hi ?? lo)) && (hi == null || x <= Math.max(hi, lo ?? hi))
+export const PctBox = ({ r, set, down, title }) => <label className="mov-th" title={title}>
+    <span>{down ? 'Down' : 'Up'} between</span>
+    <input type="number" inputMode="decimal" min="0" step="0.5" placeholder="min" value={r[0]} onChange={e => set([e.target.value.replace('-', ''), r[1]])} aria-label="From %" />
+    <span>and</span>
+    <input type="number" inputMode="decimal" min="0" step="0.5" placeholder="max" value={r[1]} onChange={e => set([r[0], e.target.value.replace('-', '')])} aria-label="To %" /><span>%</span>
+    {(r[0] !== '' || r[1] !== '') && <button type="button" onClick={() => set(['', ''])} aria-label="Clear">×</button>}</label>
+
 // all = a word like 'bank': list every stock given (Banking Stocks tab), not only the top 20 of each side.
 export function FoMovers({ stocks, selected, labels, onOpen, openSym, all = '', prefix = 'fomovers' }) {
   // Follows the heatmap selection: with sectors ticked, only their F&O stocks are ranked.
@@ -177,8 +187,6 @@ export function FoMovers({ stocks, selected, labels, onOpen, openSym, all = '', 
   // (Losers: size of the fall, so 2 to 4 = down 2% to 4%). Either box empty = no limit on that side.
   const [upR, setUpR] = useSessionState(prefix + '.upRange', ['', ''])
   const [dnR, setDnR] = useSessionState(prefix + '.dnRange', ['', ''])
-  const rng = r => { const [a, b] = r.map(v => Math.abs(parseFloat(v))); return { lo: isNum(a) ? a : null, hi: isNum(b) ? b : null, on: isNum(a) || isNum(b) } }
-  const inR = (x, { lo, hi }) => (lo == null || x >= Math.min(lo, hi ?? lo)) && (hi == null || x <= Math.max(hi, lo ?? hi))
   const ur = rng(upR), dr = rng(dnR)
   const gain = ups.filter(s => !ur.on || inR(s.pct_prev, ur))
   const lose = downs.filter(s => !dr.on || inR(-s.pct_prev, dr))
@@ -190,12 +198,7 @@ export function FoMovers({ stocks, selected, labels, onOpen, openSym, all = '', 
   const y52 = s => { const y = hres.data?.y52?.[s.symbol]; if (!y || !isNum(s.ltp)) return null
     const hi = Math.max(y[0], s.high || 0, s.ltp), lo = Math.min(y[1], ...[s.low, s.ltp].filter(v => v > 0))
     return { hi, lo, ph: (s.ltp - hi) / hi * 100, pl: (s.ltp - lo) / lo * 100 } }
-  const pctBox = (r, set, down) => <label className="mov-th" title={`Show only the ${all ? '' : 'Top 20 '}${down ? 'losers down' : 'gainers up'} between these two numbers (either box empty = no limit on that side)`}>
-    <span>{down ? 'Down' : 'Up'} between</span>
-    <input type="number" inputMode="decimal" min="0" step="0.5" placeholder="min" value={r[0]} onChange={e => set([e.target.value.replace('-', ''), r[1]])} aria-label="From %" />
-    <span>and</span>
-    <input type="number" inputMode="decimal" min="0" step="0.5" placeholder="max" value={r[1]} onChange={e => set([r[0], e.target.value.replace('-', '')])} aria-label="To %" /><span>%</span>
-    {(r[0] !== '' || r[1] !== '') && <button type="button" onClick={() => set(['', ''])} aria-label="Clear">×</button>}</label>
+  const pctBox = (r, set, down) => <PctBox r={r} set={set} down={down} title={`Show only the ${all ? '' : 'Top 20 '}${down ? 'losers down' : 'gainers up'} between these two numbers (either box empty = no limit on that side)`} />
   const table = (title, rows, cls, box) => <div className="panel">
     <div className="panel-head"><h3 className={cls}>{title}</h3>{box}<span className="muted small">{all && !selected.length ? scope : 'F&O · ' + scope} · vs prev close</span><CopyTv symbols={rows.map(s => s.symbol)} label="Copy" /></div>
     <div className="tbl-wrap"><table className="tbl compact">

@@ -3,7 +3,7 @@ import { BiasPill, CopyTv, Empty, Pct, Seg, SortTh, StockLink, TopFilter, TopMov
 import { api, fmtNum, heatClass, fmtVol, hhmmTo12, isNum, istTime, setSessionValue, sortRows, usePersistentState, usePoll, useSessionState } from './lib.js'
 import Trend, { trendMins, trendNeed, trendRows, useTrendSettings } from './Trend.jsx'
 import { SectorMulti, StockDrawer } from './Scanner.jsx'
-import { FoMovers } from './Heatmap.jsx'
+import { FoMovers, inR, PctBox, rng } from './Heatmap.jsx'
 import { INDIA, OptionsBoard } from './CryptoOptions.jsx'
 import { ChartView } from './Chart.jsx'
 import { OS_CHECKS, OS_KIND, OsPlan, osNear, osRegime, osScore } from './OptSell.jsx'
@@ -437,7 +437,7 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
   const clearAll = () => {
     setSelected([])
     setDirManual(false); base.setDir(biasLabel === 'BEARISH' ? 'bear' : 'bull'); settings.setTfs('15'); settings.setRsiMin(60); settings.setAdxMin(25); settings.setUniverse('fo')
-    setSessionValue('mom.sideManual', null); setSessionValue('oic.nselist', null); setSessionValue('vol5.dirManual', null); setSessionValue('watch.sideManual', null); setSessionValue('os.kindManual', null); setSessionValue('os.sector', ''); setM5Side(null); setM1Side(null); setM1Top(0); setVwSide(null); setVwVol(true); setOicTop(0); setVolgTop(0); setBankTop(0); setSessionValue('gl.sideManual', null)
+    setSessionValue('mom.sideManual', null); setSessionValue('oic.nselist', null); setSessionValue('vol5.dirManual', null); setSessionValue('watch.sideManual', null); setSessionValue('os.kindManual', null); setSessionValue('os.sector', ''); setM5Side(null); setM1Side(null); setM1Top(0); setVwSide(null); setVwVol(true); setOicTop(0); setVolgTop(0); setSessionValue('volg.dnRange', ['', '']); setSessionValue('volg.huge', 'all'); setBankTop(0); setSessionValue('gl.sideManual', null)
     topCtx.setTopN?.(10); topCtx.setTopOn(true)  // back to Top 10 gainers + losers
     setCondMin({}); setTrendMin({}); setSessionValue('trend.allOnly', true)
     setResetKey(k => k + 1)  // remount the tables so search / sort / checkboxes start fresh
@@ -1317,18 +1317,26 @@ function VolumeGainers({ topN, live, selected, bias, head, onPick, picked }) {
   const topPass = topRows(useContext(TopMoversCtx).map, topN)
   const [sort, setSort] = useState({ key: 'x1w', dir: 'desc' })
   const [search, setSearch] = useState('')
+  const [dnR, setDnR] = useSessionState('volg.dnRange', ['', ''])  // Down between min and max %: falling stocks only, by the size of the fall
+  const dr = rng(dnR)
+  const [huge, setHuge] = useSessionState('volg.huge', 'all')  // all | up (Huge buying) | down (Huge selling), as in the Reading column
+  const isHuge = (r, side) => r.x1w >= 5 && volReading(r)?.tone === side
   const res = usePoll(() => api('/api/volume-gainers'), 60000, [])
   const d = res.data
   const px = useMemo(() => Object.fromEntries((live?.stocks || []).map(s => [s.symbol, s])), [live])
   const rows = topPass((d?.rows || []).filter(r => !selected?.length || (px[r.symbol]?.sectors || []).some(x => selected.includes(x))))
   const q = search.trim().toUpperCase()
-  const shown = sortRows(rows.filter(r => (!q || r.symbol.includes(q) || (r.company || '').toUpperCase().includes(q))), sort.key, sort.dir)
+  const base = rows.filter(r => (!dr.on || (r.pct < 0 && inR(-r.pct, dr))) && (!q || r.symbol.includes(q) || (r.company || '').toUpperCase().includes(q)))
+  const shown = sortRows(base.filter(r => huge === 'all' || isHuge(r, huge)), sort.key, sort.dir)
+  const nHuge = side => base.filter(r => isHuge(r, side)).length
   const sp = { sort, setSort }
   const sg = v => isNum(v) ? (v > 0 ? '+' : '') + v.toFixed(2) + '%' : '—'
   const xx = v => isNum(v) ? v.toFixed(2) + '×' : '—'
   return <>
     <div className="toolbar">
       {head}
+      <Seg value={huge} onChange={setHuge} options={[{ value: 'all', label: `All ${base.length}` }, { value: 'up', label: `▲ Huge buying ${nHuge('up')}`, tone: 'up' }, { value: 'down', label: `▼ Huge selling ${nHuge('down')}`, tone: 'down' }]} />
+      <PctBox r={dnR} set={setDnR} down title="Show only stocks that are down between these two numbers today (either box empty = no limit on that side)" />
       <CopyTv symbols={shown.map(r => r.symbol)} />
       <input className="search" placeholder="Search symbol" value={search} onChange={e => setSearch(e.target.value)} />
     </div>
