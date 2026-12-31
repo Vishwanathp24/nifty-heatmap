@@ -1317,7 +1317,7 @@ function VolumeGainers({ topN, live, selected, bias, head, onPick, picked }) {
   const topPass = topRows(useContext(TopMoversCtx).map, topN)
   const [sort, setSort] = useState({ key: 'x1w', dir: 'desc' })
   const [search, setSearch] = useState('')
-  const [dnR, setDnR] = useSessionState('volg.dnRange', ['', ''])  // Down between min and max %: falling stocks only, by the size of the fall
+  const [dnR, setDnR] = useSessionState('volg.dnRange', ['', ''])  // between min and max %: size of today's move, up or down; Huge buying / selling picks the side
   const dr = rng(dnR)
   const [huge, setHuge] = useSessionState('volg.huge', 'all')  // all | up (Huge buying) | down (Huge selling), as in the Reading column
   const isHuge = (r, side) => r.x1w >= 5 && volReading(r)?.tone === side
@@ -1326,7 +1326,7 @@ function VolumeGainers({ topN, live, selected, bias, head, onPick, picked }) {
   const px = useMemo(() => Object.fromEntries((live?.stocks || []).map(s => [s.symbol, s])), [live])
   const rows = topPass((d?.rows || []).filter(r => !selected?.length || (px[r.symbol]?.sectors || []).some(x => selected.includes(x))))
   const q = search.trim().toUpperCase()
-  const base = rows.filter(r => (!dr.on || (r.pct < 0 && inR(-r.pct, dr))) && (!q || r.symbol.includes(q) || (r.company || '').toUpperCase().includes(q)))
+  const base = rows.filter(r => (!dr.on || (isNum(r.pct) && inR(Math.abs(r.pct), dr))) && (!q || r.symbol.includes(q) || (r.company || '').toUpperCase().includes(q)))
   const shown = sortRows(base.filter(r => huge === 'all' || isHuge(r, huge)), sort.key, sort.dir)
   const nHuge = side => base.filter(r => isHuge(r, side)).length
   const sp = { sort, setSort }
@@ -1336,7 +1336,7 @@ function VolumeGainers({ topN, live, selected, bias, head, onPick, picked }) {
     <div className="toolbar">
       {head}
       <Seg value={huge} onChange={setHuge} options={[{ value: 'all', label: `All ${base.length}` }, { value: 'up', label: `▲ Huge buying ${nHuge('up')}`, tone: 'up' }, { value: 'down', label: `▼ Huge selling ${nHuge('down')}`, tone: 'down' }]} />
-      <PctBox r={dnR} set={setDnR} down title="Show only stocks that are down between these two numbers today (either box empty = no limit on that side)" />
+      <PctBox r={dnR} set={setDnR} label={huge === 'up' ? 'Up' : huge === 'down' ? 'Down' : 'Up or down'} title="Show only stocks whose Chg % is between these two numbers (either box empty = no limit on that side)" />
       <CopyTv symbols={shown.map(r => r.symbol)} />
       <input className="search" placeholder="Search symbol" value={search} onChange={e => setSearch(e.target.value)} />
     </div>

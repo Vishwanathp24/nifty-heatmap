@@ -167,8 +167,8 @@ function weekMonth(closes, ltp, session) {
 // "Between min and max %" range boxes, shared by Top 20 Gainers / Losers, Banking Stocks and Volume Gainers
 export const rng = r => { const [a, b] = r.map(v => Math.abs(parseFloat(v))); return { lo: isNum(a) ? a : null, hi: isNum(b) ? b : null, on: isNum(a) || isNum(b) } }
 export const inR = (x, { lo, hi }) => (lo == null || x >= Math.min(lo, hi ?? lo)) && (hi == null || x <= Math.max(hi, lo ?? hi))
-export const PctBox = ({ r, set, down, title }) => <label className="mov-th" title={title}>
-    <span>{down ? 'Down' : 'Up'} between</span>
+export const PctBox = ({ r, set, down, title, label }) => <label className="mov-th" title={title}>
+    <span>{label || (down ? 'Down' : 'Up')} between</span>
     <input type="number" inputMode="decimal" min="0" step="0.5" placeholder="min" value={r[0]} onChange={e => set([e.target.value.replace('-', ''), r[1]])} aria-label="From %" />
     <span>and</span>
     <input type="number" inputMode="decimal" min="0" step="0.5" placeholder="max" value={r[1]} onChange={e => set([r[0], e.target.value.replace('-', '')])} aria-label="To %" /><span>%</span>
