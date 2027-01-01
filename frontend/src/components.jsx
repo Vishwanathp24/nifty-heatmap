@@ -287,17 +287,20 @@ export const MOM_TIP = 'Momentum score, 0 to 100, from daily candles: price abov
 export const MOM_CATS = [['sbull', 'Strong bullish', '70 to 100'], ['bull', 'Bullish', '55 to 69'], ['flat', 'Neutral', '46 to 54'], ['bear', 'Bearish', '31 to 45'], ['sbear', 'Strong bearish', '0 to 30']]
 export const momCatOf = v => !isNum(v) ? null : v >= 70 ? 'sbull' : v >= 55 ? 'bull' : v > 45 ? 'flat' : v > 30 ? 'bear' : 'sbear'
 export const momWord = v => MOM_CATS.find(c => c[0] === momCatOf(v))?.[1]
-export const MomTh = ({ sp }) => <SortTh label="Momentum" k="~mom" {...sp} num title={MOM_TIP} />
-export function MomTd({ symbol, score }) {  // score: a list that brings its own (Recent IPOs)
+// Lot size (shares in one F&O contract, from NSE) comes right after Momentum in every stock list unless lot={false}
+export const MomTh = ({ sp, lot = true }) => <><SortTh label="Momentum" k="~mom" {...sp} num title={MOM_TIP} />
+  {lot && <SortTh label="Lot Size" k="~lot" {...sp} num title="Shares in one F&O lot this month (NSE). — = the stock has no futures and options" />}</>
+export function MomTd({ symbol, score, lot = true }) {  // score: a list that brings its own (Recent IPOs)
   useContext(VolCtx)  // redraw with the live list
   const v = score !== undefined ? score : LIVE.map[symbol]?.mom
-  return isNum(v) ? <td className={'num mom ' + (v >= 55 ? 'up' : v <= 45 ? 'down' : '') + (v >= 70 || v <= 30 ? ' strong' : '')} title={momWord(v) + ': ' + v + ' out of 100'}>{v}<small>{momWord(v)}</small></td> : <td className="num muted">—</td>
+  return <>{isNum(v) ? <td className={'num mom ' + (v >= 55 ? 'up' : v <= 45 ? 'down' : '') + (v >= 70 || v <= 30 ? ' strong' : '')} title={momWord(v) + ': ' + v + ' out of 100'}>{v}<small>{momWord(v)}</small></td> : <td className="num muted">—</td>}
+    {lot && <td className="num">{LIVE.map[symbol]?.lot?.toLocaleString('en-IN') ?? <span className="muted">—</span>}</td>}</>
 }
-export function VolTh({ sp, mom = true }) {
-  return <><SortTh label="Vol vs 5D" k="~vol" {...sp} num title={VOL5_TIP} />{mom && <MomTh sp={sp} />}</>
+export function VolTh({ sp, mom = true, lot }) {
+  return <><SortTh label="Vol vs 5D" k="~vol" {...sp} num title={VOL5_TIP} />{mom && <MomTh sp={sp} lot={lot} />}</>
 }
-export function VolTd({ symbol, mom = true }) {
-  return <><Vol5 symbol={symbol} />{mom && <MomTd symbol={symbol} />}</>
+export function VolTd({ symbol, mom = true, lot }) {
+  return <><Vol5 symbol={symbol} />{mom && <MomTd symbol={symbol} lot={lot} />}</>
 }
 function Vol5({ symbol }) {
   const live = useContext(VolCtx)[symbol], y = useY52(isNum(live) ? null : symbol)
@@ -313,7 +316,7 @@ const far52 = (r, i) => {
   const hi = Math.max(y[0], s.high || s.day_high || 0, p), lo = Math.min(y[1], ...[s.low || s.day_low, p].filter(v => v > 0))
   return i ? (p - lo) / lo * 100 : (p - hi) / hi * 100
 }
-Object.assign(SORT_COLS, { '~vol': r => LIVE.map[r.symbol]?.vol_ratio ?? Y52.map[r.symbol]?.[2], '~mom': r => LIVE.map[r.symbol]?.mom, '~ph': r => far52(r, 0), '~pl': r => far52(r, 1) })
+Object.assign(SORT_COLS, { '~vol': r => LIVE.map[r.symbol]?.vol_ratio ?? Y52.map[r.symbol]?.[2], '~mom': r => LIVE.map[r.symbol]?.mom, '~lot': r => LIVE.map[r.symbol]?.lot, '~ph': r => far52(r, 0), '~pl': r => far52(r, 1) })
 export function Y52Th({ note = '', sp }) {
   return <><SortTh label="52W High" k="~ph" {...sp} num title={'52-week high (today included) and how far below it the price is: (LTP − 52W high) ÷ 52W high × 100. Sorts by that distance' + note} />
     <SortTh label="52W Low" k="~pl" {...sp} num defaultDir="asc" title={'52-week low (today included) and how far above it the price is: (LTP − 52W low) ÷ 52W low × 100. Sorts by that distance' + note} /></>

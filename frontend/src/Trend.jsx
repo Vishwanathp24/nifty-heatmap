@@ -158,7 +158,7 @@ export default function Trend({ trend, settings, link, prefix = 'trend', fmtLtp 
     {<div className="tbl-wrap panel trend-wrap">
         <table className={'tbl trend-tbl' + (either ? '' : ' e21') + (onPick ? ' pickable' : '')}>
           <thead>
-            <tr className="grp"><th colSpan={(is52 ? 8 : 7) + (prefix === 'ctrend' ? 0 : 1)} />
+            <tr className="grp"><th colSpan={(is52 ? 8 : 7) + (prefix === 'ctrend' ? 0 : 2)} />
               {use15 && <th colSpan={COLS.length} className="grp-h">15 Min</th>}
               {use30 && <th colSpan={COLS.length} className="grp-h">30 Min</th>}
               {use60 && <th colSpan={COLS.length} className="grp-h">1 Hour</th>}</tr>

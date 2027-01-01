@@ -316,8 +316,11 @@ def live():
     if data is None:
         raise HTTPException(status_code=503, detail=engine.poll_err or "Loading NSE data — first snapshot in progress.")
     mom = trend_scan.momentum()
+    from index_options import _LOTS
+    lots = _LOTS["map"]  # F&O lot sizes, loaded at start with the Nifty option chain
     for s in data["stocks"]:
         s["mom"] = mom.get(s["symbol"])
+        s["lot"] = lots.get(s["symbol"])
     return data
 
 

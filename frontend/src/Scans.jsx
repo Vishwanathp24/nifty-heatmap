@@ -733,7 +733,7 @@ function FnoStocks({ stocks, selected, bias, trendRows }) {
           <SortTh label="Sector" k="sector" {...sp} defaultDir="asc" />
           <SortTh label="LTP" k="ltp" {...sp} num />
           <SortTh label="Chg %" k="pct_prev" {...sp} num />
-          <SortTh label="Vol vs 5D" k="vol_ratio" {...sp} num title="Today's volume ÷ the 5-day average" /><MomTh sp={sp} />
+          <SortTh label="Vol vs 5D" k="vol_ratio" {...sp} num title="Today's volume ÷ the 5-day average" /><MomTh sp={sp} lot={false} />
           <SortTh label="Lot size" k="lot" {...sp} num title="Shares per F&O contract this month (NSE)" />
           <SortTh label="Contract value" k="value" {...sp} num title="Lot size × LTP, in ₹" />
           <SortTh label="Volume" k="volume" {...sp} num />
@@ -743,7 +743,7 @@ function FnoStocks({ stocks, selected, bias, trendRows }) {
           <td className="muted">{r.sector}</td>
           <td className="num">{fmtNum(r.ltp)}</td>
           <td className={'num ' + (r.pct_prev > 0 ? 'up' : r.pct_prev < 0 ? 'down' : '')}>{isNum(r.pct_prev) ? (r.pct_prev > 0 ? '+' : '') + r.pct_prev.toFixed(2) + '%' : '—'}</td>
-          <td className={'num ' + (r.vol_ratio >= 1.5 ? 'up strong' : 'muted')}>{isNum(r.vol_ratio) ? r.vol_ratio.toFixed(2) + '×' : '—'}</td><MomTd symbol={r.symbol} />
+          <td className={'num ' + (r.vol_ratio >= 1.5 ? 'up strong' : 'muted')}>{isNum(r.vol_ratio) ? r.vol_ratio.toFixed(2) + '×' : '—'}</td><MomTd symbol={r.symbol} lot={false} />
           <td className="num">{r.lot ?? '—'}</td>
           <td className="num">{isNum(r.value) ? '₹' + Math.round(r.value).toLocaleString('en-IN') : '—'}</td>
           <td className="num muted">{fmtVol(r.volume)}</td>
@@ -1046,7 +1046,7 @@ function OptionSelling({ data, live }) {
           <SortTh label="Sector" k="sector" {...sp} defaultDir="asc" />
           <SortTh label="LTP" k="ltp" {...sp} num />
           <SortTh label="Chg %" k="pct_prev" {...sp} num />
-          <VolTh sp={sp} />
+          <VolTh sp={sp} lot={false} />
           <SortTh label="Score" k="score" {...sp} num title="How many of the 6 option-selling checks pass" />
           <SortTh label="W / D" k="ds" {...sp} num title="Trend-fit scores out of 100: W = weekly candles, D = daily candles. Higher = the stock's trend fits this structure better on that timeframe. Sorts by D." />
           <SortTh label="Daily RSI" k="drsi" {...sp} num />
@@ -1064,7 +1064,7 @@ function OptionSelling({ data, live }) {
           <td><button className="link-btn muted" title={`Show only ${r.sector}`} onClick={e => { e.stopPropagation(); setSector(r.sector) }}>{r.sector || '—'}</button></td>
           <td className="num">{fmtNum(r.ltp)}</td>
           <td className={'num ' + (r.pct_prev > 0 ? 'up' : r.pct_prev < 0 ? 'down' : '')}>{isNum(r.pct_prev) ? (r.pct_prev > 0 ? '+' : '') + r.pct_prev.toFixed(2) + '%' : '—'}</td>
-          <VolTd symbol={r.symbol} />
+          <VolTd symbol={r.symbol} lot={false} />
           <td className="num strong">{r.score}/6</td>
           <td className="num os-wd" title={`Weekly ${r.ws ?? '—'} / 100 · Daily ${r.ds ?? '—'} / 100: how well the trend fits ${isWait && r.near ? OS_KIND[r.near.side].strat : K.strat}`}>
             <span className={wdTone(r.ws)}>W:{r.ws ?? '—'}</span> <span className={wdTone(r.ds)}>D:{r.ds ?? '—'}</span></td>
@@ -1616,7 +1616,7 @@ function MyWatchlist({ topN, live, onPick, picked }) {
           <SortTh label="5 × 21 cross" k="x521" {...sp} defaultDir="asc" title="Latest cross of EMA 5 and EMA 21" />
           <SortTh label="Pullback" k="pull" {...sp} defaultDir="asc" title="After the latest EMA 9 / 21 cross: did price come back to EMA 9 or 21 and bounce?" />
         <Y52Th sp={sp} /></tr></thead>
-        <tbody>{shown.map(r => r.error ? <tr key={r.symbol}><td className="strong">{r.symbol}</td><td colSpan={14} className="muted">Not found on NSE (check the spelling)</td></tr>
+        <tbody>{shown.map(r => r.error ? <tr key={r.symbol}><td className="strong">{r.symbol}</td><td colSpan={15} className="muted">Not found on NSE (check the spelling)</td></tr>
           : <tr key={r.symbol} onClick={() => px[r.symbol] && onPick(px[r.symbol])} className={picked === r.symbol ? 'active' : undefined}>
           <td><StockLink symbol={r.symbol} company={px[r.symbol]?.company} className="strong" /><TopTag symbol={r.symbol} /></td>
           <td>{r.read && <span className={'nse-read ' + r.read.tone}><b>{r.read.text}</b> <span className="muted">· {r.read.why}</span></span>}</td>

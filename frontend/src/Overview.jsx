@@ -101,7 +101,7 @@ function MoversTable({ title, rows: list, note, onOpen, openSym }) {
         <VolTd symbol={s.symbol} />
         <td className="num hide-m">{fmtVol(s.volume)}</td>
         <Y52Td s={s} />
-      </tr>) : <tr><td colSpan="9" className="muted">N/A</td></tr>}</tbody>
+      </tr>) : <tr><td colSpan="10" className="muted">N/A</td></tr>}</tbody>
     </table></div>
   </div>
 }
@@ -166,6 +166,7 @@ const HOW_TO = [
   ['🏦', 'FII / DII', 'What the big money did yesterday. FII = big foreign investors, DII = big Indian investors. + means they bought more than they sold. − means they sold more.'],
   ['🔔', 'Alerts (🔕 Alerts button at the top)', 'Tap it, tick what you want and allow notifications. Your phone then beeps when Market Bias or Nifty OI Change turns Bullish, Neutral or Bearish, or when a new stock appears in a screener you ticked (ORB Scanner, Index ORB, NSE, Trade Setup, Trending Stocks; or Select all), during market hours, even when it is locked. On iPhone, first add the site to your Home Screen (the site shows you how).'],
   ['🚀', 'Momentum (Top Movers)', 'A score from 0 to 100 for how strongly a stock has been moving on daily candles: its averages, RSI, place in the 20-day range, 1-week move and MACD. Green = bullish (55 or more), red = bearish (45 or less), and bold means strong (70 or more, or 30 or less). 46 to 54 = no clear push. The words beside the score are its category: Strong bullish (70 or more), Bullish (55 to 69), Neutral (46 to 54), Bearish (31 to 45) or Strong bearish (30 or less). It describes the recent past: it is not a buy or sell signal.'],
+  ['📦', 'Lot Size (Top Movers)', 'How many shares are in one futures or options lot of that stock this month, from NSE. Lot size × share price = the value of one lot.'],
   ['↕️', 'Sort any list', 'Click a column heading to sort by it, and click again to turn the order around. The arrow shows the direction.'],
   ['📱', 'Small cards at the top', 'The strip of small cards gives the short version: Overall Market, Market Bias, Nifty OI Change (with today\'s call / put OI change and total OI beside it, calls first), Nifty PCR, Expected Move and the Market Outlook card. Each card has its name on top and its value below. Click (or tap) any card to open its full details: what is behind the number, the levels and how to read it. Green = good sign, red = bad sign, amber = mixed. On a phone, want every number? Turn on the Full data switch at the top to see the big panels instead.'],
   ['🌐', 'Overall Market', 'The first small card at the top. It counts every stock traded on NSE today (about 3,700): ▲ how many went up, ▼ how many went down, Unch = no change, Total = all traded. If 55% or more of the stocks that moved are up, it says Bullish; 45% or less, Bearish; in between, Neutral. Market Bias looks mainly at the big stocks, so the two can differ: Nifty up but Overall Market Bearish means only a few big names are rising.'],
