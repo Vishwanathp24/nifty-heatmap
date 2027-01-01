@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useMemo, useState } from 'react'
-import { BiasPill, CopyTv, Empty, Pct, Seg, SortTh, StockLink, TopFilter, TopMoversCtx, TopTag, topRows, useTopPass, Y52Td, Y52Th, IxTag, MomTd, MomTh, useSort, VolTd, VolTh } from './components.jsx'
+import { BiasPill, CopyTv, Empty, Pct, Seg, SortTh, StockLink, TopFilter, TopMoversCtx, TopTag, topRows, useTopPass, Y52Td, Y52Th, IxTag, MomFilter, MomTd, MomTh, useSort, VolTd, VolTh } from './components.jsx'
 import { api, fmtNum, heatClass, fmtVol, hhmmTo12, isNum, istTime, setSessionValue, sortRows, usePersistentState, usePoll, useSessionState } from './lib.js'
 import Trend, { trendMins, trendNeed, trendRows, useTrendSettings } from './Trend.jsx'
 import { SectorMulti, StockDrawer } from './Scanner.jsx'
@@ -399,7 +399,8 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
   const [nseRaw, setNseTab] = useSessionState('nse.tab', 'mom')
   const nseTab = nseSub(nseRaw)
   // Volume Gainers and IPO in Gain keep their own Top 10 / 20 switch (off at first), so the shared one is hidden there
-  const sharedTop = tab !== 'watch' && tab !== 'bank' && tab !== 'm1' && tab !== 'pbo' && !(tab === 'nse' && ['volg', 'ipo', 'oic'].includes(nseTab)) && !['iopt', 'ixsell', 'osell', 'chart', 'fno'].includes(tab)
+  const sharedTop = tab !== 'watch' && tab !== 'bank' && tab !== 'm1' && tab !== 'pbo' && !(tab === 'nse' && ['volg', 'ipo', 'oic'].includes(nseTab)) && !['iopt', 'ixsell', 'chart'].includes(tab)
+  const momTab = !['pbo', 'iopt', 'ixsell', 'chart'].includes(tab) && !(tab === 'nse' && nseTab === 'ipo')  // tabs with a stock list the momentum category filters
   const [condMin, setCondMin] = useSessionState('scan.min', {})  // Bullish / Bearish Intraday, BTST: minimum conditions met (all by default)
   // Until picked by hand: the strictest score (all conditions) that has stocks, stepping down to 3 at most
   const autoMin = id => {
@@ -439,7 +440,7 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
     setSelected([])
     setDirManual(false); base.setDir(biasLabel === 'BEARISH' ? 'bear' : 'bull'); settings.setTfs('15'); settings.setRsiMin(60); settings.setAdxMin(25); settings.setUniverse('fo')
     setSessionValue('mom.sideManual', null); setSessionValue('oic.nselist', null); setSessionValue('vol5.dirManual', null); setSessionValue('watch.sideManual', null); setSessionValue('os.kindManual', null); setSessionValue('os.sector', ''); setM5Side(null); setM1Side(null); setM1Top(0); setVwSide(null); setVwVol(true); setOicTop(0); setVolgTop(0); setSessionValue('volg.dnRange', ['', '']); setSessionValue('volg.huge', 'all'); setSessionValue('volg.fo', false); setBankTop(0); setSessionValue('gl.sideManual', null)
-    topCtx.setTopN?.(10); topCtx.setTopOn(true)  // back to Top 10 gainers + losers
+    topCtx.setMomCat?.(''); topCtx.setTopN?.(10); topCtx.setTopOn(true)  // back to Top 10 gainers + losers
     setCondMin({}); setTrendMin({}); setSessionValue('trend.allOnly', true)
     setResetKey(k => k + 1)  // remount the tables so search / sort / checkboxes start fresh
   }
@@ -466,7 +467,7 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
     c.m5 = c[m5Side === 'bear' ? 'm5bear' : 'm5bull']
     c.vwap = c[vwId]
     return c
-  }, [data, dir, tfs, rsiMin, adxMin, universe, topMap, topN, topOnly, condMin, trendMinRaw, m5Side, vwId, unused, bankTrend, bankTop, m1Side, m1Top])
+  }, [data, dir, tfs, rsiMin, adxMin, universe, topMap, topN, topOnly, topCtx.momCat, condMin, trendMinRaw, m5Side, vwId, unused, bankTrend, bankTop, m1Side, m1Top])
   const [volList, setVolList] = useSessionState('vol.list', 'fo')
   const vol = usePoll(() => api('/api/volscan'), tab === 'vol' ? 60000 : 300000, [tab === 'vol'])
   const cp = usePoll(() => api('/api/candle-patterns'), tab === 'candle' ? 60000 : 300000, [tab === 'candle'])
@@ -482,7 +483,7 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
     <div className="toolbar"><SectorMulti sectors={live?.sectors || []} selected={selected} setSelected={setSelected} />
       {selected.length > 0 && <button className="btn sm clear-sectors" onClick={() => setSelected([])} title="Clear the sector filter (also clears the heatmap and ORB selection)">✕ Clear sectors ({selected.length})</button>}
       <button className="btn sm" onClick={clearAll} title="Reset every Intraday Scanner filter to its default (Bullish · 15 Min only · RSI 60 · ADX 25 · F&O · all sectors)">Clear filters</button>
-      {sharedTop && <TopFilter />}{tab === 'nse' && nseTab === 'volg' && <TopFilter value={volgTop} setValue={setVolgTop} />}{tab === 'nse' && nseTab === 'oic' && <TopFilter value={oicTop} setValue={setOicTop} />}{tab === 'bank' && <TopFilter value={bankTop} setValue={setBankTop} />}{tab === 'm1' && <TopFilter value={m1Top} setValue={setM1Top} />}{tab === 'watch' && <TopFilter value={watchTop} setValue={setWatchTop} />}</div>
+      {sharedTop && <TopFilter />}{tab === 'nse' && nseTab === 'volg' && <TopFilter value={volgTop} setValue={setVolgTop} />}{tab === 'nse' && nseTab === 'oic' && <TopFilter value={oicTop} setValue={setOicTop} />}{tab === 'bank' && <TopFilter value={bankTop} setValue={setBankTop} />}{tab === 'm1' && <TopFilter value={m1Top} setValue={setM1Top} />}{tab === 'watch' && <TopFilter value={watchTop} setValue={setWatchTop} />}{momTab && <MomFilter />}</div>
     <div className={'orb-switch learn-cats scan-tabs' + (unused ? ' many' : '')} role="tablist" aria-label="Scan">
       {TABS.map(([v, label]) => <button key={v} role="tab" aria-selected={tab === v} className={tab === v ? 'on' : ''} onClick={() => setTab(v)}>
         {label}{tabCounts[v] != null && <span className="count">{tabCounts[v]}</span>}</button>)}
@@ -1278,10 +1279,11 @@ function OiChange({ topN, live, selected, bias, head }) {
         <SortTh label={`OI (${d.prev_date})`} k="prev_oi" {...sp} num />
         <SortTh label="Chg in OI" k="chg_oi" {...sp} num />
         <SortTh label="% Chg in OI" k="pct_oi" {...sp} num />
+        <MomTh sp={sp} />
         <SortTh label="LTP" k="ltp" {...sp} num />
         <SortTh label="Prev close" k="prev" {...sp} num />
         <SortTh label="Chg %" k="pct" {...sp} num />
-          <VolTh sp={sp} />
+          <VolTh sp={sp} mom={false} />
       <Y52Th sp={sp} note=" · of the stock itself (its live price), not of the option or future in the row" /></tr></thead>
       <tbody>{shown.map((r, i) => <tr key={r.symbol + r.inst + r.expiry + r.strike + r.opt + i}>
         <td>{sec[r.symbol] ? <StockLink symbol={r.symbol} company={sec[r.symbol].company} className="strong" /> : <b>{r.symbol}</b>}</td>
@@ -1294,10 +1296,11 @@ function OiChange({ topN, live, selected, bias, head }) {
         <td className="num muted">{isNum(r.prev_oi) ? r.prev_oi.toLocaleString('en-IN') : '—'}</td>
         <td className={'num ' + (r.chg_oi > 0 ? 'up' : r.chg_oi < 0 ? 'down' : '')}>{isNum(r.chg_oi) ? (r.chg_oi > 0 ? '+' : '') + r.chg_oi.toLocaleString('en-IN') : '—'}</td>
         <td className={'num strong ' + (r.pct_oi > 0 ? 'up' : r.pct_oi < 0 ? 'down' : '')}>{sg(r.pct_oi)}</td>
+        <MomTd symbol={r.symbol} />
         <td className="num strong">{fmtNum(r.ltp)}</td>
         <td className="num muted">{fmtNum(r.prev)}</td>
         <td className={'num ' + (r.pct > 0 ? 'up' : r.pct < 0 ? 'down' : '')}>{sg(r.pct)}</td>
-          <VolTd symbol={r.symbol} />
+          <VolTd symbol={r.symbol} mom={false} />
       <Y52Td s={sec[r.symbol] || { symbol: r.symbol }} ltp={sec[r.symbol]?.ltp} /></tr>)}</tbody></table>
       {!shown.length && <Empty>No stock option or stock future in NSE's top 25 for this list right now (the rest are index contracts).</Empty>}</div>}
     <p className="muted small">Exactly NSE's Change in OI list, stock contracts only. Each row is one contract. Reading = what it says about the stock: ▲ up or ▼ down; Strong = new money coming in (OI rising), Weak = people leaving (OI falling). For a put the price is the premium, which rises when the stock falls, so puts read the other way round. Rise in OI = new positions opened; Slide in OI = positions closed. Not a buy/sell signal.</p>

@@ -21,14 +21,21 @@ export const TopMoversCtx = createContext({ map: {}, only: '', topOn: false, set
 
 // Scanner rows with the Top 10 / Top 20 filter applied; when it is on, ordered by rank (#1 first).
 export function useTopPass() {
-  const { map, only, topN = 10 } = useContext(TopMoversCtx)
+  const { map, only, topN = 10, momCat } = useContext(TopMoversCtx), mom = momPass(momCat)
   const inTop = r => map[r.symbol] && map[r.symbol][1] <= topN
-  if (only === 'both') return rows => rows.filter(inTop)  // either list, scan order kept
-  return rows => only ? rows.filter(r => inTop(r) && map[r.symbol][0] === only).sort((a, b) => map[a.symbol][1] - map[b.symbol][1]) : rows
+  if (only === 'both') return rows => mom(rows.filter(inTop))  // either list, scan order kept
+  return rows => mom(only ? rows.filter(r => inTop(r) && map[r.symbol][0] === only).sort((a, b) => map[a.symbol][1] - map[b.symbol][1]) : rows)
 }
-// Same filter for a tab that keeps its own switch (n = 0 off, 10 or 20).
+// Same filter for a tab that keeps its own switch (n = 0 off, 10 or 20). The momentum category is shared by all tabs.
 export function topRows(map, n) {
-  return rows => n ? rows.filter(r => map[r.symbol] && map[r.symbol][1] <= n) : rows
+  return rows => momPass(LIVE.momCat)(n ? rows.filter(r => map[r.symbol] && map[r.symbol][1] <= n) : rows)
+}
+// Momentum category picked in the filter bar ('' = all): keeps the rows whose score is in it
+export const momPass = cat => rows => cat ? rows.filter(r => momCatOf(LIVE.map[r.symbol]?.mom) === cat) : rows
+export function MomFilter() {
+  const { momCat = '', setMomCat } = useContext(TopMoversCtx)
+  return <label className="mom-filter" title={MOM_TIP}>Momentum<select value={momCat} onChange={e => setMomCat(e.target.value)} className={momCat ? 'on' : ''}>
+    <option value="">All</option>{MOM_CATS.map(([value, label, range]) => <option key={value} value={value}>{label} ({range})</option>)}</select></label>
 }
 
 // Two switches: Top 10 and Top 20 gainers + losers (one at a time; tap the ticked one to show all stocks).
@@ -276,13 +283,15 @@ export const VOL5_TIP = "Today's volume ÷ the 5-day average: 1× = normal, 1.5�
 // The live stock list, for sorting by the shared columns (main.jsx fills it on every price update)
 export const LIVE = { map: {} }
 // Momentum score 0-100 (backend/trend.py momentum_score): comes with every Vol vs 5D column unless mom={false}
-export const MOM_TIP = 'Momentum score, 0 to 100, from daily candles: price above its 9, 21 and 200-day averages (30), RSI (25), place in the 20-day range (20), 1-week move (15), MACD above its signal (10). 70+ = strong up, 30 or less = strong down, around 50 = no clear push. Only for the stocks the dashboard follows live. Not a buy or sell signal'
-export const momWord = v => v >= 70 ? 'Strong up' : v >= 55 ? 'Up' : v > 45 ? 'No clear push' : v > 30 ? 'Down' : 'Strong down'
+export const MOM_TIP = 'Momentum score, 0 to 100, from daily candles: price above its 9, 21 and 200-day averages (30), RSI (25), place in the 20-day range (20), 1-week move (15), MACD above its signal (10). Green = bullish (55 or more, bold from 70), red = bearish (45 or less, bold from 30), 46 to 54 = no clear push. Only for the stocks the dashboard follows live. Not a buy or sell signal'
+export const MOM_CATS = [['sbull', 'Strong bullish', '70 to 100'], ['bull', 'Bullish', '55 to 69'], ['flat', 'Neutral', '46 to 54'], ['bear', 'Bearish', '31 to 45'], ['sbear', 'Strong bearish', '0 to 30']]
+export const momCatOf = v => !isNum(v) ? null : v >= 70 ? 'sbull' : v >= 55 ? 'bull' : v > 45 ? 'flat' : v > 30 ? 'bear' : 'sbear'
+export const momWord = v => MOM_CATS.find(c => c[0] === momCatOf(v))?.[1]
 export const MomTh = ({ sp }) => <SortTh label="Momentum" k="~mom" {...sp} num title={MOM_TIP} />
-export function MomTd({ symbol }) {
+export function MomTd({ symbol, score }) {  // score: a list that brings its own (Recent IPOs)
   useContext(VolCtx)  // redraw with the live list
-  const v = LIVE.map[symbol]?.mom
-  return isNum(v) ? <td className={'num mom ' + (v >= 70 ? 'up strong' : v <= 30 ? 'down strong' : '')} title={momWord(v) + ': ' + v + ' out of 100'}>{v}</td> : <td className="num muted">—</td>
+  const v = score !== undefined ? score : LIVE.map[symbol]?.mom
+  return isNum(v) ? <td className={'num mom ' + (v >= 55 ? 'up' : v <= 45 ? 'down' : '') + (v >= 70 || v <= 30 ? ' strong' : '')} title={momWord(v) + ': ' + v + ' out of 100'}>{v}<small>{momWord(v)}</small></td> : <td className="num muted">—</td>
 }
 export function VolTh({ sp, mom = true }) {
   return <><SortTh label="Vol vs 5D" k="~vol" {...sp} num title={VOL5_TIP} />{mom && <MomTh sp={sp} />}</>
@@ -312,7 +321,7 @@ export function Y52Th({ note = '', sp }) {
 // Two facts for a stock drawer: ['52W High', '1,234 (−2.00%)'], ['52W Low', ...]
 export function useY52Facts(s) {
   const y = useY52(s?.symbol), ltp = s?.ltp
-  const mom = LIVE.map[s?.symbol]?.mom, m = isNum(mom) ? [['Momentum', <span title={MOM_TIP}>{mom}/100 <span className="muted">({momWord(mom)})</span></span>]] : []
+  const mom = LIVE.map[s?.symbol]?.mom, m = isNum(mom) ? [['Momentum', <span title={MOM_TIP}><span className={mom >= 55 ? 'up' : mom <= 45 ? 'down' : ''}>{mom}/100</span> <span className="muted">({momWord(mom)})</span></span>]] : []
   if (!y || !isNum(ltp)) return [['52W High', '…'], ['52W Low', '…'], ...m]
   const hi = Math.max(y[0], s.high || s.day_high || 0, ltp), lo = Math.min(y[1], ...[s.low || s.day_low, ltp].filter(v => v > 0))
   const ph = (ltp - hi) / hi * 100, pl = (ltp - lo) / lo * 100

@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react'
-import { CopyTv, Empty, IxTag, MomTd, MomTh, Pct, Seg, SortTh, StockLink } from './components.jsx'
+import React, { useContext, useMemo, useState } from 'react'
+import { CopyTv, Empty, IxTag, MomFilter, momPass, MomTd, MomTh, Pct, Seg, SortTh, StockLink, TopMoversCtx } from './components.jsx'
 import { api, fmtNum, fmtPct, fmtVol, heatClass, sortRows, tvStock, usePoll, useSessionState } from './lib.js'
 
 // Sector Heatmap > All Stocks tab: every company traded on NSE today (backend/all_stocks.py), as tiles or as a list.
@@ -15,6 +15,7 @@ export default function AllStocks({ live, onOpen, openSym, legend }) {
   const [view, setView] = useSessionState('hmall.view', 'all')
   const [sort, setSort] = useSessionState('hmall.sort2', { key: 'pct', dir: 'desc' })
   const [top, setTop] = useSessionState('hmall.top', 0)
+  const { momCat, setMomCat } = useContext(TopMoversCtx)
   const [search, setSearch] = useState('')
   const [limit, setLimit] = useState(PAGE)
   const d = res.data
@@ -30,12 +31,13 @@ export default function AllStocks({ live, onOpen, openSym, legend }) {
     const r = [...pool].sort((a, b) => b.pct - a.pct)
     pool = [...r.filter(s => s.pct > 0).slice(0, top), ...r.filter(s => s.pct < 0).slice(-top)]
   }
+  pool = momPass(momCat)(pool)
   const up = pool.filter(s => s.pct > 0).length, down = pool.filter(s => s.pct < 0).length
   const rows = sortRows(pool.filter(s => view === 'pos' ? s.pct > 0 : view === 'neg' ? s.pct < 0 : true), sort.key, sort.dir)
   const pick = Object.keys(SORTS).find(k => SORTS[k][0] === sort.key && SORTS[k][1] === sort.dir) || ''
   const th = { sort, setSort }
   const reset = f => v => { f(v); setLimit(PAGE) }
-  const filtered = fo || top || q || view !== 'all'
+  const filtered = fo || top || q || momCat || view !== 'all'
 
   return <>
     <div className="page-title"><h1>All Stocks</h1>
@@ -51,7 +53,8 @@ export default function AllStocks({ live, onOpen, openSym, legend }) {
       </select>
       {[10, 20].map(n => <button key={n} className={'top-toggle' + (top === n ? ' on' : '')} aria-pressed={top === n} onClick={() => reset(setTop)(top === n ? 0 : n)}
         title={`The ${n} stocks up the most and the ${n} down the most in this list`}><i>{top === n ? '✓' : ''}</i>Top {n} gainers + losers</button>)}
-      {filtered && <button className="btn sm" onClick={() => { setFo(false); setTop(0); setSearch(''); setView('all'); setLimit(PAGE) }}>Clear filters</button>}
+      <MomFilter />
+      {filtered && <button className="btn sm" onClick={() => { setFo(false); setMomCat(''); setTop(0); setSearch(''); setView('all'); setLimit(PAGE) }}>Clear filters</button>}
       {rows.length > 0 && <CopyTv symbols={rows.slice(0, limit).map(s => s.symbol)} />}
     </div>
     {!d ? <Empty>{res.error || 'Loading all stocks…'}</Empty> : !rows.length ? <Empty>No stock matches these filters.</Empty>

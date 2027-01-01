@@ -35,6 +35,8 @@ _KIND = {"EQUITY": "EQ"}
 # Listing-day open/close per symbol, from NSE bhavcopies; cached on disk because
 # past days never change (one ~200 KB download per listing date otherwise).
 LISTING_CACHE = DB_PATH.parent / "ipo_listing_prices.json"
+# Daily candles of the recent listings (same NSE files), for their momentum score: {day: {symbol: [open, high, low, close, volume]}}
+DAILY_CACHE = DB_PATH.parent / "ipo_daily.json"
 # NSE drops an issue from "upcoming" when bidding ends and adds it to "past" only once it lists, so
 # for ~3 days it is in neither. Remember every issue seen as upcoming and keep it as "Closed" until it lists.
 SEEN_CACHE = DB_PATH.parent / "ipo_seen_upcoming.json"
@@ -71,6 +73,11 @@ class IpoData:
             self.listing = json.loads(LISTING_CACHE.read_text())  # "YYYY-MM-DD" -> {symbol: [open, close]}
         except (OSError, ValueError):
             self.listing = {}
+        try:
+            self.daily = json.loads(DAILY_CACHE.read_text())
+        except (OSError, ValueError):
+            self.daily = {}
+        self.retry = {}  # day -> when to ask for its file again
 
     # ---- feeds ----------------------------------------------------------------------
 
@@ -178,19 +185,73 @@ class IpoData:
             # during the session use the last traded price.
             ltp = _num(md.get("closePrice")) or _num((m.get("orderBook") or {}).get("lastPrice"))
             if md.get("symbol") and ltp:
-                return {"ltp": ltp, "pct_day": _num(md.get("pChange")), "at": time.time()}
+                return {"ltp": ltp, "pct_day": _num(md.get("pChange")), "ohl": [_num(md.get(k)) for k in ("open", "dayHigh", "dayLow")], "at": time.time()}
         return None
 
-    def _listing_prices(self, day):
-        """{symbol: [open, close]} on `day` for equity / SME series, from NSE's bhavcopy."""
+    def _bhavcopy(self, day):
+        """{symbol: [open, high, low, close, volume]} on `day` for equity / SME series, from NSE's bhavcopy."""
         url = f"https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_{day.replace('-', '')}_F_0000.csv.zip"
         content = sources.nse.get(url, timeout=30, raw=True)
         out = {}
         with zipfile.ZipFile(io.BytesIO(content)) as z, z.open(z.namelist()[0]) as fh:
             for r in csv.DictReader(io.TextIOWrapper(fh, encoding="utf-8")):
                 if r.get("SctySrs") in ("EQ", "BE", "SM", "ST"):
-                    out[r["TckrSymb"]] = [_num(r.get("OpnPric")), _num(r.get("ClsPric"))]
+                    out[r["TckrSymb"]] = [_num(r.get(k)) for k in ("OpnPric", "HghPric", "LwPric", "ClsPric", "TtlTradgVol")]
         return out
+
+    def _listing_prices(self, day):
+        return {s: [v[0], v[3]] for s, v in self._bhavcopy(day).items()}
+
+    def _days(self):
+        """Weekdays from the oldest recent listing to yesterday."""
+        past = self._get_past()
+        d, end = date.fromisoformat(min(r["listing_date"] for r in past)) if past else date.today(), date.today()
+        out = []
+        while d < end:
+            if d.weekday() < 5:
+                out.append(d.isoformat())
+            d += timedelta(days=1)
+        return out
+
+    def _fill_daily(self, most=15):
+        """Daily candles of the recent listings, a few days' files per pass so the live prices are not held up."""
+        past, days, got = self._get_past(), self._days(), 0
+        for day in days:
+            if got >= most:
+                break
+            wanted = {r["symbol"] for r in past if r["listing_date"] <= day}
+            if wanted <= set(self.daily.get(day) or ()) or time.time() < self.retry.get(day, 0):
+                continue
+            got += 1
+            try:
+                rows = self._bhavcopy(day)
+            except sources.SourceError as e:
+                if "404" not in str(e) or day >= (date.today() - timedelta(days=3)).isoformat():
+                    self.retry[day] = time.time() + 1800
+                    continue
+                rows = {}  # market holiday: no file
+            with self.lock:
+                self.daily[day] = {s: rows.get(s) for s in wanted}  # None = not traded that day
+        if got:
+            with self.lock:
+                self.daily = {d: self.daily[d] for d in sorted(self.daily) if d in set(days)}
+                text = json.dumps(self.daily)
+            try:
+                DAILY_CACHE.write_text(text)
+            except OSError:
+                pass
+
+    def _momentum(self, sym, listed, days, now):
+        """Momentum score (trend.py) of a recent listing; None under 25 trading days or while its candles are still loading."""
+        from trend import daily_metrics, momentum_score
+        if any(sym not in (self.daily.get(d) or ()) for d in days if listed <= d and d not in self.retry):
+            return None
+        bars = [dict(zip("ohlcv", b), d=d) for d in days if d >= listed and (b := (self.daily.get(d) or {}).get(sym)) and None not in b]
+        ltp, (o, h, l) = now.get("ltp"), now.get("ohl") or (None, None, None)
+        today = date.today()
+        if bars and ltp and today.weekday() < 5 and o and h and l and datetime.now(IST).hour >= 9:
+            bars.append({"d": today.isoformat(), "o": o, "h": max(h, ltp), "l": min(l, ltp), "c": ltp, "v": 0})
+        return momentum_score(daily_metrics(bars))
 
     def _fill_listing_prices(self):
         changed = False
@@ -232,6 +293,10 @@ class IpoData:
                             self.prices[r["symbol"]] = q
             except Exception:
                 pass
+            try:
+                self._fill_daily()
+            except Exception:
+                pass
             time.sleep(30)
 
     def ensure_started(self):
@@ -245,7 +310,7 @@ class IpoData:
         self.ensure_started()
         gmp = _gmp()
         upcoming = [r | {"gmp": _gmp_for(gmp, r.get("company"))} for r in self._get_upcoming()]
-        recent = []
+        recent, days = [], self._days()
         with self.lock:
             for r in self._get_past():
                 p = self.prices.get(r["symbol"]) or {}
@@ -253,7 +318,7 @@ class IpoData:
                 lp = (self.listing.get(r["listing_date"]) or {}).get(r["symbol"]) or [None, None]
                 listing_price = lp[0]  # None until that day's bhavcopy is fetched
                 recent.append({k: v for k, v in r.items() if k != "kind"} | {
-                    "ltp": ltp, "pct_day": p.get("pct_day"),
+                    "ltp": ltp, "pct_day": p.get("pct_day"), "mom": self._momentum(r["symbol"], r["listing_date"], days, p),
                     "listing_price": listing_price, "listing_close": lp[1],
                     "listing_gain": round((listing_price - ip) / ip * 100, 2) if listing_price and ip else None,
                     "pct_since_listing": round((ltp - listing_price) / listing_price * 100, 2) if ltp and listing_price else None,

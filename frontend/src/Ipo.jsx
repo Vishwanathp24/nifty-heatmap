@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { CopyTv, Drawer, Empty, Seg, SortTh, StockLink, VolTd, VolTh } from './components.jsx'
+import React, { useContext, useCallback, useEffect, useMemo, useState } from 'react'
+import { CopyTv, Drawer, Empty, Seg, momCatOf, MomFilter, MomTd, MomTh, SortTh, StockLink, TopMoversCtx, VolTd, VolTh } from './components.jsx'
 import { PageNote } from './guides.jsx'
 import { api, fmtNum, fmtVol, isNum, istTime, sortRows, usePoll, useSessionState } from './lib.js'
 
@@ -210,11 +210,12 @@ function Upcoming({ rows, board, gmpSrc, gmpAt }) {
 
 function Recent({ rows, board, below, search }) {
   const [sort, setSort] = useState({ key: 'listing_date', dir: 'desc' })
-  const q = search.trim().toUpperCase()
+  const q = search.trim().toUpperCase(), { momCat } = useContext(TopMoversCtx)
   const shown = sortRows(rows.map(r => ({ ...r, days: daysSince(r.listing_date) })).filter(r =>
+    (!momCat || momCatOf(r.mom) === momCat) &&
     (board === 'all' || (board === 'sme') === (r.board === 'NSE SME')) &&
     (!below || (isNum(r.pct_vs_issue) && r.pct_vs_issue < 0)) &&
-    (!q || r.symbol.includes(q) || (r.company || '').toUpperCase().includes(q))), sort.key, sort.dir)
+    (!q || r.symbol.includes(q) || (r.company || '').toUpperCase().includes(q))), sort.key, sort.dir, { '~mom': r => r.mom })
   const sp = { sort, setSort }
   return <><div className="chip-copy"><CopyTv symbols={shown.map(r => r.symbol)} /></div><div className="tbl-wrap panel">
     <table className="tbl">
@@ -226,7 +227,7 @@ function Recent({ rows, board, below, search }) {
         <SortTh label="Listing Price" k="listing_price" {...sp} num title="Opening price on the listing day (NSE bhavcopy)" />
         <SortTh label="Listing Gain" k="listing_gain" {...sp} num title="Listing price vs issue price" />
         <SortTh label="Current Price" k="ltp" {...sp} num />
-        <VolTh sp={sp} mom={false} />
+        <VolTh sp={sp} mom={false} /><MomTh sp={sp} />
         <SortTh label="% Since Listing" k="pct_since_listing" {...sp} num title="Current price vs listing price" />
         <SortTh label="% vs Issue Price" k="pct_vs_issue" {...sp} num />
         <SortTh label="Since Listing" k="days" {...sp} num defaultDir="asc" title="Calendar days since the listing date" />
@@ -239,7 +240,7 @@ function Recent({ rows, board, below, search }) {
         <td className="num">{isNum(r.listing_price) ? '₹' + fmtNum(r.listing_price) : <span className="muted">—</span>}</td>
         <td className="num">{chg(r.listing_gain)}</td>
         <td className="num">{isNum(r.ltp) ? '₹' + fmtNum(r.ltp) : <span className="muted">loading…</span>}</td>
-        <VolTd symbol={r.symbol} mom={false} />
+        <VolTd symbol={r.symbol} mom={false} /><MomTd score={r.mom ?? null} />
         <td className="num strong">{chg(r.pct_since_listing)}</td>
         <td className="num strong">{chg(r.pct_vs_issue)}</td>
         <td className="num">{r.days == null ? 'N/A' : `${r.days} ${r.days === 1 ? 'day' : 'days'}`}</td>
@@ -327,7 +328,7 @@ export default function Ipo({ ipo }) {
     </div>
     <div className="toolbar">
       <Seg value={board} onChange={setBoard} options={[{ value: 'all', label: 'All' }, { value: 'main', label: 'Mainboard' }, { value: 'sme', label: 'NSE SME' }]} />
-      {view === 'recent' && <>
+      {view === 'recent' && <><MomFilter />
         <input className="search" placeholder="Search company / symbol" value={search} onChange={e => setSearch(e.target.value)} />
         <label className="check-label"><input type="checkbox" checked={below} onChange={e => setBelow(e.target.checked)} />Below IPO price</label>
         {data && data.prices_loaded < data.recent.length && <span className="muted small">loading current prices {data.prices_loaded}/{data.recent.length}…</span>}

@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './styles.css'
 import favicon from './icons/favicon-64.png'
 import { api, istDate, istTime, nseTs, setSessionValue, useClock, usePersistentState, useSessionState, usePoll } from './lib.js'
-import { IndexCtx, LIVE, StockChartCtx, TopMoversCtx, VolCtx } from './components.jsx'
+import { IndexCtx, LIVE, StockChartCtx, TopMoversCtx, topRows, VolCtx } from './components.jsx'
 import Overview from './Overview.jsx'
 import Scanner, { DEFAULT_FILTERS, filterRows } from './Scanner.jsx'
 import { MiniCards } from './Pcr.jsx'
@@ -428,19 +428,21 @@ function App() {
   // Scanners (Basic and Advanced): one on/off button for Top 20 gainers + losers, on by default; tap off to see all stocks
   const [topOn, setTopOn] = useSessionState('top20.on', true)
   const [topN, setTopN] = useSessionState('top.n', 10)  // Top 10 or Top 20 gainers + losers
+  const [momCat, setMomCat] = useSessionState('mom.cat', '')  // Momentum category, shared by all tabs ('' = all)
+  LIVE.momCat = momCat
   const topMovers = useMemo(() => {
     const fo = (live.data?.stocks || []).filter(s => s.fo && Number.isFinite(s.pct_prev)).sort((a, b) => b.pct_prev - a.pct_prev)
     const n = Math.min(20, Math.floor(fo.length / 2)), out = {}
     fo.slice(0, n).forEach((s, i) => { if (s.pct_prev > 0) out[s.symbol] = ['up', i + 1] })
     fo.slice(-n).reverse().forEach((s, i) => { if (s.pct_prev < 0) out[s.symbol] = ['down', i + 1] })
-    return { map: out, only: topOn ? 'both' : '', topOn, setTopOn, topN, setTopN }
-  }, [live.data?.stocks, topOn, topN])
+    return { map: out, only: topOn ? 'both' : '', topOn, setTopOn, topN, setTopN, momCat, setMomCat }
+  }, [live.data?.stocks, topOn, topN, momCat])
   // Nifty 50 / Nifty 100 members, for the highlighted rows (rebuilt only when NSE's lists change)
   const ixKey = (live.data?.stocks || []).filter(s => s.n50 || s.n100).map(s => s.symbol + ':' + (s.n50 ? 50 : 100)).sort().join(',')
   const ixMap = useMemo(() => Object.fromEntries(ixKey ? ixKey.split(',').map(x => { const [s, n] = x.split(':'); return [s, +n] }) : []), [ixKey])
   useMemo(() => { LIVE.map = Object.fromEntries((live.data?.stocks || []).map(s => [s.symbol, s])) }, [live.data?.stocks])
   const volMap = useMemo(() => Object.fromEntries((live.data?.stocks || []).map(s => [s.symbol, s.vol_ratio])), [live.data?.stocks])  // Vol vs 5D column
-  const topCut = rows => topOn ? rows.filter(r => topMovers.map[r.symbol]?.[1] <= topN) : rows  // tab counts match the list shown
+  const topCut = topRows(topMovers.map, topOn ? topN : 0)  // tab counts match the list shown
   const toggleSector = useCallback(sym => setSelected(s => s.includes(sym) ? s.filter(x => x !== sym) : [...s, sym]), [setSelected])
   const orbCount = orb.data?.rows ? topCut(filterRows(orb.data.rows, orbFilters, selected, orb.data)).length : null
   const orb15Count = orb15.data?.rows ? topCut(filterRows(orb15.data.rows, orbFilters15, selected, orb15.data)).length : null

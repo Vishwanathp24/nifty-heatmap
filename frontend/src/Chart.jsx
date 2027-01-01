@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { findSignals, SIG, SIGNALS } from './chartpat.js'
 import { Empty, Seg } from './components.jsx'
 import { api, isNum, istTime, usePersistentState, usePoll, useSessionState } from './lib.js'
 import OptionTools, { BIAS_VIEW, BUYER, FIT, NONE, VIEWS, legPrice, refStrikes, setMoney } from './OptionTools.jsx'
@@ -43,6 +44,29 @@ function emaSeries(cs, n) {
   for (let i = n; i < cs.length; i++) { e = cs[i].c * 2 / (n + 1) + e * (1 - 2 / (n + 1)); out[i] = e }
   return out
 }
+// RSI (Wilder, same as the indicator table) at every candle; null until n moves exist.
+export function rsiSeries(cs, n = 14) {
+  const out = new Array(cs.length).fill(null)
+  let g = 0, l = 0
+  for (let i = 1; i < cs.length; i++) {
+    const d = cs[i].c - cs[i - 1].c, up = Math.max(d, 0), dn = Math.max(-d, 0)
+    if (i <= n) { g += up / n; l += dn / n } else { g = (g * (n - 1) + up) / n; l = (l * (n - 1) + dn) / n }
+    if (i >= n) out[i] = g + l === 0 ? 50 : 100 * g / (g + l)
+  }
+  return out
+}
+// Candles where line a goes from one side of line b to the other: [{i, up}]
+export function crossings(a, b) {
+  const out = []
+  let side = 0
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] == null || b[i] == null || a[i] === b[i]) continue
+    const s = a[i] > b[i] ? 1 : -1
+    if (side && s !== side) out.push({ i, up: s > 0 })
+    side = s
+  }
+  return out
+}
 const IST = { timeZone: 'Asia/Kolkata', hour12: false }
 const pctEl = v => isNum(v) ? <span className={v > 0 ? 'up' : v < 0 ? 'down' : ''}>{v > 0 ? '+' : ''}{v.toFixed(2)}%</span> : '—'
 const fix = s => s.replace('Sept', 'Sep')
@@ -51,6 +75,29 @@ const istHm = t => new Date(t).toLocaleTimeString('en-GB', { ...IST, hour: '2-di
 const istMon = t => fix(new Date(t).toLocaleDateString('en-GB', { ...IST, month: 'short', year: 'numeric' }))
 const istYear = t => new Date(t).toLocaleDateString('en-GB', { ...IST, year: 'numeric' })
 const istFull = t => fix(new Date(t).toLocaleDateString('en-GB', { ...IST, day: '2-digit', month: 'short', year: 'numeric' }))
+
+// The 20 chart signals under the chart: every one with how often it was found, and the newest ones. Click a name to show only
+// that one, click a found signal to move the chart to it.
+const MARK = { bull: '▲', bear: '▼', flat: '◆' }
+const sigState = (s, len) => s.state === 'forming' ? 'forming: not confirmed yet' : s.state === 'now' ? 'now' : s.i === len - 1 ? 'on the latest candle: can still change' : ''
+function SignalPanel({ sig, only, setOnly, onJump, candles, fmt, fmtT }) {
+  const all = [...sig.shapes, ...sig.candles], count = {}
+  all.forEach(s => { count[s.k] = (count[s.k] || 0) + 1 })
+  const list = all.filter(s => only ? s.k === only : !['dj', 'st'].includes(s.k)).sort((a, b) => (b.state === 'now') - (a.state === 'now') || b.i - a.i).slice(0, 10)
+  return <div className="lc-sigs">
+    <div className="lc-sig-groups">{['Trend & levels', 'Reversal shapes', 'Continuation shapes', 'Candles'].map(g => <div key={g}><h4>{g}</h4>
+      {SIGNALS.filter(x => x[4] === g).map(([k, tag, name, side, , tip]) => <button key={k} className={'lc-sg ' + side + (only === k ? ' on' : '') + (count[k] ? '' : ' none')} aria-pressed={only === k} disabled={!count[k] && only !== k}
+        onClick={() => setOnly(only === k ? null : k)} title={tip + (count[k] ? '. Click to show only this one' : '. None on this chart')}>
+        <i>{MARK[side]}</i>{name}{tag && <small>{tag}</small>}<b>{count[k] || 0}</b></button>)}</div>)}</div>
+    <div className="lc-sig-list"><h4>{only ? SIG[only].name : 'Newest signals'} {only && <button className="btn sm" onClick={() => setOnly(null)}>Show all</button>}</h4>
+      {list.map(s => { const m = SIG[s.k], note = sigState(s, candles.length)
+        return <button key={s.k + s.i + s.from} className="lc-sr" onClick={() => onJump(s)} title={m.tip + '. Click to see it on the chart'}>
+          <b className={m.side === 'bull' ? 'up' : m.side === 'bear' ? 'down' : 'muted'}>{MARK[m.side]} {m.name}</b>
+          <span className="muted">{s.price ? `${fmt(s.price)} · ${s.touches} touches` : s.state === 'now' ? 'now' : fmtT(candles[s.i].t) + (note ? ' · ' + note : '')}</span></button> })}
+      {!list.length && <p className="muted small">No signal found on the candles loaded.</p>}</div>
+    <p className="muted small">Found by fixed rules on the candles loaded here. These are shapes, not buy or sell signals, and they often fail: check the trend, volume and levels yourself.</p>
+  </div>
+}
 
 export function CandleChart({ candles, tf, fmt, onNeedOlder, loadingOlder, height, y52 }) {
   const box = useRef(null)
@@ -102,6 +149,16 @@ export function CandleChart({ candles, tf, fmt, onNeedOlder, loadingOlder, heigh
     days.forEach((day, j) => { if (j && days[j - 1].full) m[day.d] = fibPivots(days[j - 1]) })
     return m
   }, [candles, tf, pivOn])
+  const [rsiOn, setRsiOn] = usePersistentState('lc.rsi', true)  // RSI panel under the candles
+  const rsiAll = useMemo(() => rsiOn ? rsiSeries(candles) : null, [candles, rsiOn])
+  // Crossover = the fastest and the slowest EMA ticked above the chart
+  const pair = emaCfg.map((e, k) => ({ ...e, k })).filter(e => emas[e.k]).sort((a, b) => a.p - b.p), fast = pair[0], slow = pair[pair.length - 1]
+  const canCross = !!fast && fast.p !== slow.p
+  const crosses = useMemo(() => rsiOn && canCross ? crossings(emas[fast.k], emas[slow.k]) : [], [emas, rsiOn])
+  const RP = rsiOn ? 130 : 0
+  const [patOn, setPatOn] = usePersistentState('lc.signals', true)  // the 20 chart signals (chartpat.js)
+  const [only, setOnly] = useState(null)                           // show just this one
+  const sig = useMemo(() => patOn ? findSignals(candles) : null, [candles, patOn])
   useEffect(() => { if (len - o - n < 20 && onNeedOlder) onNeedOlder() }, [o, n, len])
   const zoom = useRef({ n, len })
   zoom.current = { n, len }
@@ -197,6 +254,10 @@ export function CandleChart({ candles, tf, fmt, onNeedOlder, loadingOlder, heigh
         <input type="checkbox" checked={stOn} onChange={e => setStOn(e.target.checked)} aria-label="Show Supertrend" />Supertrend</label>
       {y52 && <label className={'lc-ema-opt lc-52-opt' + (y52On ? '' : ' off')} title="52-week high (green) and low (red) lines; when a level is off the price view, an arrow at the top / bottom shows how far away it is">
         <input type="checkbox" checked={y52On} onChange={e => setY52On(e.target.checked)} aria-label="Show 52-week high and low" />52W H / L</label>}
+      <label className={'lc-ema-opt lc-rsi-opt' + (rsiOn ? '' : ' off')} title="RSI 14 under the candles. A green or red band marks where the fastest ticked EMA crosses the slowest one">
+        <input type="checkbox" checked={rsiOn} onChange={e => setRsiOn(e.target.checked)} aria-label="Show RSI" />RSI</label>
+      <label className={'lc-ema-opt lc-pat-opt' + (patOn ? '' : ' off')} title="Marks the 20 classic chart signals: trend, support and resistance, tops and bottoms, flags, triangles and candles">
+        <input type="checkbox" checked={patOn} onChange={e => setPatOn(e.target.checked)} aria-label="Show chart signals" />Chart signals</label>
       {emaCfg.some((e, k) => e.p !== EMA_DEFAULT[k].p || !e.on) && <button className="btn sm" onClick={() => setEmaCfg(EMA_DEFAULT)} title="Back to EMA 5, 9 and 15, all on">Reset</button>}
     </div>
     <div className="lc-ohlc small">{h && <><b>{fmtT(h.t)}</b> O {fmt(h.o)} · H {fmt(h.h)} · L {fmt(h.l)} · C <b className={h.c >= h.o ? 'up' : 'down'}>{fmt(h.c)}</b> {pctEl(chg)} · Vol {h.v.toLocaleString('en-US', { maximumFractionDigits: 2 })}
@@ -207,7 +268,7 @@ export function CandleChart({ candles, tf, fmt, onNeedOlder, loadingOlder, heigh
         <button className="btn sm" onClick={() => zoomY(1.25)} title="Squeeze the price scale (candles shorter)" aria-label="Zoom price out">−</button>
         <button className="btn sm" onClick={() => zoomY(0.8)} title="Stretch the price scale (candles taller)" aria-label="Zoom price in">+</button>
         {(o > 0 || span || yz !== 1 || yp !== 0) && <button className="btn sm" onClick={() => { setOff(0); setSpan(null); setYz(1); setYp(0) }} title="Back to the latest candles and the automatic price scale">Latest ⟶</button>}</span></div>
-    <svg width={w} height={H} className={'lc' + (drag.current ? ' dragging' : '')} onPointerDown={down} onPointerMove={move}
+    <svg width={w} height={H + RP} className={'lc' + (drag.current ? ' dragging' : '') + (sig && only ? ' lc-focus' : '')} onPointerDown={down} onPointerMove={move}
       onPointerUp={() => { drag.current = null }} onPointerLeave={() => { if (!drag.current) setHover(null) }}
       onDoubleClick={() => { setOff(0); setSpan(null); setYz(1); setYp(0) }}>
       <rect x={w - R} y={T} width={R} height={H - VOL - T - B} className="lc-yaxis"><title>Drag up / down or scroll here to stretch or squeeze the price scale · double-click the chart to reset</title></rect>
@@ -248,6 +309,21 @@ export function CandleChart({ candles, tf, fmt, onNeedOlder, loadingOlder, heigh
               <text x={x(i)} y={buy ? yy + 21 : yy - 13} textAnchor="middle">{buy ? 'Buy' : 'Sell'}</text></g> })}</>
       })()}
       {ev.map((e, k) => e && <polyline key={'ema' + k} className={'lc-ema s' + k} points={e.map((v, i) => v == null ? '' : `${x(i)},${y(v)}`).filter(Boolean).join(' ')} />)}
+      {sig && (() => {  // shapes: lines and a name; candles: a small tag above or below (a dot for doji and spinning top)
+        const s0 = len - o - n, X = i => x(i - s0), show = s => s.i >= s0 && s.from < s0 + n && (!only || s.k === only)
+        const pts = l => l.map(q => `${X(q.i)},${y(q.p)}`).join(' ')
+        return <>{sig.shapes.filter(show).map(s => { const m = SIG[s.k], lab = s.label, top = lab.p >= s.lines[0][0].p || s.k === 'res'
+          const lx = Math.max(L + 4, Math.min(w - R - 4, X(lab.i))), end = lx > w - R - 110, name = m.name + (s.touches ? ` · ${s.touches} touches` : s.state === 'forming' ? ' (forming)' : '')
+          return <g key={s.k + s.i + s.from} className={'lc-shape ' + m.side + (s.state === 'forming' ? ' forming' : '')}><title>{m.name}: {m.tip}{s.state === 'forming' ? '. Not confirmed yet' : ''}</title>
+            {s.lines.map((l, j) => <polyline key={j} points={pts(l)} className={s.dash === j || s.k === 'sup' || s.k === 'res' ? 'dash' : ''} />)}
+            {s.state === 'done' && cs[s.i - s0] && <circle cx={X(s.i)} cy={y(cs[s.i - s0].c)} r="4" />}
+            <text x={lx} y={y(lab.p) + (top ? -7 : 15)} textAnchor={end ? 'end' : lx < L + 60 ? 'start' : 'middle'}>{name}</text></g> })}
+          {sig.candles.filter(s => show(s) && s.i < s0 + n).map(s => { const m = SIG[s.k], c = cs[s.i - s0], below = m.side === 'bull', yy = below ? y(Math.min(...cs.slice(Math.max(0, s.from - s0), s.i - s0 + 1).map(b => b.l))) + 6 : y(Math.max(...cs.slice(Math.max(0, s.from - s0), s.i - s0 + 1).map(b => b.h))) - 6
+            const tip = <title>{m.name}: {m.tip} · {fmtT(c.t)}{s.i === len - 1 ? ' · latest candle, can still change' : ''}</title>
+            if (m.side === 'flat') return <circle key={s.k + s.i} className={'lc-dot ' + s.k} cx={X(s.i)} cy={yy} r={only ? 3.5 : 2}>{tip}</circle>
+            const text = only || cw >= 26 ? m.name : m.tag, tw = text.length * 6 + 8, mx = X((s.i + s.from) / 2)
+            return <g key={s.k + s.i} className={'lc-cs ' + m.side}>{tip}<rect x={mx - tw / 2} y={below ? yy : yy - 14} width={tw} height="14" rx="3" /><text x={mx} y={below ? yy + 10.5 : yy - 3.5} textAnchor="middle">{text}</text></g> })}</>
+      })()}
       </g>
       {y52 && y52On && last && [[y52[0], 'hi', '52W high'], [y52[1], 'lo', '52W low']].filter(([v]) => isNum(v)).map(([v, k, name]) => {
         const away = (v - last.c) / last.c * 100, tip = `${name} ${fmt(v)} · ${away > 0 ? '+' : ''}${away.toFixed(2)}% from the last price`
@@ -258,10 +334,26 @@ export function CandleChart({ candles, tf, fmt, onNeedOlder, loadingOlder, heigh
           <text x={L + 4} y={top ? T + 12 : H - VOL - B - 6}>{top ? '↑' : '↓'} {name} {fmt(v)} ({away > 0 ? '+' : ''}{away.toFixed(1)}%)</text></g>
       })}
       {hover != null && <line x1={x(hover)} x2={x(hover)} y1={T} y2={H - B} className="lc-cross" />}
+      {rsiAll && (() => {  // RSI panel: same candles, zoom and crosshair as the chart above
+        const s0 = len - o - n, top = H + 20, bot = H + RP - 6, ry = v => bot - v / 100 * (bot - top), rv = rsiAll.slice(s0, s0 + n), at = hover ?? cs.length - 1, v = rv[at], bw = Math.max(6, Math.min(16, cw))
+        return <g className="lc-rsi">
+          <line x1={0} x2={w} y1={H} y2={H} className="edge" />
+          <rect x={L} y={ry(70)} width={w - R - L} height={ry(30) - ry(70)} className="zone" />
+          {[70, 50, 30].map(k => <g key={k}><line x1={L} x2={w - R} y1={ry(k)} y2={ry(k)} className={k === 50 ? 'mid' : 'lim'} /><text x={w - R + 6} y={ry(k) + 4} className="lc-ax">{k}</text></g>)}
+          {crosses.filter(c => c.i >= s0 && c.i < s0 + n).map(c => { const X = x(c.i - s0), r = rsiAll[c.i]
+            return <g key={candles[c.i].t} className={'x ' + (c.up ? 'up' : 'down')}><title>{`EMA ${fast.p} crossed ${c.up ? 'above' : 'below'} EMA ${slow.p} · ${fmtT(candles[c.i].t)}${r == null ? '' : ' · RSI ' + r.toFixed(1)}${c.i === len - 1 ? ' · latest candle, can still change' : ''}`}</title>
+              <rect x={X - bw / 2} y={H + 1} width={bw} height={RP - 1} />{r != null && <><line x1={X} x2={X} y1={ry(r) - 16} y2={ry(r) + 16} /><circle cx={X} cy={ry(r)} r="4.5" /></>}</g> })}
+          <polyline points={rv.map((r, i) => r == null ? '' : `${x(i)},${ry(r)}`).filter(Boolean).join(' ')} />
+          {hover != null && <line x1={x(hover)} x2={x(hover)} y1={H} y2={H + RP} className="lc-cross" />}
+          <text x={L + 2} y={H + 14} className="name">RSI 14 <tspan className="val">{v == null ? '—' : v.toFixed(1)}</tspan><tspan className="key">{canCross ? `  ·  bands: EMA ${fast.p} × ${slow.p} crossover` : '  ·  tick two EMAs to mark crossovers'}</tspan></text>
+        </g>
+      })()}
       {last && last.c <= yMax && last.c >= yMin && <g><line x1={L} x2={w - R} y1={y(last.c)} y2={y(last.c)} className={'lc-last ' + (last.c >= last.o ? 'up' : 'down')} />
         <rect x={w - R + 2} y={y(last.c) - 9} width={R - 4} height={18} rx="3" className={'lc-tag ' + (last.c >= last.o ? 'up' : 'down')} />
         <text x={w - R + 6} y={y(last.c) + 4} className="lc-tag-t">{fmt(last.c)}</text></g>}
     </svg>
+    {sig && <SignalPanel sig={sig} only={only} setOnly={setOnly} candles={candles} fmt={fmt} fmtT={fmtT}
+      onJump={s => { const size = Math.max(n, Math.min(len, s.i - (s.state === 'now' ? s.i : s.from) + 30)); setSpan(size); setOff(Math.max(0, Math.min(len - size, len - Math.round((s.i + (s.state === 'now' ? s.i : s.from)) / 2 + size / 2)))); setYz(1); setYp(0) }} />}
   </div>
 }
 

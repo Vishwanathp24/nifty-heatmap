@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { CopyTv, Drawer, Empty, MomTd, MomTh, Pct, Seg, SortTh, StockLink, TopFilter, TopTag, useTopPass, useY52Facts, NEAR52_OPTS, near52, orb52 } from './components.jsx'
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { CopyTv, Drawer, Empty, MomFilter, MomTd, MomTh, Pct, Seg, SortTh, StockLink, TopFilter, TopMoversCtx, TopTag, useTopPass, useY52Facts, NEAR52_OPTS, near52, orb52 } from './components.jsx'
 import { PageNote } from './guides.jsx'
 import { api, fmtNum, fmtPct, fmtPrice, fmtRatio, fmtVol, heatClass, hhmmTo12, isNum, sessionLabel, sortRows, tone, tvStock, useSessionState } from './lib.js'
 
@@ -7,7 +7,7 @@ import { api, fmtNum, fmtPct, fmtPrice, fmtRatio, fmtVol, heatClass, hhmmTo12, i
 // beyond the range. Relax either filter to see every stock that broke today.
 export const DEFAULT_FILTERS = {
   vol: 1, volBasis: 'now', breakTime: 'any', from: '09:30', to: '15:30', maxDist: 'any',
-  chgMin: '', chgMax: '', priceMin: '', priceMax: '', mcap: 'any', universe: 'fo', holdingOnly: true, search: '',
+  mcap: 'any', universe: 'fo', holdingOnly: true, search: '',
 }
 const DEFAULT_SORT = { key: 'break_min', dir: 'desc' }
 const num = v => v === '' || v == null ? null : Number(v)
@@ -22,7 +22,6 @@ const MCAP = { large: [50000, Infinity], mid: [10000, 50000], small: [0, 10000] 
 export function filterRows(rows, f, selected) {
   const filters = { ...DEFAULT_FILTERS, ...f }
   const volOn = filters.vol !== 'all' && volumeAvailable(rows, filters.volBasis)
-  const chgMin = num(filters.chgMin), chgMax = num(filters.chgMax), pMin = num(filters.priceMin), pMax = num(filters.priceMax)
   const q = filters.search.trim().toUpperCase()
   return rows.filter(r => {
     if (selected.length && !r.sectors.some(s => selected.includes(s))) return false
@@ -30,10 +29,6 @@ export function filterRows(rows, f, selected) {
     if (filters.breakTime === 'custom') { if (r.break_time < filters.from || r.break_time > filters.to) return false }
     else if (filters.breakTime !== 'any' && !(r.age_min <= Number(filters.breakTime))) return false
     if (filters.maxDist !== 'any' && !(r.distance_pct < filters.maxDist)) return false
-    if (chgMin != null && !(r.pct_prev >= chgMin)) return false
-    if (chgMax != null && !(r.pct_prev <= chgMax)) return false
-    if (pMin != null && !(r.ltp >= pMin)) return false
-    if (pMax != null && !(r.ltp <= pMax)) return false
     if (filters.mcap !== 'any') { const [a, b] = MCAP[filters.mcap]; if (!(r.ffmc_cr >= a && r.ffmc_cr < b)) return false }
     if (filters.universe !== 'all' && !r[filters.universe]) return false
     if (filters.holdingOnly && !r.holding) return false
@@ -93,18 +88,13 @@ function Filters({ f, setF, tf, setTf, confirm3, setConfirm3, reset }) {
     <label>Break Time<select value={f.breakTime} onChange={e => set('breakTime', e.target.value)}>
       <option value="any">Any Time</option><option value="15">Last 15 Minutes</option><option value="30">Last 30 Minutes</option><option value="60">Last 60 Minutes</option><option value="custom">Custom Time</option>
     </select></label>
+    <MomFilter />
     {f.breakTime === 'custom' && <label>From / To<span className="pair">
       <input type="time" value={f.from} min="09:30" max="15:30" onChange={e => set('from', e.target.value)} />
       <input type="time" value={f.to} min="09:30" max="15:30" onChange={e => set('to', e.target.value)} /></span></label>}
     <label>Max Distance From ORB<select value={f.maxDist} onChange={e => set('maxDist', e.target.value === 'any' ? 'any' : Number(e.target.value))}>
       <option value="any">Any</option><option value={0.25}>&lt; 0.25%</option><option value={0.5}>&lt; 0.50%</option><option value={1}>&lt; 1.00%</option><option value={2}>&lt; 2.00%</option>
     </select></label>
-    <label>Price Change % <span className="pair">
-      <input type="number" step="0.1" placeholder="min" value={f.chgMin} onChange={e => set('chgMin', e.target.value)} />
-      <input type="number" step="0.1" placeholder="max" value={f.chgMax} onChange={e => set('chgMax', e.target.value)} /></span></label>
-    <label>Price Range ₹<span className="pair">
-      <input type="number" placeholder="min" value={f.priceMin} onChange={e => set('priceMin', e.target.value)} />
-      <input type="number" placeholder="max" value={f.priceMax} onChange={e => set('priceMax', e.target.value)} /></span></label>
     <label title="Free-float market capitalisation from NSE">Market Cap (free float)<select value={f.mcap} onChange={e => set('mcap', e.target.value)}>
       <option value="any">Any</option><option value="large">≥ ₹50,000 Cr</option><option value="mid">₹10,000–50,000 Cr</option><option value="small">&lt; ₹10,000 Cr</option>
     </select></label>
@@ -292,7 +282,7 @@ export default function Scanner({ orb, live, selected, setSelected, tf, setTf, c
     .filter(r => near52(f52, r.pct_y_high, r.pct_y_low))
     .map(r => { const x = orb52(r.signal, r.pct_y_high, r.pct_y_low); return { ...r, r52: x, r52_rank: x ? x.rank : 9 } }), [data, selected, f, f52]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const topPass = useTopPass()
+  const topPass = useTopPass(), { setMomCat } = useContext(TopMoversCtx)
   const shown = topPass(base)  // counts follow the Top 20 choice, like the list
   const counts = { all: shown.length, breakout: shown.filter(r => r.signal === 'BREAKOUT').length, breakdown: shown.filter(r => r.signal === 'BREAKDOWN').length }
   const rows = topPass(sortRows(tab === 'all' ? base : base.filter(r => r.signal === tab.toUpperCase()), sort.key, sort.dir))
@@ -324,7 +314,7 @@ export default function Scanner({ orb, live, selected, setSelected, tf, setTf, c
       <EngineStatus data={data} eng={eng} error={orb.error} />
     </div>
     <div className={'filters-wrap' + (filtersOpen ? ' open' : '')}>
-      <Filters f={filters} setF={setF} tf={tf} setTf={setTf} confirm3={confirm3} setConfirm3={setConfirm3} reset={() => { setF(DEFAULT_FILTERS); setSort(DEFAULT_SORT); setTf(15); setConfirm3(1) }} />
+      <Filters f={filters} setF={setF} tf={tf} setTf={setTf} confirm3={confirm3} setConfirm3={setConfirm3} reset={() => { setF(DEFAULT_FILTERS); setMomCat(''); setSort(DEFAULT_SORT); setTf(15); setConfirm3(1) }} />
     </div>
 
     {data?.or_complete && filters.vol !== 'all' && !volumeAvailable(data.rows, filters.volBasis) && <div className="note-box">

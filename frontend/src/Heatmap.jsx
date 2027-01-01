@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useMemo, useState } from 'react'
-import { AdChips, BreadthBar, ChartIcon, CopyTv, Drawer, Empty, IndexLink, IxTag, Pct, Seg, SortTh, StockLink, TopFilter, TopMoversCtx, topRows, VolCtx, VolTd, VolTh, Y52Td, Y52Th } from './components.jsx'
+import { AdChips, BreadthBar, ChartIcon, CopyTv, Drawer, Empty, IndexLink, IxTag, MomFilter, Pct, Seg, SortTh, StockLink, TopFilter, TopMoversCtx, topRows, VolCtx, VolTd, VolTh, Y52Td, Y52Th } from './components.jsx'
 import { SectorMulti, StockDrawer } from './Scanner.jsx'
 import AllStocks, { Etfs } from './AllStocks.jsx'
 import { OiCard, PcrCard } from './Pcr.jsx'
@@ -379,6 +379,7 @@ function FoHeatmap({ live, selected, setSelected, onOpen, openSym }) {
       <Seg value={period} onChange={setPeriod} options={[{ value: 'day', label: 'Daily', title: "Today's move" }, { value: 'week', label: 'Weekly', title: 'Change vs the close one week ago' }, { value: 'month', label: 'Monthly', title: 'Change vs the close 30 days ago' }]} />
       {period === 'day' && <Seg value={dayBasis} onChange={setBasis} options={[{ value: 'prev', label: 'vs Prev Close', title: "Change vs yesterday's close" }, { value: 'open', label: 'vs Open', title: "Change since today's 9:15 AM open" }]} />}
       <TopFilter value={top} setValue={setTop} />
+      <MomFilter />
       <CopyTv symbols={rows.map(s => s.symbol)} />
     </div>
     {rows.length ? <div className="mom-grid">{rows.map(s => { const p = pct(s)
