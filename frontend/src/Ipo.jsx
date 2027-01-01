@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { CopyTv, Drawer, Empty, Seg, SortTh, StockLink, VolTd, VolTh } from './components.jsx'
 import { PageNote } from './guides.jsx'
 import { api, fmtNum, fmtVol, isNum, istTime, sortRows, usePoll, useSessionState } from './lib.js'
@@ -133,11 +133,12 @@ const gmpPct = (g, band) => {
   const top = bandTop(band) || (isNum(g.est) && g.est - g.gmp > 0 ? g.est - g.gmp : null)
   return top ? g.gmp / top * 100 : isNum(g.pct) ? g.pct : null
 }
-function IpoRow({ r, onDetails, gmpSrc, gmpAt }) {
+function IpoRow({ r, onDetails, gmpSrc, gmpAt, onLoad }) {
   const series = r.board === 'NSE SME' ? 'SME' : 'EQ'
   const res = usePoll(() => r.symbol ? api(`/api/ipo/detail?symbol=${encodeURIComponent(r.symbol)}&series=${series}`) : Promise.resolve(null), 300000, [r.symbol])
   const d = res.data && res.data.symbol === r.symbol ? res.data : null
   const rt = ipoRating(d, r)
+  useEffect(() => { if (d) onLoad(r.symbol, d) }, [d])
   return <>
     <tr className={'ipo-row clickable' + (rt ? ' rate-' + rt.key : '')} onClick={onDetails} title="Click for company / issue details, subscription and checklist">
       <td><div className="ipo-name">
@@ -171,11 +172,14 @@ function IpoRow({ r, onDetails, gmpSrc, gmpAt }) {
 function Upcoming({ rows, board, gmpSrc, gmpAt }) {
   const [sort, setSort] = useState({ key: 'open', dir: 'asc' })
   const [open, setOpen] = useState(null)       // detail drawer
+  const [more, setMore] = useState({})         // each row's own details (lot, subscription, QIB), sent up once loaded so those columns sort by what they show
+  const onLoad = useCallback((k, d) => setMore(m => ({ ...m, [k]: { lot: d.lot, total: d.total_times, qib: d.subscription?.qib?.times } })), [])
   const [status, setStatus] = useSessionState('ipo.status', 'all')  // All / Open / Upcoming / Closed
   const stOf = r => r.status === 'Open' ? 'open' : r.status === 'Closed' ? 'closed' : 'upcoming'
   const onBoard = rows.filter(r => board === 'all' || (board === 'sme') === (r.board === 'NSE SME'))
   const nSt = k => onBoard.filter(r => k === 'all' || stOf(r) === k).length
-  const shown = sortRows(onBoard.filter(r => status === 'all' || stOf(r) === status).map(r => ({ ...r, amount: lotAmount(r), gmp_v: r.gmp?.gmp ?? null, gmp_pct: gmpPct(r.gmp, r.price_band) })), sort.key, sort.dir)
+  const shown = sortRows(onBoard.filter(r => status === 'all' || stOf(r) === status).map(r => ({ ...r, band: upperPrice(r.price_band), qib: more[r.symbol]?.qib, gmp_v: r.gmp?.gmp ?? null, gmp_pct: gmpPct(r.gmp, r.price_band) })), sort.key, sort.dir,
+    { lot_size: r => more[r.symbol]?.lot || r.lot_size, amount: r => lotAmount(r, more[r.symbol]?.lot), subscription: r => more[r.symbol]?.total ?? r.subscription })
   const sp = { sort, setSort }
   return <>
   <div className="toolbar"><Seg value={status} onChange={setStatus} options={[['all', 'All'], ['open', 'Open'], ['upcoming', 'Upcoming'], ['closed', 'Closed']]
@@ -189,15 +193,15 @@ function Upcoming({ rows, board, gmpSrc, gmpAt }) {
         <SortTh label="Subscription Period" k="open" {...sp} defaultDir="asc" />
         <SortTh label="Last Day to Apply" k="close" {...sp} defaultDir="asc" title="Bidding closes on this day; UPI mandates must be accepted by the cut-off time NSE lists for the issue." />
         <SortTh label="Listing Date" k="close" {...sp} defaultDir="asc" title="3rd trading day after bidding closes (SEBI T+3). Weekends skipped; an exchange holiday in between moves it a day later." />
-        <th className="num">Price Band</th>
+        <SortTh label="Price Band" k="band" {...sp} num title="Sorts by the top of the price band" />
         <SortTh label="Lot Size" k="lot_size" {...sp} num />
         <SortTh label="Amount / Lot" k="amount" {...sp} num title="Price-band upper end × lot size: money blocked for one lot at the cut-off price. Below it: the smallest HNI (small NII) application, the fewest whole lots above ₹2 lakh (SME: at least 3 lots)." />
         <SortTh label="Issue Size (shares)" k="issue_shares" {...sp} num />
         <SortTh label="Subscription" k="subscription" {...sp} num title="Times subscribed so far (NSE, all categories)" />
-        <th className="num" title="Qualified Institutional Buyers (banks, mutual funds, insurers): times their quota is subscribed (NSE). They often bid on the last day.">QIB</th>
+        <SortTh label="QIB" k="qib" {...sp} num title="Qualified Institutional Buyers (banks, mutual funds, insurers): times their quota is subscribed (NSE). They often bid on the last day." />
         <SortTh label="GMP · %" k="gmp_pct" {...sp} num title="% = GMP as a share of the top of the price band (estimated listing gain). Grey market premium: unofficial, read from ipowatch.in every 30 min; not from the exchange and often wrong. " />
       </tr></thead>
-      <tbody>{shown.map(r => <IpoRow key={r.symbol} r={r} gmpSrc={gmpSrc} gmpAt={gmpAt} onDetails={() => setOpen(r)} />)}</tbody>
+      <tbody>{shown.map(r => <IpoRow key={r.symbol} r={r} gmpSrc={gmpSrc} gmpAt={gmpAt} onLoad={onLoad} onDetails={() => setOpen(r)} />)}</tbody>
     </table>
     {!shown.length && <Empty>No {status === 'all' ? 'upcoming or open' : status} IPOs on NSE{board !== 'all' ? ' for this board' : ''}.</Empty>}
     {open && <IpoDetail row={open} onClose={() => setOpen(null)} />}
@@ -222,7 +226,7 @@ function Recent({ rows, board, below, search }) {
         <SortTh label="Listing Price" k="listing_price" {...sp} num title="Opening price on the listing day (NSE bhavcopy)" />
         <SortTh label="Listing Gain" k="listing_gain" {...sp} num title="Listing price vs issue price" />
         <SortTh label="Current Price" k="ltp" {...sp} num />
-        <VolTh />
+        <VolTh sp={sp} mom={false} />
         <SortTh label="% Since Listing" k="pct_since_listing" {...sp} num title="Current price vs listing price" />
         <SortTh label="% vs Issue Price" k="pct_vs_issue" {...sp} num />
         <SortTh label="Since Listing" k="days" {...sp} num defaultDir="asc" title="Calendar days since the listing date" />
@@ -235,7 +239,7 @@ function Recent({ rows, board, below, search }) {
         <td className="num">{isNum(r.listing_price) ? '₹' + fmtNum(r.listing_price) : <span className="muted">—</span>}</td>
         <td className="num">{chg(r.listing_gain)}</td>
         <td className="num">{isNum(r.ltp) ? '₹' + fmtNum(r.ltp) : <span className="muted">loading…</span>}</td>
-        <VolTd symbol={r.symbol} />
+        <VolTd symbol={r.symbol} mom={false} />
         <td className="num strong">{chg(r.pct_since_listing)}</td>
         <td className="num strong">{chg(r.pct_vs_issue)}</td>
         <td className="num">{r.days == null ? 'N/A' : `${r.days} ${r.days === 1 ? 'day' : 'days'}`}</td>

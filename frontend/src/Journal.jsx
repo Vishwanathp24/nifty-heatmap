@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { api, isNum, usePersistentState } from './lib.js'
+import { api, isNum, sortRows, usePersistentState } from './lib.js'
+import { SortTh, useSort } from './components.jsx'
 import { VIEWS, BIAS_VIEW, BUYER, FIT, refStrikes } from './OptionTools.jsx'
 import { IndexCard } from './Overview.jsx'
 
@@ -240,10 +241,11 @@ function Calendar({ list, month, setMonth, day, setDay }) {
   </div>
 }
 
-function Breakdown({ title, rows }) {
+function Breakdown({ title, rows: list }) {
+  const sp = useSort(), rows = sortRows(list, sp.sort.key, sp.sort.dir, { win: g => g.w / g.n })
   return <div className="jr-break">
     <h4>{title}</h4>
-    {rows.length ? <table className="tbl"><thead><tr><th>{title.replace('By ', '')}</th><th className="num">Trades</th><th className="num">Win %</th><th className="num">Net P&amp;L</th></tr></thead>
+    {rows.length ? <table className="tbl"><thead><tr><SortTh label={title.replace('By ', '')} k="k" {...sp} defaultDir="asc" /><SortTh label="Trades" k="n" {...sp} num /><SortTh label="Win %" k="win" {...sp} num /><SortTh label="Net P&L" k="net" {...sp} num /></tr></thead>
       <tbody>{rows.map(g => <tr key={g.k}><td>{g.k}</td><td className="num">{g.n}</td><td className="num">{pct(g.w / g.n)}</td><td className={'num ' + tone(g.net)}>{money(g.net, true)}</td></tr>)}</tbody></table>
       : <div className="muted small">No closed trades yet.</div>}
   </div>
@@ -641,8 +643,9 @@ export default function Journal({ live }) {
       && (!s || [t.name, t.strategy, t.setup, t.notes, t.mood, t.seg].join(' ').toLowerCase().includes(s))
       && (result === 'all' || (result === 'open' ? t.c.open : !t.c.open && (result === 'win' ? t.c.pnl > 0 : t.c.pnl <= 0))))
   }, [all, range, q, result, day])
+  const prem = (t, k) => { const ls = legsOf(t); return ls.length === 1 ? (ls[0][k] === '' || ls[0][k] == null ? null : ls[0][k]) : null }
   const sorted = useMemo(() => {
-    const val = t => ({ date: t.date + t.time, pnl: t.c.pnl ?? -Infinity, r: t.c.r ?? -Infinity, name: t.name })[sort.k] ?? String(t[sort.k] ?? '').toLowerCase()
+    const val = t => ({ date: t.date + t.time, pnl: t.c.pnl ?? -Infinity, r: t.c.r ?? -Infinity, name: t.name, qty: qtyOf(t), entry: +(prem(t, 'entry') ?? t.c.net ?? -Infinity), exit: +(prem(t, 'exit') ?? -Infinity), rules: t.rules ? 1 : 0, notes: [t.setup, t.notes].filter(Boolean).join(' ').toLowerCase() })[sort.k] ?? String(t[sort.k] ?? '').toLowerCase()
     return [...list].sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * sort.dir)
   }, [list, sort])
   const st = useMemo(() => stats(list), [list])
@@ -713,7 +716,6 @@ export default function Journal({ live }) {
 
   const th = (k, text, cls = '') => <th className={cls + ' sortable'} onClick={() => setSort(s => ({ k, dir: s.k === k ? -s.dir : -1 }))}>
     {text}{sort.k === k ? (sort.dir < 0 ? ' ▾' : ' ▴') : ''}</th>
-  const prem = (t, k) => { const ls = legsOf(t); return ls.length === 1 ? (ls[0][k] === '' || ls[0][k] == null ? null : ls[0][k]) : null }
 
   const ix = live?.indices || {}
   const stockQ = form.seg === 'Stock' ? live?.stocks?.find(x => x.symbol === form.und) : null
@@ -765,8 +767,8 @@ export default function Journal({ live }) {
         </div>
       </div>
       {sorted.length ? <div className="tbl-wrap"><table className="tbl jr-tbl">
-        <thead><tr><th className="jr-pick"><input type="checkbox" checked={allPicked} onChange={pickAll} title="Select all shown" aria-label="Select all shown trades" /></th>{th('date', 'Date')}{th('name', 'Trade')}{th('strategy', 'Strategy')}<th className="num">Qty</th><th className="num">Entry</th><th className="num">Exit</th>
-          {th('pnl', 'P&L', 'num')}{th('r', 'R', 'num')}{th('mood', 'Mood')}<th>Rules</th><th>Notes</th><th /></tr></thead>
+        <thead><tr><th className="jr-pick"><input type="checkbox" checked={allPicked} onChange={pickAll} title="Select all shown" aria-label="Select all shown trades" /></th>{th('date', 'Date')}{th('name', 'Trade')}{th('strategy', 'Strategy')}{th('qty', 'Qty', 'num')}{th('entry', 'Entry', 'num')}{th('exit', 'Exit', 'num')}
+          {th('pnl', 'P&L', 'num')}{th('r', 'R', 'num')}{th('mood', 'Mood')}{th('rules', 'Rules')}{th('notes', 'Notes')}<th /></tr></thead>
         <tbody>{sorted.map(t => {
           const e = prem(t, 'entry'), x = prem(t, 'exit')
           const lk = locked(t)

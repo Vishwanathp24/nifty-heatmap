@@ -26,13 +26,13 @@ function checks(t, bull, rsiMin, adxMin, e21) {
 const passCount = c => c ? Object.values(c).filter(Boolean).length : 0
 
 function Cells({ t, c, bull, cols: COLS }) {
-  if (!t) return COLS.map(([k]) => <td key={k} className="num muted">—</td>)
-  return COLS.map(([k]) => {
+  if (!t) return COLS.map(([k], i) => <td key={k} className={'num muted' + (i ? '' : ' tf-b')}>—</td>)
+  return COLS.map(([k], i) => {
     // DI−/DI+: the line against the chosen direction is shown neutral, as in the reference table.
     const neutral = (bull && k === 'dim') || (!bull && k === 'dip')
     const ok = k === 'dim' || k === 'dip' ? c.dip : c[k]
     const val = k === 'rsi' || k === 'adx' || k === 'dip' || k === 'dim' ? fmtNum(t[k], 1) : fmtNum(t[k], t[k] >= 1000 ? 1 : 2)
-    return <td key={k} className={'num ind ' + (neutral ? 'neutral' : ok ? 'pass' : 'fail')}
+    return <td key={k} className={(i ? '' : 'tf-b ') + 'num ind ' + (neutral ? 'neutral' : ok ? 'pass' : 'fail')}
       title={k === 'st' ? `Supertrend ${t.st_dir === 1 ? 'UP' : 'DOWN'}` : undefined}>{val}</td>
   })
 }
@@ -158,7 +158,7 @@ export default function Trend({ trend, settings, link, prefix = 'trend', fmtLtp 
     {<div className="tbl-wrap panel trend-wrap">
         <table className={'tbl trend-tbl' + (either ? '' : ' e21') + (onPick ? ' pickable' : '')}>
           <thead>
-            <tr className="grp"><th colSpan={is52 ? 8 : 7} />
+            <tr className="grp"><th colSpan={(is52 ? 8 : 7) + (prefix === 'ctrend' ? 0 : 1)} />
               {use15 && <th colSpan={COLS.length} className="grp-h">15 Min</th>}
               {use30 && <th colSpan={COLS.length} className="grp-h">30 Min</th>}
               {use60 && <th colSpan={COLS.length} className="grp-h">1 Hour</th>}</tr>
@@ -171,10 +171,10 @@ export default function Trend({ trend, settings, link, prefix = 'trend', fmtLtp 
               <SortTh label="Score" k="score" {...sp} num title={union ? 'Conditions met on 15 Min · on 1 Hour (out of 7 each)' : `Conditions met out of ${need}`} />
               {is52 && <SortTh label="52W read" k="r52_rank" {...sp} defaultDir="asc" title="The trend vs the 52-week range: an uptrend near the 52W high or a downtrend near the 52W low is also at a 1-year extreme" />}
               <SortTh label="Time" k="since" {...sp} title={`Time (IST) since when the ${noun} has met every selected condition today (close of the first qualifying 15-min candle)`} />
-              {use15 && COLS.map(([k, l]) => k === 'rsi' ? <SortTh key={'a' + k} label={l} k="rsi15" {...sp} num /> : k === 'adx' ? <SortTh key={'a' + k} label={l} k="adx15" {...sp} num /> : <th key={'a' + k} className="num">{l}</th>)}
-              {use30 && COLS.map(([k, l]) => k === 'rsi' ? <SortTh key={'c' + k} label={l} k="rsi30" {...sp} num /> : k === 'adx' ? <SortTh key={'c' + k} label={l} k="adx30" {...sp} num /> : <th key={'c' + k} className="num">{l}</th>)}
-              {use60 && COLS.map(([k, l]) => k === 'rsi' ? <SortTh key={'b' + k} label={l} k="rsi60" {...sp} num /> : k === 'adx' ? <SortTh key={'b' + k} label={l} k="adx60" {...sp} num /> : <th key={'b' + k} className="num">{l}</th>)}
-            <Y52Th /></tr>
+              {use15 && COLS.map(([k, l], i) => <SortTh key={'a' + k} label={l} k={'tf15.' + k} {...sp} num hide={i ? '' : 'tf-b'} />)}
+              {use30 && COLS.map(([k, l], i) => <SortTh key={'c' + k} label={l} k={'tf30.' + k} {...sp} num hide={i ? '' : 'tf-b'} />)}
+              {use60 && COLS.map(([k, l], i) => <SortTh key={'b' + k} label={l} k={'tf60.' + k} {...sp} num hide={i ? '' : 'tf-b'} />)}
+            <Y52Th sp={sp} /></tr>
           </thead>
           <tbody>{shown.map(r => <tr key={r.symbol} onClick={onPick && (() => onPick(r))} className={picked === r.symbol ? 'active' : undefined}>
             <td>{link ? link(r) : <><StockLink symbol={r.symbol} company={r.company} className="strong" /><TopTag symbol={r.symbol} /></>}</td>

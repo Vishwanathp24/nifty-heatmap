@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react'
-import { AdChips, CopyTv, PickBox, Drawer, Empty, move52, NEAR52_OPTS, near52, orb52, Section, Seg, SortTh } from './components.jsx'
+import { AdChips, CopyTv, PickBox, Drawer, Empty, move52, NEAR52_OPTS, near52, orb52, Section, Seg, SortTh, useSort } from './components.jsx'
 import { PageNote } from './guides.jsx'
 import { api, fmtPct, heatClass, isNum, istTime, setSessionValue, sortRows, tone as toneOf, tvCrypto, useSessionState } from './lib.js'
 import Trend, { useTrendSettings } from './Trend.jsx'
@@ -231,7 +231,7 @@ function Orb({ coins, bias }) {
   const [holding, setHolding] = useState(true)
   const [f52, setF52] = useSessionState('corb.f52', 'all')
   const [sort, setSort] = useState({ key: 'time', dir: 'desc' })
-  const shown = sortRows(orbSignals(coins, orm, side, holding, f52), sort.key, sort.dir)
+  const shown = sortRows(orbSignals(coins, orm, side, holding, f52), sort.key, sort.dir, { rejected: c => c.o.rejected?.length || 0 })
   const sp = { sort, setSort }
   const pending = coins.some(c => c['orb' + orm] && !c['orb' + orm].complete)
   return <>
@@ -252,8 +252,8 @@ function Orb({ coins, bias }) {
       <thead><tr>
         <SortTh label="#" k="rank" {...sp} num defaultDir="asc" /><SortTh label="Coin" k="symbol" {...sp} defaultDir="asc" /><SortTh label="Category" k="category" {...sp} defaultDir="asc" />
         <SortTh label="Signal" k="signal" {...sp} defaultDir="asc" /><SortTh label="52W read" k="r52_rank" {...sp} defaultDir="asc" title="The signal vs the 52-week range: a breakout near the 52W high or a breakdown near the 52W low is also a 1-year extreme" /><SortTh label="Price" k="price" {...sp} num /><SortTh label="Vol vs 5D" k="vol_5d" {...sp} num title="Last 24 hours' volume ÷ the average of the last 5 full days (OKX): 1× = normal, 1.5× or more = busy" />
-        <th className="num">OR High</th><th className="num">OR Low</th><th className="num">Break Candle</th><th className="num">Break Close</th><th className="num">1-min Close</th>
-        <SortTh label="Signal Time" k="time" {...sp} /><SortTh label="Dist ORB %" k="dist" {...sp} num /><th className="num" title="Breaks whose 1-min confirmation failed">Rejected</th>
+        <SortTh label="OR High" k="o.high" {...sp} num /><SortTh label="OR Low" k="o.low" {...sp} num /><SortTh label="Break Candle" k="o.break_candle" {...sp} num /><SortTh label="Break Close" k="o.break_close" {...sp} num /><SortTh label="1-min Close" k="o.confirm_close" {...sp} num />
+        <SortTh label="Signal Time" k="time" {...sp} /><SortTh label="Dist ORB %" k="dist" {...sp} num /><SortTh label="Rejected" k="rejected" {...sp} num title="Breaks whose 1-min confirmation failed" />
         <SortTh label="52W High" k="from_high_1y" {...sp} num title="Highest price of the last 52 weeks and how far below it the price is" /><SortTh label="52W Low" k="from_low_1y" {...sp} num defaultDir="asc" title="Lowest price of the last 52 weeks and how far above it the price is" />
       </tr></thead>
       <tbody>{shown.map(c => <tr key={c.symbol} {...rowOpen(pick, c)}>
@@ -270,14 +270,17 @@ function Orb({ coins, bias }) {
 
 // Top Movers across the top 100 coins (whatever the Show filter), laid out like the stock
 // Overview's Top Movers: gainers, losers and high volume (24h volume / market cap = turnover).
-function MoversPanel({ title, rows, val, note }) {
+const R52 = { '▲': 1, '▼': -1 }  // 52W read columns: up reads first, then down, blanks last
+const read52 = x => x ? R52[x.text[0]] ?? 0 : null
+function MoversPanel({ title, rows: list, val, note }) {
   const pick = useContext(CoinPickCtx)
+  const sp = useSort(), rows = sortRows(list, sp.sort.key, sp.sort.dir, { chg: val, read: c => read52(move52(val(c), c.from_high_1y, c.from_low_1y)) })
   return <div className="panel">
     <div className="panel-head"><h3>{title}</h3>{note && <span className="muted small">{note}</span>}<CopyTv symbols={rows.map(c => c.symbol)} label="Copy" tv={s => 'OKX:' + s + 'USDT'} /></div>
     <div className="tbl-wrap"><table className="tbl compact">
-      <thead><tr><th>Coin</th><th>Category</th><th className="num">Price</th><th className="num">Chg %</th><th className="num" title="Last 24 hours' volume ÷ the average of the last 5 full days (OKX): 1× = normal, 1.5× or more = busy">Vol vs 5D</th><th title="The move vs the 52-week range">52W read</th><th className="num hide-m">Volume</th>
-        <th className="num hide-m" title="24h volume ÷ market cap: how much of the coin changed hands in a day">Vol / MCap</th>
-        <th className="num" title="Highest price of the last 52 weeks and how far below it the price is">52W High</th><th className="num" title="Lowest price of the last 52 weeks and how far above it the price is">52W Low</th></tr></thead>
+      <thead><tr><SortTh label="Coin" k="symbol" {...sp} defaultDir="asc" /><SortTh label="Category" k="category" {...sp} defaultDir="asc" /><SortTh label="Price" k="price" {...sp} num /><SortTh label="Chg %" k="chg" {...sp} num /><SortTh label="Vol vs 5D" k="vol_5d" {...sp} num title="Last 24 hours' volume ÷ the average of the last 5 full days (OKX): 1× = normal, 1.5× or more = busy" /><SortTh label="52W read" k="read" {...sp} title="The move vs the 52-week range" /><SortTh label="Volume" k="volume" {...sp} num hideM />
+        <SortTh label="Vol / MCap" k="turnover" {...sp} num hideM title="24h volume ÷ market cap: how much of the coin changed hands in a day" />
+        <SortTh label="52W High" k="from_high_1y" {...sp} num title="Highest price of the last 52 weeks and how far below it the price is" /><SortTh label="52W Low" k="from_low_1y" {...sp} num defaultDir="asc" title="Lowest price of the last 52 weeks and how far above it the price is" /></tr></thead>
       <tbody>{rows.length ? rows.map(c => <tr key={c.symbol} {...rowOpen(pick, c)}>
         <td><CoinLink c={c} /></td><td className="muted">{c.category}</td>
         <td className="num">{fmtPx(c.price)}</td><td className="num">{pct(val(c))}</td><CVol c={c} />

@@ -265,6 +265,27 @@ def _momentum(d):
     return out
 
 
+def momentum_score(m):
+    """Momentum score 0-100 from daily_metrics: 50 = no clear push. Averages 30, RSI 25, place in the 20-day range 20,
+    1-week move 15, MACD 10. A part without data (new listings) is left out and the rest scaled up; None when too little is left."""
+    if not m or not m.get("close"):
+        return None
+    c, clip, parts = m["close"], lambda v: max(0.0, min(1.0, v)), []
+    for k in ("ema9", "ema21", "sma200"):
+        if m.get(k):
+            parts.append((10, 1.0 if c > m[k] else 0.0))
+    if m.get("rsi") is not None:
+        parts.append((25, clip((m["rsi"] - 30) / 40)))
+    if m.get("hi20") and m.get("lo20") and m["hi20"] > m["lo20"]:
+        parts.append((20, clip((c - m["lo20"]) / (m["hi20"] - m["lo20"]))))
+    if m.get("chg5") is not None:
+        parts.append((15, clip((m["chg5"] + 5) / 10)))
+    if m.get("macd") is not None and m.get("macd_sig") is not None:
+        parts.append((10, 1.0 if m["macd"] > m["macd_sig"] else 0.0))
+    w = sum(p[0] for p in parts)
+    return round(sum(a * b for a, b in parts) / w * 100) if w >= 70 else None
+
+
 def daily_metrics(d):
     """Values for the Chartink-style daily conditions (latest bar = today)."""
     if len(d) < 25:
@@ -663,6 +684,12 @@ class TrendScan:
             traceback.print_exc(limit=1)
         with self.lock:
             self.cycle["done"] += 1
+
+    def momentum(self):
+        """{symbol: momentum score} for the live stock list."""
+        with self.lock:
+            rows = dict(self.rows)
+        return {s: momentum_score(r.get("daily")) for s, r in rows.items()}
 
     def snapshot(self):
         self.ensure_started()

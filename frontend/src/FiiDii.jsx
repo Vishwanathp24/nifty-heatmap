@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
-import { Empty, Section, Seg } from './components.jsx'
-import { api, fmtNum, fmtPct, isNum, tone, usePoll, useSessionState } from './lib.js'
+import { Empty, Section, Seg, SortTh, useSort } from './components.jsx'
+import { api, fmtNum, fmtPct, isNum, sortRows, tone, usePoll, useSessionState } from './lib.js'
 
 // FII / DII page: NSE participant-wise open interest in F&O (FII, DII, Pro, Client) after each session,
 // with the change from the session before, plus the cash-market FII / DII net (provisional).
@@ -90,14 +90,13 @@ function Chart({ days, who, metric, mode }) {
 }
 
 function History({ days, who }) {
+  const sp = useSort('date'), at = 'p.' + who + '.'
   return <div className="panel tbl-wrap"><table className="tbl fd-hist">
-    <thead><tr><th>Date</th><th className="num">Nifty</th>
-      <th className="num">Index Fut</th><th className="num">Chg</th>
-      <th className="num">Calls</th><th className="num">Chg</th>
-      <th className="num">Puts</th><th className="num">Chg</th>
-      <th className="num">Options net</th><th className="num">Chg</th>
-      <th className="num">Stock Fut</th></tr></thead>
-    <tbody>{days.map(d => { const p = d.p[who]
+    <thead><tr><SortTh label="Date" k="date" {...sp} /><SortTh label="Nifty" k="nifty" {...sp} num title="Sorts by the day's change" />
+      {[['Index Fut', 'idx_fut'], ['Calls', 'call'], ['Puts', 'put'], ['Options net', 'idx_opt']].map(([l, k]) => <React.Fragment key={k}>
+        <SortTh label={l} k={at + k} {...sp} num /><SortTh label="Chg" k={at + 'chg.' + k} {...sp} num /></React.Fragment>)}
+      <SortTh label="Stock Fut" k={at + 'stk_fut'} {...sp} num /></tr></thead>
+    <tbody>{sortRows(days, sp.sort.key, sp.sort.dir, { nifty: niftyPct }).map(d => { const p = d.p[who]
       return <tr key={d.date}><td className="nowrap">{shortDate(d.date)}</td>
         <td className="num nowrap">{fmtNum(d.nifty)} <span className={tone(niftyPct(d))}>{fmtPct(niftyPct(d))}</span></td>
         <td className="num"><Num v={p.idx_fut} strong /></td><td className="num"><Num v={p.chg.idx_fut} /></td>
@@ -109,12 +108,13 @@ function History({ days, who }) {
 }
 
 function Cash({ cash }) {
+  const sp = useSort('date')
   if (!cash?.length) return <Empty>Cash-market figures are not available yet.</Empty>
   const cr = v => isNum(v) ? (v > 0 ? '+' : v < 0 ? '−' : '') + fmtNum(Math.abs(v)) : 'N/A'
   return <div className="panel tbl-wrap"><table className="tbl">
-    <thead><tr><th>Date</th><th className="num">FII Buy</th><th className="num">FII Sell</th><th className="num">FII Net</th>
-      <th className="num">DII Buy</th><th className="num">DII Sell</th><th className="num">DII Net</th></tr></thead>
-    <tbody>{cash.map(r => <tr key={r.date}><td className="nowrap">{shortDate(r.date)}</td>
+    <thead><tr><SortTh label="Date" k="date" {...sp} /><SortTh label="FII Buy" k="fii_buy" {...sp} num /><SortTh label="FII Sell" k="fii_sell" {...sp} num /><SortTh label="FII Net" k="fii" {...sp} num />
+      <SortTh label="DII Buy" k="dii_buy" {...sp} num /><SortTh label="DII Sell" k="dii_sell" {...sp} num /><SortTh label="DII Net" k="dii" {...sp} num /></tr></thead>
+    <tbody>{sortRows(cash, sp.sort.key, sp.sort.dir).map(r => <tr key={r.date}><td className="nowrap">{shortDate(r.date)}</td>
       <td className="num">{fmtNum(r.fii_buy)}</td><td className="num">{fmtNum(r.fii_sell)}</td><td className={'num strong ' + tone(r.fii)}>{cr(r.fii)}</td>
       <td className="num">{fmtNum(r.dii_buy)}</td><td className="num">{fmtNum(r.dii_sell)}</td><td className={'num strong ' + tone(r.dii)}>{cr(r.dii)}</td></tr>)}</tbody>
   </table></div>

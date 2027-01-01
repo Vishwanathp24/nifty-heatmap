@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react'
-import { Empty, Pct, Section, Seg, StockLink } from './components.jsx'
+import { Empty, Pct, Section, Seg, SortTh, StockLink, useSort } from './components.jsx'
 import { PageNote } from './guides.jsx'
-import { api, isNum, istTime, usePoll, useSessionState } from './lib.js'
+import { api, isNum, istTime, sortRows, usePoll, useSessionState } from './lib.js'
 
 // Policy News: official government, RBI and SEBI announcements, each with the market sector it is about and the
 // listed companies that work in it (backend/policy.py, policy_rules.py, policy_topics.py). One ledger entry per release:
@@ -70,6 +70,8 @@ export default function Policy({ live }) {
     inPeriod.forEach(i => { const s = m[i.sector] ||= { name: i.sector, index: i.index, n: 0, types: {}, last: i }; s.n++; s.types[i.type] = (s.types[i.type] || 0) + 1 })
     return Object.values(m).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name))
   }, [inPeriod])
+  const sp = useSort('n'), ixPct = i => i && idx[i]?.quote?.pct_prev, mostly = s => Object.entries(s.types).sort((a, b) => b[1] - a[1])[0][0]
+  const secRows = sortRows(sectors, sp.sort.key, sp.sort.dir, { move: s => ixPct(s.index), mostly, last: s => s.last.date })
   const needle = q.trim().toLowerCase()
   const rows = inPeriod.filter(i => (!type || i.type === type) && (!sector || i.sector === sector) && (!effect || i.effect === effect) && (!cap || i.stocks.some(s => fits(bySym[s], cap)))
     && (!needle || (i.title + ' ' + i.agency + ' ' + i.sector + ' ' + i.stocks.map(s => s + ' ' + (bySym[s]?.company || '')).join(' ') + ' ' + (i.points || []).join(' ')).toLowerCase().includes(needle)))
@@ -97,10 +99,10 @@ export default function Policy({ live }) {
       {Object.keys(d?.errors || {}).length > 0 && <div className="muted small pn-warn">Could not reach {Object.keys(d.errors).join(', ')} at the last check: older news from there is still shown.</div>}
       {!d ? <Empty>{res.error || 'Loading announcements…'}</Empty>
         : !inPeriod.length ? <Empty>{d.loading ? 'Collecting announcements from the official sites (about 20 seconds)…' : 'No announcements in this period.'}</Empty>
-        : view === 'sectors' ? <div className="tbl-wrap"><table className="tbl compact pn-sec"><thead><tr><th>Sector</th><th className="num">News</th><th className="num">Sector today</th><th className="c-hide">Mostly</th><th>Latest</th></tr></thead>
-          <tbody>{sectors.map(s => <tr key={s.name} className="click" onClick={() => { clear(); setSector(s.name); setView('news') }}>
+        : view === 'sectors' ? <div className="tbl-wrap"><table className="tbl compact pn-sec"><thead><tr><SortTh label="Sector" k="name" {...sp} defaultDir="asc" /><SortTh label="News" k="n" {...sp} num /><SortTh label="Sector today" k="move" {...sp} num /><SortTh label="Mostly" k="mostly" {...sp} defaultDir="asc" hide="c-hide" /><SortTh label="Latest" k="last" {...sp} /></tr></thead>
+          <tbody>{secRows.map(s => <tr key={s.name} className="click" onClick={() => { clear(); setSector(s.name); setView('news') }}>
             <td className="strong"><button className="link-btn">{s.name}</button></td><td className="num strong">{s.n}</td><td className="num">{move(s.index) || <span className="muted">—</span>}</td>
-            <td className="c-hide">{Object.entries(s.types).sort((a, b) => b[1] - a[1])[0][0]}</td><td className="pn-last"><span className="muted">{dShort(s.last.date)}</span> {s.last.title}</td></tr>)}</tbody></table></div>
+            <td className="c-hide">{mostly(s)}</td><td className="pn-last"><span className="muted">{dShort(s.last.date)}</span> {s.last.title}</td></tr>)}</tbody></table></div>
         : !rows.length ? <Empty>No announcement matches these filters.</Empty>
         : <>{rows.slice(0, limit).map(i => <article key={i.id} className="pn-item">
           <div className="pn-rail"><span className="d">{dFull(i.date)}</span><When i={i} /><span className="k">{badge(i)}</span><span className={'k tone ' + i.effect}>{TONE[i.effect]}</span></div>

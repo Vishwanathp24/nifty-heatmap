@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { api, fmtNum, fmtPct, isNum, tone, tvIndex, tvStock, tvSymbol } from './lib.js'
+import { api, fmtNum, fmtPct, isNum, tone, tvIndex, tvStock, tvSymbol, SORT_COLS } from './lib.js'
 
 // Every chart link opens a new tab and stops propagation, so clicking it never
 // selects a card, opens a drawer or touches any dashboard state.
@@ -108,13 +108,19 @@ export function ChartIcon({ name }) {
 
 export const Pct = ({ v, d }) => <span className={'num ' + tone(v)}>{fmtPct(v, d)}</span>
 
-export function SortTh({ label, k, sort, setSort, num, title, defaultDir = 'desc', hideM }) {
+export function SortTh({ label, k, sort, setSort, num, title, defaultDir = 'desc', hideM, hide = '' }) {
   const active = sort.key === k
   const next = () => setSort(active ? { key: k, dir: sort.dir === 'desc' ? 'asc' : 'desc' } : { key: k, dir: defaultDir })
-  return <th className={(num ? 'num ' : '') + (hideM ? 'hide-m ' : '') + 'sortable' + (active ? ' sorted' : '')} onClick={next} title={title || 'Sort'}
+  return <th className={(num ? 'num ' : '') + (hideM ? 'hide-m ' : '') + (hide ? hide + ' ' : '') + 'sortable' + (active ? ' sorted' : '')} onClick={next} title={title || 'Sort'}
     aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
     {label}<span className="arrow">{active ? (sort.dir === 'asc' ? '▲' : '▼') : '↕'}</span>
   </th>
+}
+
+// Sort state for a table: spread it into SortTh and pass sp.sort to sortRows. Without a key the list keeps its own order.
+export function useSort(key = null, dir = 'desc') {
+  const [sort, setSort] = useState({ key, dir })
+  return { sort, setSort }
 }
 
 export function Section({ title, subtitle, right, children, className = '' }) {
@@ -267,27 +273,51 @@ function useY52(symbol) {
 // day in market hours); other stocks: NSE's last full day, marked * with its date in the tooltip.
 export const VolCtx = createContext({})
 export const VOL5_TIP = "Today's volume ÷ the 5-day average: 1× = normal, 1.5× or more (green) = busy. In market hours it compares up to the same time of day. * = last full trading day"
-export function VolTh({ sp }) {
-  return sp ? <SortTh label="Vol vs 5D" k="vol_ratio" {...sp} num title={VOL5_TIP} /> : <th className="num" title={VOL5_TIP}>Vol vs 5D</th>
+// The live stock list, for sorting by the shared columns (main.jsx fills it on every price update)
+export const LIVE = { map: {} }
+// Momentum score 0-100 (backend/trend.py momentum_score): comes with every Vol vs 5D column unless mom={false}
+export const MOM_TIP = 'Momentum score, 0 to 100, from daily candles: price above its 9, 21 and 200-day averages (30), RSI (25), place in the 20-day range (20), 1-week move (15), MACD above its signal (10). 70+ = strong up, 30 or less = strong down, around 50 = no clear push. Only for the stocks the dashboard follows live. Not a buy or sell signal'
+export const momWord = v => v >= 70 ? 'Strong up' : v >= 55 ? 'Up' : v > 45 ? 'No clear push' : v > 30 ? 'Down' : 'Strong down'
+export const MomTh = ({ sp }) => <SortTh label="Momentum" k="~mom" {...sp} num title={MOM_TIP} />
+export function MomTd({ symbol }) {
+  useContext(VolCtx)  // redraw with the live list
+  const v = LIVE.map[symbol]?.mom
+  return isNum(v) ? <td className={'num mom ' + (v >= 70 ? 'up strong' : v <= 30 ? 'down strong' : '')} title={momWord(v) + ': ' + v + ' out of 100'}>{v}</td> : <td className="num muted">—</td>
 }
-export function VolTd({ symbol }) {
+export function VolTh({ sp, mom = true }) {
+  return <><SortTh label="Vol vs 5D" k="~vol" {...sp} num title={VOL5_TIP} />{mom && <MomTh sp={sp} />}</>
+}
+export function VolTd({ symbol, mom = true }) {
+  return <><Vol5 symbol={symbol} />{mom && <MomTd symbol={symbol} />}</>
+}
+function Vol5({ symbol }) {
   const live = useContext(VolCtx)[symbol], y = useY52(isNum(live) ? null : symbol)
   const v = isNum(live) ? live : y?.[2]
   if (!isNum(v)) return <td className="num muted">{y ? '—' : '…'}</td>
   return <td className={'num ' + (v >= 1.5 ? 'up strong' : 'muted')} title={isNum(live) ? undefined : 'Full day of ' + y[3] + ' vs the 5 sessions before it (NSE)'}>{v.toFixed(2)}×{isNum(live) ? '' : '*'}</td>
 }
-export function Y52Th({ note = '' }) {
-  return <><th className="num" title={'52-week high (today included) and how far below it the price is: (LTP − 52W high) ÷ 52W high × 100' + note}>52W High</th>
-    <th className="num" title={'52-week low (today included) and how far above it the price is: (LTP − 52W low) ÷ 52W low × 100' + note}>52W Low</th></>
+// 52-week high / low columns sort by how far the price is from them
+const far52 = (r, i) => {
+  if (isNum(r.from_high_1y) && isNum(r.from_low_1y)) return i ? r.from_low_1y : r.from_high_1y  // crypto rows carry their own
+  const s = LIVE.map[r.symbol] || r, y = Y52.map[r.symbol], p = s.ltp
+  if (!y || !isNum(p)) return null
+  const hi = Math.max(y[0], s.high || s.day_high || 0, p), lo = Math.min(y[1], ...[s.low || s.day_low, p].filter(v => v > 0))
+  return i ? (p - lo) / lo * 100 : (p - hi) / hi * 100
+}
+Object.assign(SORT_COLS, { '~vol': r => LIVE.map[r.symbol]?.vol_ratio ?? Y52.map[r.symbol]?.[2], '~mom': r => LIVE.map[r.symbol]?.mom, '~ph': r => far52(r, 0), '~pl': r => far52(r, 1) })
+export function Y52Th({ note = '', sp }) {
+  return <><SortTh label="52W High" k="~ph" {...sp} num title={'52-week high (today included) and how far below it the price is: (LTP − 52W high) ÷ 52W high × 100. Sorts by that distance' + note} />
+    <SortTh label="52W Low" k="~pl" {...sp} num defaultDir="asc" title={'52-week low (today included) and how far above it the price is: (LTP − 52W low) ÷ 52W low × 100. Sorts by that distance' + note} /></>
 }
 // Two facts for a stock drawer: ['52W High', '1,234 (−2.00%)'], ['52W Low', ...]
 export function useY52Facts(s) {
   const y = useY52(s?.symbol), ltp = s?.ltp
-  if (!y || !isNum(ltp)) return [['52W High', '…'], ['52W Low', '…']]
+  const mom = LIVE.map[s?.symbol]?.mom, m = isNum(mom) ? [['Momentum', <span title={MOM_TIP}>{mom}/100 <span className="muted">({momWord(mom)})</span></span>]] : []
+  if (!y || !isNum(ltp)) return [['52W High', '…'], ['52W Low', '…'], ...m]
   const hi = Math.max(y[0], s.high || s.day_high || 0, ltp), lo = Math.min(y[1], ...[s.low || s.day_low, ltp].filter(v => v > 0))
   const ph = (ltp - hi) / hi * 100, pl = (ltp - lo) / lo * 100
   return [['52W High', <span title="(LTP − 52W high) ÷ 52W high × 100">{fmtNum(hi)} <span className={tone(ph)}>({fmtPct(ph)})</span></span>],
-    ['52W Low', <span title="(LTP − 52W low) ÷ 52W low × 100">{fmtNum(lo)} <span className={tone(pl)}>({fmtPct(pl)})</span></span>]]
+    ['52W Low', <span title="(LTP − 52W low) ÷ 52W low × 100">{fmtNum(lo)} <span className={tone(pl)}>({fmtPct(pl)})</span></span>], ...m]
 }
 // s: a stock row with symbol and ltp (today's high / low folded in when the row has them)
 // y: [high, low] given by the caller (crypto: from its own 1-year candles, no stock lookup); fmt: level format

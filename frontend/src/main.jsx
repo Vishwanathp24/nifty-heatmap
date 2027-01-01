@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './styles.css'
 import favicon from './icons/favicon-64.png'
 import { api, istDate, istTime, nseTs, setSessionValue, useClock, usePersistentState, useSessionState, usePoll } from './lib.js'
-import { IndexCtx, StockChartCtx, TopMoversCtx, VolCtx } from './components.jsx'
+import { IndexCtx, LIVE, StockChartCtx, TopMoversCtx, VolCtx } from './components.jsx'
 import Overview from './Overview.jsx'
 import Scanner, { DEFAULT_FILTERS, filterRows } from './Scanner.jsx'
 import { MiniCards } from './Pcr.jsx'
@@ -438,6 +438,7 @@ function App() {
   // Nifty 50 / Nifty 100 members, for the highlighted rows (rebuilt only when NSE's lists change)
   const ixKey = (live.data?.stocks || []).filter(s => s.n50 || s.n100).map(s => s.symbol + ':' + (s.n50 ? 50 : 100)).sort().join(',')
   const ixMap = useMemo(() => Object.fromEntries(ixKey ? ixKey.split(',').map(x => { const [s, n] = x.split(':'); return [s, +n] }) : []), [ixKey])
+  useMemo(() => { LIVE.map = Object.fromEntries((live.data?.stocks || []).map(s => [s.symbol, s])) }, [live.data?.stocks])
   const volMap = useMemo(() => Object.fromEntries((live.data?.stocks || []).map(s => [s.symbol, s.vol_ratio])), [live.data?.stocks])  // Vol vs 5D column
   const topCut = rows => topOn ? rows.filter(r => topMovers.map[r.symbol]?.[1] <= topN) : rows  // tab counts match the list shown
   const toggleSector = useCallback(sym => setSelected(s => s.includes(sym) ? s.filter(x => x !== sym) : [...s, sym]), [setSelected])

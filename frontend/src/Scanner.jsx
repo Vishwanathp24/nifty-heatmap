@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { CopyTv, Drawer, Empty, Pct, Seg, SortTh, StockLink, TopFilter, TopTag, useTopPass, useY52Facts, NEAR52_OPTS, near52, orb52 } from './components.jsx'
+import { CopyTv, Drawer, Empty, MomTd, MomTh, Pct, Seg, SortTh, StockLink, TopFilter, TopTag, useTopPass, useY52Facts, NEAR52_OPTS, near52, orb52 } from './components.jsx'
 import { PageNote } from './guides.jsx'
 import { api, fmtNum, fmtPct, fmtPrice, fmtRatio, fmtVol, heatClass, hhmmTo12, isNum, sessionLabel, sortRows, tone, tvStock, useSessionState } from './lib.js'
 
@@ -352,13 +352,14 @@ export default function Scanner({ orb, live, selected, setSelected, tf, setTf, c
             ? <SortTh label="Vol vs 5D" k="vol_ratio_now" {...sp} num title={data?.live ? 'Volume so far vs recorded sessions to the same time' : 'Full-day volume vs 5-day average (NSE bhavcopy)'} />
             : <><SortTh label="Vol at break" k="vol_ratio" {...sp} num title="Cum Vol / 5D Avg at break time (time-adjusted)" />
               <SortTh label="Vol vs 5D" k="vol_ratio_now" {...sp} num title={data?.live ? 'Volume so far today vs the 5-day average to the same time' : 'Full-day volume vs the 5-day average (NSE bhavcopy)'} /></>}
+          <MomTh sp={sp} />
           <SortTh label="Total Volume" k="volume" {...sp} num title="Shares traded today so far (NSE), all of today's session" />
-          <th className="num">OR High</th><th className="num">OR Low</th>
-          <th className="num">Break Price</th>
+          <SortTh label="OR High" k="or_high" {...sp} num /><SortTh label="OR Low" k="or_low" {...sp} num />
+          <SortTh label="Break Price" k="break_price" {...sp} num />
           <SortTh label="Break Time" k="break_min" {...sp} num title="Close time of the first candle closing beyond the range. Click: Latest → Earliest / Earliest → Latest" />
           <SortTh label={data?.live ? 'Fresh' : `Fresh (at ${data?.as_of_time || '15:30'})`} k="age_min" {...sp} num defaultDir="asc" />
           <SortTh label="Dist ORB %" k="distance_pct" {...sp} num title="Breakout: (LTP − OR High) / OR High · Breakdown: (OR Low − LTP) / OR Low" />
-          <th className="num">Day High</th><th className="num">Day Low</th>
+          <SortTh label="Day High" k="day_high" {...sp} num /><SortTh label="Day Low" k="day_low" {...sp} num />
           <SortTh label="52W High" k="pct_y_high" {...sp} num title="52-week high (today included) and how far below it the price is: (LTP − 52W high) ÷ 52W high × 100" />
           <SortTh label="52W Low" k="pct_y_low" {...sp} num defaultDir="asc" title="52-week low (today included) and how far above it the price is: (LTP − 52W low) ÷ 52W low × 100" />
         </tr></thead>
@@ -371,6 +372,7 @@ export default function Scanner({ orb, live, selected, setSelected, tf, setTf, c
             <td className="num">{fmtNum(r.ltp)}</td>
             <td className="num"><Pct v={r.pct_prev} /></td>
             {(filters.volBasis === 'now' ? [r.vol_ratio_now] : [r.vol_ratio, r.vol_ratio_now]).map((v, i) => <td key={i} className={'num strong ' + (v >= 1.5 ? 'up' : v < 1 ? 'muted' : '')}>{fmtRatio(v)}</td>)}
+            <MomTd symbol={r.symbol} />
             <td className="num">{fmtVol(r.volume)}</td>
             <td className="num" title={r.or_exact ? '' : 'Approximate: from NSE 1-minute prices'}>{!r.or_exact && <span className="approx">≈</span>}{fmtNum(r.or_high)}</td>
             <td className="num" title={r.or_exact ? '' : 'Approximate: from NSE 1-minute prices'}>{!r.or_exact && <span className="approx">≈</span>}{fmtNum(r.or_low)}</td>

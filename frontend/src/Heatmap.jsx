@@ -51,7 +51,7 @@ function DailyGrid({ rows, sp }) {
   return <>
     <h4 className="h-copy">Daily % change · last {dates.length} sessions <span className="muted small">newest first · scroll sideways for older days · each cell = that day's close vs the day before</span><CopyTv symbols={rows.map(s => s.symbol)} /></h4>
     <div className="tbl-wrap d30-wrap"><table className="tbl compact d30">
-      <thead><tr><SortTh label="Symbol" k="symbol" {...sp} defaultDir="asc" /><SortTh label="1D %" k="pct_prev" {...sp} num title="Today vs previous close" /><VolTh sp={sp} /><SortTh label="1W %" k="pct_1w" {...sp} num title="Price vs the close 1 week ago" /><SortTh label="1M %" k="pct_30d" {...sp} num title="Price vs the close 30 days ago" /><Y52Th />{dates.map(d => <th key={d} className="num">{dayHead(d)}</th>)}</tr></thead>
+      <thead><tr><SortTh label="Symbol" k="symbol" {...sp} defaultDir="asc" /><SortTh label="1D %" k="pct_prev" {...sp} num title="Today vs previous close" /><VolTh sp={sp} /><SortTh label="1W %" k="pct_1w" {...sp} num title="Price vs the close 1 week ago" /><SortTh label="1M %" k="pct_30d" {...sp} num title="Price vs the close 30 days ago" /><Y52Th sp={sp} />{dates.map(d => <SortTh key={d} label={dayHead(d)} k={'daily.' + d} {...sp} num />)}</tr></thead>
       <tbody>{rows.map(s => <tr key={s.symbol}>
         <td><StockLink symbol={s.symbol} company={s.company} className="strong" /></td>
         <td className="num"><Pct v={s.pct_prev} /></td><VolTd symbol={s.symbol} />

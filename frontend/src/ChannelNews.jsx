@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react'
-import { Empty, Pct, Section, Seg, StockLink } from './components.jsx'
+import { Empty, Pct, Section, Seg, SortTh, StockLink, useSort } from './components.jsx'
 import { PageNote } from './guides.jsx'
 import { CAP, CAPS, dFull, fits, t12 } from './Policy.jsx'
 import { ago, fresh } from './StockNews.jsx'
-import { api, isNum, istTime, usePoll, useSessionState } from './lib.js'
+import { api, isNum, istTime, sortRows, usePoll, useSessionState } from './lib.js'
 
 // Channel News: headlines from business news channels with a link to each story (backend/channel_news.py).
 // Same ledger look as Stock News. Headlines only: the stories belong to the channels.
@@ -28,7 +28,8 @@ function StockCalls({ live, right }) {
   const [q, setQ] = useState('')
   const lv = useMemo(() => Object.fromEntries((live?.stocks || []).map(s => [s.symbol, s])), [live])
   const all = res.data?.items || [], needle = q.trim().toLowerCase()
-  const rows = all.filter(c => (!call || c.call === call) && (!sl || c.stop.length) && (!fo || lv[c.symbol]?.fo) && (!needle || `${c.symbol || ''} ${c.name} ${c.by || ''}`.toLowerCase().includes(needle)))
+  const sp = useSort('at')
+  const rows = sortRows(all.filter(c => (!call || c.call === call) && (!sl || c.stop.length) && (!fo || lv[c.symbol]?.fo) && (!needle || `${c.symbol || ''} ${c.name} ${c.by || ''}`.toLowerCase().includes(needle))), sp.sort.key, sp.sort.dir, { now: c => lv[c.symbol]?.ltp || c.ltp })
   return <Section title="Stock Calls" subtitle={res.data ? `${rows.length} of ${all.length} calls in the last 7 days · only on this computer` : 'Loading…'} right={right}>
     <div className="pn-bar">
       <Seg options={CALLS} value={call} onChange={setCall} />
@@ -37,8 +38,8 @@ function StockCalls({ live, right }) {
       <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Search stock or broker" aria-label="Search" />
     </div>
     {!res.data ? <Empty>{res.error || 'Loading calls…'}</Empty> : !rows.length ? <Empty>{all.length ? 'No call matches these filters.' : 'No call found in the last 7 days.'}</Empty>
-      : <div className="tbl-wrap"><table className="tbl cn-calls"><thead><tr><th>Stock</th><th>Call</th><th className="num">Buy / sell price</th><th className="num">Target</th><th className="num">Stop-loss</th>
-        <th className="num" title="The share price the story mentions. It is not a buy price.">Price in story</th><th className="num">Price now</th><th>Given by</th><th>Published</th></tr></thead>
+      : <div className="tbl-wrap"><table className="tbl cn-calls"><thead><tr><SortTh label="Stock" k="name" {...sp} defaultDir="asc" /><SortTh label="Call" k="call" {...sp} defaultDir="asc" /><SortTh label="Buy / sell price" k="entry.0" {...sp} num /><SortTh label="Target" k="target.0" {...sp} num /><SortTh label="Stop-loss" k="stop.0" {...sp} num />
+        <SortTh label="Price in story" k="price" {...sp} num title="The share price the story mentions. It is not a buy price." /><SortTh label="Price now" k="now" {...sp} num /><SortTh label="Given by" k="by" {...sp} defaultDir="asc" /><SortTh label="Published" k="at" {...sp} /></tr></thead>
         <tbody>{rows.map(c => { const s = lv[c.symbol], now = s?.ltp || c.ltp; return <tr key={c.url + c.name + c.by + c.target}>
           <td>{c.symbol ? <StockLink symbol={c.symbol} company={c.name}>{c.name}</StockLink> : c.name}{s?.fo && <span className="cn-fo" title="Has futures and options">F&O</span>}</td>
           <td><b className={c.call === 'Buy' ? 'up' : c.call === 'Sell' ? 'down' : ''}>{c.call || <span className="muted">–</span>}</b></td>

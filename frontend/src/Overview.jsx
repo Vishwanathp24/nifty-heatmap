@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react'
-import { AdChips, AdText, BreadthBar, CopyTv, Empty, IndexLink, Pct, Section, StockLink, VolTd, VolTh, Y52Td, Y52Th } from './components.jsx'
+import { AdChips, AdText, BreadthBar, CopyTv, Empty, IndexLink, Pct, Section, SortTh, StockLink, useSort, VolTd, VolTh, Y52Td, Y52Th } from './components.jsx'
 import { MarketBias, OiChange, useOiChange } from './Pcr.jsx'
 import { PageGuide } from './guides.jsx'
 import { StockDrawer } from './Scanner.jsx'
-import { api, fmtCr, fmtNum, fmtPct, fmtRatio, fmtSigned, fmtVol, istDate, istTime, isNum, nseTs, tone, tvStock, tvSymbol, useClock, usePoll } from './lib.js'
+import { api, fmtCr, fmtNum, fmtPct, fmtRatio, fmtSigned, fmtVol, istDate, istTime, isNum, nseTs, sortRows, tone, tvStock, tvSymbol, useClock, usePoll } from './lib.js'
 
 // India VIX reads inversely: falling volatility is bullish, rising is bearish.
 function vixRead(p) {
@@ -87,11 +87,12 @@ export function BreadthPanel({ title, subtitle, b, alt, rows, showTotal, noStock
   </>)
 }
 
-function MoversTable({ title, rows, note, onOpen, openSym }) {
+function MoversTable({ title, rows: list, note, onOpen, openSym }) {
+  const sp = useSort(), rows = sortRows(list, sp.sort.key, sp.sort.dir)
   return <div className="panel">
     <div className="panel-head"><h3>{title}</h3>{note && <span className="muted small">{note}</span>}<CopyTv symbols={rows.map(s => s.symbol)} label="Copy" /></div>
     <div className="tbl-wrap"><table className="tbl compact">
-      <thead><tr><th>Symbol</th><th>Sector</th><th className="num">LTP</th><th className="num" title="vs previous close">Chg %</th><VolTh /><th className="num hide-m">Volume</th><Y52Th /></tr></thead>
+      <thead><tr><SortTh label="Symbol" k="symbol" {...sp} defaultDir="asc" /><SortTh label="Sector" k="sector" {...sp} defaultDir="asc" /><SortTh label="LTP" k="ltp" {...sp} num /><SortTh label="Chg %" k="pct_prev" {...sp} num title="vs previous close" /><VolTh sp={sp} /><SortTh label="Volume" k="volume" {...sp} num hideM /><Y52Th sp={sp} /></tr></thead>
       <tbody>{rows.length ? rows.map(s => <tr key={s.symbol} className={'clickable' + (openSym === s.symbol ? ' active' : '')} onClick={() => onOpen(s.symbol)} title="Click for chart and details">
         <td><StockLink symbol={s.symbol} company={s.company} className="strong" /></td>
         <td className="muted mv-sec" title={s.sector}>{s.sector}</td>
@@ -100,7 +101,7 @@ function MoversTable({ title, rows, note, onOpen, openSym }) {
         <VolTd symbol={s.symbol} />
         <td className="num hide-m">{fmtVol(s.volume)}</td>
         <Y52Td s={s} />
-      </tr>) : <tr><td colSpan="8" className="muted">N/A</td></tr>}</tbody>
+      </tr>) : <tr><td colSpan="9" className="muted">N/A</td></tr>}</tbody>
     </table></div>
   </div>
 }
@@ -164,6 +165,8 @@ const HOW_TO = [
   ['🌅', 'Pre-Open', 'NSE runs a short "warm-up" from 9:00 to 9:08 am where prices are set before the market opens. The Nifty 50 card shows the price Nifty opens at (as published by NSE), how much that is above or below yesterday\'s close, and how many of the 50 stocks start up (green ↑), down (red ↓) or unchanged (grey —). The F&O card turns the warm-up prices of all F&O stocks into one estimated number. Gap up = the day is likely to start higher than yesterday\'s close. Gap down = lower. Flat = about the same. It is only a starting hint: the market can turn after 9:15.'],
   ['🏦', 'FII / DII', 'What the big money did yesterday. FII = big foreign investors, DII = big Indian investors. + means they bought more than they sold. − means they sold more.'],
   ['🔔', 'Alerts (🔕 Alerts button at the top)', 'Tap it, tick what you want and allow notifications. Your phone then beeps when Market Bias or Nifty OI Change turns Bullish, Neutral or Bearish, or when a new stock appears in a screener you ticked (ORB Scanner, Index ORB, NSE, Trade Setup, Trending Stocks; or Select all), during market hours, even when it is locked. On iPhone, first add the site to your Home Screen (the site shows you how).'],
+  ['🚀', 'Momentum (Top Movers)', 'A score from 0 to 100 for how strongly a stock has been moving on daily candles: its averages, RSI, place in the 20-day range, 1-week move and MACD. 70 or more (green) = strong up, 30 or less (red) = strong down, around 50 = no clear push. It describes the recent past: it is not a buy or sell signal.'],
+  ['↕️', 'Sort any list', 'Click a column heading to sort by it, and click again to turn the order around. The arrow shows the direction.'],
   ['📱', 'Small cards at the top', 'The strip of small cards gives the short version: Overall Market, Market Bias, Nifty OI Change (with today\'s call / put OI change and total OI beside it, calls first), Nifty PCR, Expected Move and the Market Outlook card. Each card has its name on top and its value below. Click (or tap) any card to open its full details: what is behind the number, the levels and how to read it. Green = good sign, red = bad sign, amber = mixed. On a phone, want every number? Turn on the Full data switch at the top to see the big panels instead.'],
   ['🌐', 'Overall Market', 'The first small card at the top. It counts every stock traded on NSE today (about 3,700): ▲ how many went up, ▼ how many went down, Unch = no change, Total = all traded. If 55% or more of the stocks that moved are up, it says Bullish; 45% or less, Bearish; in between, Neutral. Market Bias looks mainly at the big stocks, so the two can differ: Nifty up but Overall Market Bearish means only a few big names are rising.'],
   ['🧮', 'Breadth (Nifty 50 and F&O)', 'Counts how many stocks went up and how many went down. Like a class test: if most students scored better, the class did well. If only the toppers did well, it was not a good day for everyone.'],

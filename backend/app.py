@@ -298,6 +298,9 @@ def live():
     data = engine.live(market_status())
     if data is None:
         raise HTTPException(status_code=503, detail=engine.poll_err or "Loading NSE data — first snapshot in progress.")
+    mom = trend_scan.momentum()
+    for s in data["stocks"]:
+        s["mom"] = mom.get(s["symbol"])
     return data
 
 

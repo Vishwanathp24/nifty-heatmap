@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { CopyTv, Empty, IxTag, Pct, Seg, SortTh, StockLink } from './components.jsx'
+import { CopyTv, Empty, IxTag, MomTd, MomTh, Pct, Seg, SortTh, StockLink } from './components.jsx'
 import { api, fmtNum, fmtPct, fmtVol, heatClass, sortRows, tvStock, usePoll, useSessionState } from './lib.js'
 
 // Sector Heatmap > All Stocks tab: every company traded on NSE today (backend/all_stocks.py), as tiles or as a list.
@@ -61,12 +61,12 @@ export default function AllStocks({ live, onOpen, openSym, legend }) {
             title={`${s.company} · LTP ${fmtNum(s.ltp)} · Company size ${cr(s.mcap)}${s.known ? '' : ' · opens TradingView'}`}>
             <b>{s.symbol}</b><span>{fmtPct(s.pct)}</span><small>{fmtNum(s.ltp)}<IxTag symbol={s.symbol} /></small></button>)}</div>
       : <div className="tbl-wrap"><table className="tbl"><thead><tr>
-          <SortTh label="Stock" k="symbol" defaultDir="asc" {...th} /><th>Company</th><SortTh label="LTP" k="ltp" num {...th} /><SortTh label="Change %" k="pct" num {...th} />
+          <SortTh label="Stock" k="symbol" defaultDir="asc" {...th} /><SortTh label="Company" k="company" defaultDir="asc" {...th} /><SortTh label="LTP" k="ltp" num {...th} /><SortTh label="Change %" k="pct" num {...th} /><MomTh sp={th} />
           <SortTh label="Volume" k="volume" num {...th} /><SortTh label="Traded ₹" k="value" num title="Value of shares traded today" {...th} /><SortTh label="Company size" k="mcap" num title="Market value of the whole company" {...th} /></tr></thead>
           <tbody>{rows.slice(0, limit).map(s => <tr key={s.symbol}>
             <td>{s.known ? <StockLink symbol={s.symbol} company={s.company} /> : <a className="tv-link" href={tvStock(s.symbol)} target="_blank" rel="noopener noreferrer">{s.symbol}<span className="ext">↗</span></a>}
               {s.fo && <span className="cn-fo" title="Has futures and options">F&O</span>}{s.sme && <span className="cn-fo sme" title="Small company listed on NSE's SME platform: sold in fixed lots">SME</span>}</td>
-            <td className="ellipsis">{s.company}</td><td className="num">{fmtNum(s.ltp)}</td><td className="num"><Pct v={s.pct} /></td>
+            <td className="ellipsis">{s.company}</td><td className="num">{fmtNum(s.ltp)}</td><td className="num"><Pct v={s.pct} /></td><MomTd symbol={s.symbol} />
             <td className="num">{fmtVol(s.volume)}</td><td className="num">{cr(s.value)}</td><td className="num">{cr(s.mcap)}</td></tr>)}</tbody></table></div>}
     {rows.length > limit && <button className="btn pn-more" onClick={() => setLimit(l => l + PAGE)}>Show more ({(rows.length - limit).toLocaleString('en-IN')} left)</button>}
     {legend}
@@ -123,7 +123,7 @@ export function Etfs({ legend, scale }) {
             title={`${e.symbol} · follows ${e.follows} · LTP ${fmtNum(e.ltp)} · traded ${cr(e.value)}`}>
             <b>{e.symbol}</b><span>{p(e) == null ? '–' : fmtPct(p(e))}</span><small>{fmtNum(e.ltp)}</small></button>)}</div>
       : <div className="tbl-wrap"><table className="tbl"><thead><tr>
-          <SortTh label="ETF" k="symbol" defaultDir="asc" {...th} /><th>Follows</th><th>Type</th><SortTh label="LTP" k="ltp" num {...th} /><SortTh label="Today %" k="day" num {...th} />
+          <SortTh label="ETF" k="symbol" defaultDir="asc" {...th} /><SortTh label="Follows" k="follows" defaultDir="asc" {...th} /><SortTh label="Type" k="kind" defaultDir="asc" {...th} /><SortTh label="LTP" k="ltp" num {...th} /><SortTh label="Today %" k="day" num {...th} />
           <SortTh label="30 days %" k="month" num {...th} /><SortTh label="1 year %" k="year" num {...th} /><SortTh label="Traded ₹" k="value" num title="Value of units traded today" {...th} />
           <SortTh label="NAV" k="nav" num title={`Value of one unit, published after the session${d.nav_date ? ' of ' + d.nav_date : ''}`} {...th} /><SortTh label="Price vs NAV" k="gap" num title="Last close compared with the NAV. Plus = buyers paid more than the unit is worth" {...th} /></tr></thead>
           <tbody>{rows.map(e => <tr key={e.symbol}>

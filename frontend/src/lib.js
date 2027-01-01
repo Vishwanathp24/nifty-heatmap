@@ -213,16 +213,14 @@ export function useClock(ms = 1000) {
   return now
 }
 
-// Generic sort with nulls always last.
-export function sortRows(rows, key, dir) {
+// Generic sort with empty values always last. key: a field, a path ('tf15.vwap'), one of the shared columns ('~vol',
+// '~mom', '~ph', '~pl': added to SORT_COLS by components.jsx) or a column of the table itself, worked out in `own`.
+export const SORT_COLS = {}
+export function sortRows(rows, key, dir, own) {
   if (!key) return rows
   const mul = dir === 'asc' ? 1 : -1
-  return [...rows].sort((a, b) => {
-    const x = a[key], y = b[key]
-    if (x == null && y == null) return 0
-    if (x == null) return 1
-    if (y == null) return -1
-    if (typeof x === 'string') return x.localeCompare(y) * mul
-    return (x - y) * mul
-  })
+  const f = own?.[key] || SORT_COLS[key] || (key.includes('.') ? r => key.split('.').reduce((o, k) => o?.[k], r) : r => r[key])
+  const none = v => v == null || v === '' || Number.isNaN(v)
+  return rows.map(r => [f(r), r]).sort(([x], [y]) => none(x) || none(y) ? none(x) - none(y)
+    : (typeof x === 'string' || typeof y === 'string' ? String(x).localeCompare(String(y)) : x - y) * mul).map(p => p[1])
 }
