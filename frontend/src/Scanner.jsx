@@ -76,6 +76,8 @@ export function SectorMulti({ sectors, selected, setSelected }) {
   </div>
 }
 
+const tfName = tf => Number(tf) === 60 ? '1-hour' : tf + '-min'  // confirm candle in words
+
 function Filters({ f, setF, tf, setTf, confirm3, setConfirm3, reset }) {
   const set = (k, v) => setF(x => ({ ...x, [k]: v }))
   return <div className="filters">
@@ -101,8 +103,8 @@ function Filters({ f, setF, tf, setTf, confirm3, setConfirm3, reset }) {
     <label>Universe<select value={f.universe} onChange={e => set('universe', e.target.value)}>
       <option value="all">All scanned</option><option value="fo">F&O Only</option><option value="n50">Nifty 50 Only</option><option value="n100">Nifty 100 Only</option><option value="n200">Nifty 200 Only</option>
     </select></label>
-    <label title="Break candle: the first 5- or 15-min candle (aligned to the end of the opening range) that closes beyond it.">Confirm Candle<select value={tf} onChange={e => setTf(Number(e.target.value))}>
-      <option value={5}>5 min close</option><option value={15}>15 min close</option>
+    <label title="Break candle: the first 5-min, 15-min, 30-min or 1-hour candle (aligned to the end of the opening range) that closes beyond it.">Confirm Candle<select value={tf} onChange={e => setTf(Number(e.target.value))}>
+      <option value={5}>5 min close</option><option value={15}>15 min close</option><option value={30}>30 min close</option><option value={60}>1 hour close</option>
     </select></label>
     <label title="After the break candle, the next 3-min candle must confirm. Beyond break close: it closes higher than the break candle's close (breakout) / lower (breakdown). Beyond OR level: it just closes beyond the opening range. A failed confirmation rejects that break and the scanner waits for the next one.">3-min Confirmation<select value={Number(confirm3)} onChange={e => setConfirm3(Number(e.target.value))}>
       <option value={1}>Beyond break close</option><option value={2}>Beyond OR level</option><option value={0}>Off</option>
@@ -234,7 +236,7 @@ function SignalDrawer({ row, tf, confirm3, orm, onClose }) {
     ['Current Price', fmtPrice(row.ltp)], ['Change % (vs prev close)', <Pct v={row.pct_prev} />],
     ['Opening Range High', fmtPrice(s.or_high)], ['Opening Range Low', fmtPrice(s.or_low)],
     ...y52f,
-    ...(s.break_candle ? [[`Break Candle (${tf}-min close)`, `${fmtPrice(s.break_candle.price)} at ${hhmmTo12(s.break_candle.time)}`]] : []),
+    ...(s.break_candle ? [[`Break Candle (${tfName(tf)} close)`, `${fmtPrice(s.break_candle.price)} at ${hhmmTo12(s.break_candle.time)}`]] : []),
     [s.break_candle ? '3-min Confirmation Close' : 'Break Price (candle close)', fmtPrice(s.break_price)], [s.break_candle ? 'Confirmed At' : 'Break Time', hhmmTo12(s.break_time)],
     ['Volume Ratio @ break', s.vol_ratio != null ? `${fmtRatio(s.vol_ratio)} (${s.vol_sessions} session${s.vol_sessions === 1 ? '' : 's'})` : 'N/A — not recorded'],
     ['Volume Ratio now', <span title={row.vol_now_basis}>{fmtRatio(row.vol_ratio_now)}</span>],
@@ -250,7 +252,7 @@ function SignalDrawer({ row, tf, confirm3, orm, onClose }) {
     {s.rejected?.length > 0 && <div className="note-box"><b>{s.rejected.length} earlier break{s.rejected.length > 1 ? 's' : ''} rejected</b> (3-min confirmation failed — hollow markers on the chart):
       {s.rejected.map(r => <div key={r.min}>· {r.time.replace(/^0/, '')} break close {fmtNum(r.price)} → 3-min close {fmtNum(r.confirm_close)}</div>)}</div>}
     {!s.or_exact && <div className="note-box">Opening range taken from NSE's 1-minute price series because the app was not running before {orEndTxt} — intraminute wicks may be missed.</div>}
-    <h4>Intraday 5-minute chart <span className="muted small">shaded {orm <= 15 ? 'pink' : 'light blue'} = opening range 09:15–{orEndTxt} · dashed = OR high / low · marker = {Number(confirm3) ? '3-min confirmation close · hollow = rejected break' : `first ${tf}-min close beyond the range`} · <span className="ema9-t">orange = EMA 9</span>, <span className="ema21-t">purple = EMA 21</span> (▲▼ = crossover)</span></h4>
+    <h4>Intraday 5-minute chart <span className="muted small">shaded {orm <= 15 ? 'pink' : 'light blue'} = opening range 09:15–{orEndTxt} · dashed = OR high / low · marker = {Number(confirm3) ? '3-min confirmation close · hollow = rejected break' : `first ${tfName(tf)} close beyond the range`} · <span className="ema9-t">orange = EMA 9</span>, <span className="ema21-t">purple = EMA 21</span> (▲▼ = crossover)</span></h4>
     {err ? <div className="alert">{err}</div> : data ? <IntradayChart data={data} /> : <Empty>Loading candles…</Empty>}
     <a className="btn primary" href={tvStock(row.symbol)} target="_blank" rel="noopener noreferrer">Open TradingView ↗</a>
   </Drawer>
@@ -291,7 +293,7 @@ export default function Scanner({ orb, live, selected, setSelected, tf, setTf, c
 
   return <>
     <div className="page-title"><h1>ORB Scanner · {OR_TITLE[orm]}</h1>
-      <span className="muted small">{orName} Opening Range (09:15–{orEndTxt} IST) · signal = first {tf}-min candle closing beyond the range{Number(confirm3) === 1 ? ', confirmed by the next 3-min candle closing beyond the break candle\'s close' : Number(confirm3) === 2 ? ', confirmed by the next 3-min candle also closing beyond the range' : ''}</span></div>
+      <span className="muted small">{orName} Opening Range (09:15–{orEndTxt} IST) · signal = first {tfName(tf)} candle closing beyond the range{Number(confirm3) === 1 ? ', confirmed by the next 3-min candle closing beyond the break candle\'s close' : Number(confirm3) === 2 ? ', confirmed by the next 3-min candle also closing beyond the range' : ''}</span></div>
 
     <div className="scan-head">
       {/* Market Bias is shown once, in the strip above the page (with the PCR pill) */}
@@ -324,7 +326,7 @@ export default function Scanner({ orb, live, selected, setSelected, tf, setTf, c
       Signals below are <b>not</b> volume-confirmed.{filters.volBasis === 'break' && !data.live && <> Switch Volume Basis to <button className="btn ghost sm" onClick={() => setF(x => ({ ...x, volBasis: 'now' }))}>Session so far / full day</button> to confirm with full-day volume vs the 5-day average.</>}
     </div>}
     {data?.or_complete && <div className="muted small qualify-line">
-      <b className="strong">{counts.all}</b> signals pass the current filters · {data.rows.length} of {eng.universe} scanned stocks had a {confirm3 ? `${tf}-min break with 3-min confirmation` : `${tf}-min close beyond the range`} at some point this session
+      <b className="strong">{counts.all}</b> signals pass the current filters · {data.rows.length} of {eng.universe} scanned stocks had a {confirm3 ? `${tfName(tf)} break with 3-min confirmation` : `${tfName(tf)} close beyond the range`} at some point this session
       {(filters.vol !== 1 || !filters.holdingOnly || filters.volBasis !== 'now') && <> · <button className="btn ghost sm" onClick={() => setF(x => ({ ...x, vol: 1, volBasis: 'now', holdingOnly: true }))}>Restore default qualification (&gt; 1.0x, still beyond range)</button></>}
     </div>}
     {data && !data.or_complete && <div className="note-box">Opening range 09:15–{orEndTxt} IST is still forming. The scanner starts evaluating completed candles after {orEndTxt}.</div>}

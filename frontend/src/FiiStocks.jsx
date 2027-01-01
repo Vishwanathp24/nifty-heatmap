@@ -7,6 +7,8 @@ const day = iso => new Date(iso + 'T00:00:00+05:30').toLocaleDateString('en-GB',
 const sign = v => v > 0 ? '+' : v < 0 ? '−' : ''
 const Cr = ({ v, net }) => !v ? <span className="muted">—</span> : <span className={net ? 'strong ' + tone(v) : ''}>{net && sign(v)}{fmtNum(Math.abs(v))}</span>
 const Pts = ({ v }) => !isNum(v) ? <span className="muted">—</span> : <span className={'strong ' + tone(v)}>{sign(v)}{Math.abs(v).toFixed(2)}</span>
+// Named large trades since the report: net ₹ Cr, and that as a % of the company
+const Since = ({ cr, pct, n, q }) => !n ? <span className="muted">—</span> : <span title={`${n} large ${n === 1 ? 'trade' : 'trades'} since the ${quarter(q)} report`}>{cr ? <Cr v={cr} net /> : '0'}{isNum(pct) && !!cr && <small className="fs-pct">{sign(pct)}{Math.abs(pct).toFixed(2)}%</small>}</span>
 const Tag = ({ w }) => <span className={'fs-tag ' + (w === 'D' ? 'd' : '')}>{w === 'D' ? 'DII' : 'FII'}</span>
 
 function useBar(id) {
@@ -72,19 +74,23 @@ export function StockHoldings() {
   const [side, setSide] = useSessionState('fd.hold.side', 'all'), sp = useSort('fii_chg'), [bar, pass] = useBar('fd.hold')
   const all = res.data?.rows || []
   const shown = sortRows(pass(all).filter(HOLD.find(x => x[0] === side)[2]), sp.sort.key, sp.sort.dir)
-  return <Section title="How much FIIs and DIIs own of each stock (%)" subtitle="From the report each company files with NSE after every quarter. Change = percentage points vs the quarter before">
+  return <Section title="How much FIIs and DIIs own of each stock (%)" subtitle="From the report each company files with NSE after every quarter. Change = percentage points vs the quarter before. Large trades and delivery are updated after each market day">
     {res.error && !res.data && <div className="alert">{res.error}</div>}
     <div className="fs-bar"><Seg value={side} onChange={setSide} options={HOLD.map(([value, label]) => ({ value, label }))} />{bar}<CopyTv symbols={shown.map(r => r.symbol)} /></div>
     {!all.length ? <Empty>Reading the quarterly reports for the first time. This takes some minutes…</Empty> : <>
-      <p className="muted small">{shown.length} of {all.length} stocks{res.data.loading ? ` · still reading reports (${all.length} of ${res.data.total})` : ''} · quarterly, so not today's buying</p>
+      <p className="muted small">{shown.length} of {all.length} stocks{res.data.loading ? ` · still reading reports (${all.length} of ${res.data.total})` : ''} · FII % and DII % are quarterly · large trades are only the ones NSE publishes with names, not the full daily holding{res.data.dlv_day ? ` · delivery of ${day(res.data.dlv_day)}` : ''}</p>
       <div className="panel tbl-wrap"><table className="tbl">
         <thead><tr><SortTh label="Stock" k="symbol" {...sp} defaultDir="asc" /><SortTh label="Sector" k="sector" {...sp} defaultDir="asc" /><LotTh sp={sp} />
           <SortTh label="FII %" k="fii" {...sp} num title="Share of the company owned by foreign institutions" /><SortTh label="FII Change" k="fii_chg" {...sp} num />
+          <SortTh label="FII Large Trades" k="f_cr" {...sp} num title="Since the report: FII bought minus sold in bulk and block deals, ₹ crore, and as % of the company. — = none published" />
           <SortTh label="DII %" k="dii" {...sp} num title="Share owned by Indian institutions: mutual funds, insurers, banks, pension funds" /><SortTh label="DII Change" k="dii_chg" {...sp} num />
+          <SortTh label="DII Large Trades" k="d_cr" {...sp} num title="Since the report: DII bought minus sold in bulk and block deals, ₹ crore, and as % of the company. — = none published" />
+          <SortTh label="Delivery %" k="dlv" {...sp} num title="Share of the day's volume taken as delivery, not squared off the same day. All buyers, not only FII / DII" /><SortTh label="vs 5D" k="dlv_chg" {...sp} num title="Delivery % minus its average of the 5 trading days before, in percentage points" />
           <SortTh label="Mutual Funds %" k="mf" {...sp} num title="Part of DII %" /><SortTh label="MF Change" k="mf_chg" {...sp} num /><SortTh label="Promoter %" k="pro" {...sp} num /><SortTh label="Quarter" k="quarter" {...sp} num /></tr></thead>
         <tbody>{shown.map(r => <tr key={r.symbol}>
           <td><StockLink symbol={r.symbol} company={r.company} className="strong" /><TopTag symbol={r.symbol} /></td><td className="muted">{r.sector}</td><LotTd symbol={r.symbol} />
-          <td className="num">{r.fii.toFixed(2)}</td><td className="num"><Pts v={r.fii_chg} /></td><td className="num">{r.dii.toFixed(2)}</td><td className="num"><Pts v={r.dii_chg} /></td>
+          <td className="num">{r.fii.toFixed(2)}</td><td className="num"><Pts v={r.fii_chg} /></td><td className="num nowrap"><Since cr={r.f_cr} pct={r.f_pct} n={r.f_n} q={r.quarter} /></td><td className="num">{r.dii.toFixed(2)}</td><td className="num"><Pts v={r.dii_chg} /></td><td className="num nowrap"><Since cr={r.d_cr} pct={r.d_pct} n={r.d_n} q={r.quarter} /></td>
+          <td className="num">{isNum(r.dlv) ? r.dlv.toFixed(1) : '—'}</td><td className="num"><Pts v={r.dlv_chg} /></td>
           <td className="num">{r.mf.toFixed(2)}</td><td className="num"><Pts v={r.mf_chg} /></td><td className="num">{r.pro.toFixed(2)}</td><td className="num nowrap">{quarter(r.quarter)}</td></tr>)}</tbody></table>
         {!shown.length && <Empty>No stock matches these filters.</Empty>}</div></>}
   </Section>

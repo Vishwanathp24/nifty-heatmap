@@ -30,12 +30,26 @@ export function useTopPass() {
 export function topRows(map, n) {
   return rows => momPass(LIVE.momCat)(n ? rows.filter(r => map[r.symbol] && map[r.symbol][1] <= n) : rows)
 }
-// Momentum category picked in the filter bar ('' = all): keeps the rows whose score is in it
-export const momPass = cat => rows => cat ? rows.filter(r => momCatOf(LIVE.map[r.symbol]?.mom) === cat) : rows
+// Momentum categories ticked in the filter bar ('' = all, else e.g. 'sbull,bull'): keeps the rows whose score is in one of them
+export const momHas = (cat, score) => !cat || cat.split(',').includes(momCatOf(score))
+export const momPass = cat => rows => cat ? rows.filter(r => momHas(cat, LIVE.map[r.symbol]?.mom)) : rows
 export function MomFilter() {
-  const { momCat = '', setMomCat } = useContext(TopMoversCtx)
-  return <label className="mom-filter" title={MOM_TIP}>Momentum<select value={momCat} onChange={e => setMomCat(e.target.value)} className={momCat ? 'on' : ''}>
-    <option value="">All</option>{MOM_CATS.map(([value, label, range]) => <option key={value} value={value}>{label} ({range})</option>)}</select></label>
+  const { momCat = '', setMomCat } = useContext(TopMoversCtx), [open, setOpen] = useState(false), box = useRef(null), pop = useRef(null)
+  const on = momCat ? momCat.split(',') : [], names = MOM_CATS.filter(c => on.includes(c[0])).map(c => c[1])
+  const toggle = id => setMomCat(MOM_CATS.map(c => c[0]).filter(c => on.includes(c) !== (c === id)).join(','))
+  useEffect(() => {
+    if (!open) return
+    const out = e => { if (!box.current?.contains(e.target)) setOpen(false) }, esc = e => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('pointerdown', out); document.addEventListener('keydown', esc)
+    const over = pop.current.getBoundingClientRect().right - document.documentElement.clientWidth + 8  // keep the list on the screen
+    if (over > 0) pop.current.style.left = -over + 'px'
+    return () => { document.removeEventListener('pointerdown', out); document.removeEventListener('keydown', esc) }
+  }, [open])
+  return <div className="mom-filter" ref={box} title={open ? undefined : MOM_TIP}>Momentum
+    <button type="button" className={'mom-btn' + (momCat ? ' on' : '')} aria-expanded={open} onClick={() => setOpen(o => !o)}><span>{!names.length ? 'All' : names.length < 3 ? names.join(', ') : names.length + ' selected'}</span><svg width="10" height="6" viewBox="0 0 10 6" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M1 1l4 4 4-4" /></svg></button>
+    {open && <div className="mom-pop" ref={pop} role="group" aria-label="Momentum">
+      <label><input type="checkbox" checked={!momCat} onChange={() => setMomCat('')} />All</label>
+      {MOM_CATS.map(([id, label, range]) => <label key={id}><input type="checkbox" checked={on.includes(id)} onChange={() => toggle(id)} />{label} ({range})</label>)}</div>}</div>
 }
 
 // Two switches: Top 10 and Top 20 gainers + losers (one at a time; tap the ticked one to show all stocks).

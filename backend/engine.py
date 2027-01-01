@@ -450,7 +450,7 @@ class Engine:
             return None
         if until < or_end:
             return None
-        # Break candle: first completed tf-minute candle (5 or 15, aligned to 10:15)
+        # Break candle: first completed tf-minute candle (5, 15, 30 or 60, aligned to the end of the range)
         # closing beyond the range. With confirm3, the 3-minute candle right after
         # it must show follow-through: close ABOVE the break candle's close for a
         # breakout (BELOW it for a breakdown); the signal is then that 3-min close.
@@ -534,8 +534,8 @@ class Engine:
         }
 
     def scan(self, tf, confirm3=False, orm=60):
-        if tf not in (5, 15):
-            raise ValueError("tf must be 5 or 15")
+        if tf not in (5, 15, 30, 60):
+            raise ValueError("tf must be 5, 15, 30 or 60")
         if orm not in OR_MINUTES:
             raise ValueError("opening range must be 60 or 15 minutes")
         now = datetime.now(IST)

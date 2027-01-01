@@ -2,7 +2,8 @@
 two official sources that do name stocks:
   deals()    - bulk and block deals (large trades NSE publishes after the close with the client's name); the client is
                read as foreign (F) or Indian institution (D) from its name, anyone else is left out
-  holdings() - the quarterly shareholding reports: FII % and DII % of each live stock, and the change from the quarter before
+  holdings() - the quarterly shareholding reports: FII % and DII % of each live stock, and the change from the quarter before,
+               plus the named large trades since that report and the daily delivery % (everyone's, not only FII / DII)
 Published data never changes, so both are kept on disk and only new reports are fetched."""
 import csv
 import io
@@ -19,6 +20,7 @@ from store import DB_PATH
 IST = timezone(timedelta(hours=5, minutes=30))
 DEALS_FILE = DB_PATH.parent / "fii_deals.json"
 HOLD_FILE = DB_PATH.parent / "fii_holdings.json"
+DELIV_FILE = DB_PATH.parent / "delivery.json"
 DEAL_DAYS = 31
 DEALS_REFRESH = 30 * 60
 HOLD_REFRESH = 6 * 3600
@@ -96,6 +98,66 @@ def parse_deals(bulk, block):
     return out
 
 
+def share_factor(subject):
+    """How many shares one old share became: 'Bonus 3:1' -> 4, 'Split From Rs 10 To Rs 2' -> 5. 1 for anything else."""
+    m = re.search(r"bonus\D*(\d+)\s*:\s*(\d+)", subject, re.I)
+    if m:
+        return (int(m[1]) + int(m[2])) / int(m[2])
+    m = re.search(r"(?:split|sub-division|consolidation).*?from\s+r[se]\.?\s*([\d.]+).*?to\s+r[se]\.?\s*([\d.]+)", subject, re.I)
+    return float(m[1]) / float(m[2]) if m else 1
+
+
+def _share_changes(since, today):
+    """symbol -> [[ex-date, factor]]: bonuses and splits, so trades after one are counted in the report's shares."""
+    out = {}
+    for x in sources.nse.get(sources.NSE_API + f"corporates-corporateActions?index=equities&from_date={since:%d-%m-%Y}&to_date={today:%d-%m-%Y}", timeout=40):
+        f = share_factor(x.get("subject") or "")
+        if f != 1 and x.get("series") in ("EQ", "BE"):
+            out.setdefault(x["symbol"], []).append([datetime.strptime(x["exDate"], "%d-%b-%Y").date().isoformat(), f])
+    return out
+
+
+# ---- delivery %: NSE's end-of-day file, last six trading days
+_v = _load(DELIV_FILE, {"files": {}, "days": {}})  # files: date in the file name -> trading date inside it
+
+
+def parse_delivery(text):
+    day, out = None, {}
+    for r in csv.reader(io.StringIO(text)):
+        r = [x.strip() for x in r]
+        if len(r) >= 15 and r[1] in ("EQ", "BE", "BZ") and (p := _num(r[14])) is not None:
+            day = day or datetime.strptime(r[2], "%d-%b-%Y").date().isoformat()
+            out[r[0]] = p
+    return day, out
+
+
+def _refresh_delivery(today):
+    files, days, seen = dict(_v["files"]), dict(_v["days"]), set()
+    for back in range(16):
+        d = today - timedelta(days=back)
+        if d.weekday() > 4:
+            continue
+        name = d.isoformat()
+        if files.get(name) not in days:
+            try:
+                day, got = parse_delivery(sources.nse.get(f"https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_{d:%d%m%Y}.csv", raw=True, timeout=30).decode("utf-8", "replace"))
+            except sources.SourceError:
+                continue  # not published yet
+            if not got:
+                continue
+            days[day] = got
+            if day == name or back:  # on a holiday NSE serves the day before under the holiday's name
+                files[name] = day
+            seen.add(day)
+        else:
+            seen.add(files[name])
+        if len(seen) == 6:
+            break
+    if seen:
+        _v.update(days={k: days[k] for k in seen}, files={k: v for k, v in files.items() if v in seen})
+        _save(DELIV_FILE, _v)
+
+
 _d = {"at": 0.0, "busy": False, "data": _load(DEALS_FILE, None)}
 _lock = threading.Lock()
 
@@ -104,12 +166,21 @@ def _refresh_deals():
     try:
         today = datetime.now(IST).date()
         url = sources.NSE_API + "historicalOR/bulk-block-short-deals?optionType={}&from={:%d-%m-%Y}&to={:%d-%m-%Y}&csv=true"
-        texts = [sources.nse.get(url.format(t, today - timedelta(days=DEAL_DAYS), today), raw=True, timeout=40).decode("utf-8", "replace")
+        since = _quarter_ends(today)[-1] + timedelta(days=1)  # back to the oldest report a company can still be on
+        texts = [sources.nse.get(url.format(t, since, today), raw=True, timeout=40).decode("utf-8", "replace")
                  for t in ("bulk_deals", "block_deals")]
         rows = parse_deals(*texts)
         if rows:
-            _d["data"] = {"rows": rows, "fetched_at": datetime.now(IST).isoformat()}
+            long, first = {}, (today - timedelta(days=DEAL_DAYS)).isoformat()
+            for r in rows:
+                long.setdefault(r["symbol"], []).append([r["date"], r["who"], r["qty"] if r["side"] == "BUY" else -r["qty"], r["cr"] if r["side"] == "BUY" else -r["cr"]])
+            try:
+                changes = _share_changes(since, today)
+            except (sources.SourceError, KeyError, ValueError):
+                changes = (_d["data"] or {}).get("changes")  # None = unknown: no % of the company is shown
+            _d["data"] = {"rows": [r for r in rows if r["date"] >= first], "fetched_at": datetime.now(IST).isoformat(), "long": long, "changes": changes}
             _save(DEALS_FILE, _d["data"])
+        _refresh_delivery(today)
     except sources.SourceError:
         _d["at"] = time.time() - DEALS_REFRESH + 120  # try again in 2 minutes
     finally:
@@ -121,7 +192,30 @@ def deals():
         if time.time() - _d["at"] > DEALS_REFRESH and not _d["busy"]:
             _d.update(at=time.time(), busy=True)
             threading.Thread(target=_refresh_deals, name="fii-deals", daemon=True).start()
-    return _d["data"] or {"rows": [], "loading": True}
+    d = _d["data"]
+    return {"rows": d["rows"], "fetched_at": d["fetched_at"]} if d else {"rows": [], "loading": True}
+
+
+def _since(symbol, quarter, shares):
+    """Named large trades after the report date: net ₹ crore, % of the company and number of trades, for FII (f) and DII (d)."""
+    data = _d["data"] or {}
+    if "long" not in data:
+        return {}
+    changes, out = data.get("changes"), {}
+    for w, k in (("F", "f"), ("D", "d")):
+        ts = [t for t in data["long"].get(symbol, ()) if t[1] == w and t[0] > quarter]
+        if not ts:
+            continue
+        out.update({k + "_cr": round(sum(t[3] for t in ts), 2), k + "_n": len(ts)})
+        if shares and changes is not None:
+            net = 0
+            for day, _, qty, _ in ts:
+                for ex, f in changes.get(symbol, ()):
+                    if quarter < ex <= day:
+                        qty /= f
+                net += qty
+            out[k + "_pct"] = round(100 * net / shares, 2)
+    return out
 
 
 # ---- quarterly shareholding
@@ -130,12 +224,16 @@ _PARTS = {"fii": "InstitutionsForeign", "dii": "InstitutionsDomestic", "mf": "Mu
 _h = {"at": 0.0, "busy": False, "data": _load(HOLD_FILE, {}), "total": 0}  # data: symbol -> {quarter end: {url, fii, dii, mf, pro}}
 
 
+_SHARES = re.compile(r"<[^>]*:NumberOfShares\s[^>]*contextRef=\"ShareholdingPattern_ContextI\"[^>]*>([^<]*)<")
+
+
 def parse_holding(xml):
     v = dict(_TAG.findall(xml))
     whole = _num(v.get("ShareholdingPattern"))
     if not whole or "InstitutionsForeign" not in v and "InstitutionsDomestic" not in v:
         return None
-    return {k: round(100 * (_num(v.get(tag, 0)) or 0) / whole, 2) for k, tag in _PARTS.items()}
+    sh = _SHARES.search(xml)
+    return {**{k: round(100 * (_num(v.get(tag, 0)) or 0) / whole, 2) for k, tag in _PARTS.items()}, "sh": _num(sh[1]) if sh else None}
 
 
 def _quarter_ends(today):
@@ -168,7 +266,8 @@ def _refresh_holdings(symbols):
                 want[(s, q)] = latest[(s, q)][1]
         _h["total"] = len({s for s, _ in want})
         data, new = _h["data"], 0
-        todo = [(s, q, url) for (s, q), url in sorted(want.items(), key=lambda kv: kv[0][1], reverse=True) if data.get(s, {}).get(q, {}).get("url") != url]
+        newest = {s: max(q for sym, q in want if sym == s) for s, _ in want}
+        todo = [(s, q, url) for (s, q), url in sorted(want.items(), key=lambda kv: kv[0][1], reverse=True) if (had := data.get(s, {}).get(q, {})).get("url") != url or q == newest[s] and "sh" not in had]
 
         def read(job):
             time.sleep(0.5)  # leave room for the live prices, which use the same connection
@@ -197,6 +296,8 @@ def holdings(stocks):
         if stocks and time.time() - _h["at"] > HOLD_REFRESH and not _h["busy"]:
             _h.update(at=time.time(), busy=True)
             threading.Thread(target=_refresh_holdings, args=(set(stocks),), name="fii-holdings", daemon=True).start()
+    deals()  # keeps the trades and the delivery file fresh
+    ddays = sorted(_v["days"], reverse=True)
     rows = []
     for s, qs in list(_h["data"].items()):
         meta = stocks.get(s)
@@ -206,6 +307,12 @@ def holdings(stocks):
         cur, old = qs[ends[0]], None
         if len(ends) > 1 and 80 <= (date.fromisoformat(ends[0]) - date.fromisoformat(ends[1])).days <= 100:
             old = qs[ends[1]]
+        dl = [_v["days"][d].get(s) for d in ddays]
+        before = [x for x in dl[1:] if x is not None]
+        now = dl[0] if dl else None
+        t = _since(s, ends[0], cur.get("sh"))
         rows.append({"symbol": s, "company": meta.get("company"), "sector": meta.get("sector"), "fo": bool(meta.get("fo")), "quarter": ends[0],
-                     **{k: cur[k] for k in _PARTS}, **{k + "_chg": round(cur[k] - old[k], 2) if old else None for k in _PARTS}})
-    return {"rows": rows, "loading": _h["busy"] and sum(r["fii_chg"] is not None for r in rows) < _h["total"] * 0.97 or not rows, "total": _h["total"] or len(stocks)}
+                     **{k: cur[k] for k in _PARTS}, **{k + "_chg": round(cur[k] - old[k], 2) if old else None for k in _PARTS},
+                     **{k: t.get(k) for k in ("f_cr", "f_pct", "f_n", "d_cr", "d_pct", "d_n")},
+                     "dlv": now, "dlv_chg": round(now - sum(before) / len(before), 2) if now is not None and len(before) >= 3 else None})
+    return {"rows": rows, "dlv_day": ddays[0] if ddays else None, "loading": _h["busy"] and sum(r["fii_chg"] is not None for r in rows) < _h["total"] * 0.97 or not rows, "total": _h["total"] or len(stocks)}

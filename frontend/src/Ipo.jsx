@@ -1,5 +1,5 @@
 import React, { useContext, useCallback, useEffect, useMemo, useState } from 'react'
-import { CopyTv, Drawer, Empty, Seg, momCatOf, MomFilter, MomTd, MomTh, SortTh, StockLink, TopMoversCtx, VolTd, VolTh } from './components.jsx'
+import { CopyTv, Drawer, Empty, Seg, momHas, MomFilter, MomTd, MomTh, SortTh, StockLink, TopMoversCtx, VolTd, VolTh } from './components.jsx'
 import { PageNote } from './guide-parts.jsx'
 import { api, fmtNum, fmtVol, isNum, istTime, sortRows, usePoll, useSessionState } from './lib.js'
 
@@ -212,7 +212,7 @@ function Recent({ rows, board, below, search }) {
   const [sort, setSort] = useState({ key: 'listing_date', dir: 'desc' })
   const q = search.trim().toUpperCase(), { momCat } = useContext(TopMoversCtx)
   const shown = sortRows(rows.map(r => ({ ...r, days: daysSince(r.listing_date) })).filter(r =>
-    (!momCat || momCatOf(r.mom) === momCat) &&
+    momHas(momCat, r.mom) &&
     (board === 'all' || (board === 'sme') === (r.board === 'NSE SME')) &&
     (!below || (isNum(r.pct_vs_issue) && r.pct_vs_issue < 0)) &&
     (!q || r.symbol.includes(q) || (r.company || '').toUpperCase().includes(q))), sort.key, sort.dir, { '~mom': r => r.mom })

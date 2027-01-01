@@ -2163,3 +2163,14 @@ td.mom { white-space: nowrap } td.mom small { display: inline-block; min-width: 
 .fs-who > td { background: var(--surface-2, #F8FAFC); white-space: normal; padding: 8px 12px }
 .fs-who ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 12.5px }
 .fs-tag { display: inline-block; font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: #E0E7FF; color: #3730A3; margin-right: 6px } .fs-tag.d { background: #FEF3C7; color: #92400E }
+
+.fs-pct { margin-left: 5px; color: var(--ink-3); font-size: 11px; font-weight: 500 }
+.mom-filter { position: relative }
+.app .mom-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 110px; height: 30px; padding: 0 6px 0 9px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--panel); color: var(--ink, #111827); font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap }
+.app .mom-btn.on { border-color: var(--accent); background: var(--accent-bg) } .mom-btn svg { flex: none; color: var(--muted) }
+/* the open list looks like the system menu it replaces */
+.mom-pop { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; padding: 5px; background: #5B5B5E; border: 1px solid #77777A; border-radius: 7px; box-shadow: 0 8px 24px rgba(0,0,0,.28) }
+.app .mom-filter .mom-pop label { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 7px; width: auto; min-width: 0; margin: 0; padding: 3px 10px 3px 6px; font-size: 13px; font-weight: 500; line-height: 18px; color: #fff; white-space: nowrap; cursor: pointer; border-radius: 5px }
+.app .mom-filter .mom-pop label:hover, .app .mom-filter .mom-pop label:focus-within { background: #0A7AFF }
+.app .mom-filter .mom-pop input { width: 13px; height: 13px; min-width: 0; min-height: 0; margin: 0; accent-color: #0A7AFF }
+@media (max-width: 700px) { .app .mom-filter .mom-pop label { padding: 8px 14px 8px 8px; font-size: 14px } .app .mom-filter .mom-pop input { width: 16px; height: 16px } }
