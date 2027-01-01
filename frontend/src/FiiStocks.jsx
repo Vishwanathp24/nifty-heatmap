@@ -1,5 +1,5 @@
 import React, { useContext, useMemo, useState } from 'react'
-import { CopyTv, Empty, LIVE, Section, Seg, SortTh, StockLink, TopFilter, TopMoversCtx, TopTag, useSort } from './components.jsx'
+import { CopyTv, Empty, LIVE, LotTd, LotTh, Section, Seg, SortTh, StockLink, TopFilter, TopMoversCtx, TopTag, useSort } from './components.jsx'
 import { api, fmtNum, isNum, sortRows, tone, usePoll, useSessionState } from './lib.js'
 
 // FII / DII page, stock by stock (backend fiistocks.py): large trades with the buyer / seller name, and quarterly holdings.
@@ -47,16 +47,16 @@ export function StockDeals() {
     {!all.length ? <Empty>Loading NSE deals…</Empty> : <>
       <p className="muted small">{shown.length} {shown.length === 1 ? 'stock' : 'stocks'} · latest deals {day(last)} · click a row to see who bought and sold</p>
       <div className="panel tbl-wrap"><table className="tbl">
-        <thead><tr><SortTh label="Stock" k="symbol" {...sp} defaultDir="asc" /><SortTh label="FII Net" k="f" {...sp} num title="FII bought minus sold, ₹ crore" /><SortTh label="DII Net" k="d" {...sp} num title="DII bought minus sold, ₹ crore" />
+        <thead><tr><SortTh label="Stock" k="symbol" {...sp} defaultDir="asc" /><LotTh sp={sp} /><SortTh label="FII Net" k="f" {...sp} num title="FII bought minus sold, ₹ crore" /><SortTh label="DII Net" k="d" {...sp} num title="DII bought minus sold, ₹ crore" />
           <SortTh label="FII Bought" k="fb" {...sp} num /><SortTh label="FII Sold" k="fs" {...sp} num /><SortTh label="DII Bought" k="db" {...sp} num /><SortTh label="DII Sold" k="ds" {...sp} num />
           <SortTh label="Trades" k="n" {...sp} num /><SortTh label="Last Deal" k="last" {...sp} num /></tr></thead>
         <tbody>{shown.map(r => <React.Fragment key={r.symbol}>
           <tr className="fs-row" onClick={() => setOpen(o => o === r.symbol ? null : r.symbol)} aria-expanded={open === r.symbol}>
             <td><StockLink symbol={r.symbol} company={r.company} className="strong" /><TopTag symbol={r.symbol} /><div className="muted small ellipsis">{r.company}</div></td>
-            <td className="num"><Cr v={r.f} net /></td><td className="num"><Cr v={r.d} net /></td>
+            <LotTd symbol={r.symbol} /><td className="num"><Cr v={r.f} net /></td><td className="num"><Cr v={r.d} net /></td>
             <td className="num"><Cr v={r.fb} /></td><td className="num"><Cr v={r.fs} /></td><td className="num"><Cr v={r.db} /></td><td className="num"><Cr v={r.ds} /></td>
             <td className="num">{r.n}<span className="fs-open">{open === r.symbol ? '▲' : '▼'}</span></td><td className="num nowrap">{day(r.last)}</td></tr>
-          {open === r.symbol && <tr className="fs-who"><td colSpan={9}><ul>{r.trades.map(t => <li key={t.date + t.client + t.side}><Tag w={t.who} />{day(t.date)} · {t.client} <b className={t.side === 'BUY' ? 'up' : 'down'}>{t.side === 'BUY' ? 'bought' : 'sold'}</b> {t.qty.toLocaleString('en-IN')} shares at ₹{fmtNum(t.price)} = <b>₹{fmtNum(t.cr)} Cr</b>{t.block ? ' · block deal' : ''}</li>)}</ul></td></tr>}
+          {open === r.symbol && <tr className="fs-who"><td colSpan={10}><ul>{r.trades.map(t => <li key={t.date + t.client + t.side}><Tag w={t.who} />{day(t.date)} · {t.client} <b className={t.side === 'BUY' ? 'up' : 'down'}>{t.side === 'BUY' ? 'bought' : 'sold'}</b> {t.qty.toLocaleString('en-IN')} shares at ₹{fmtNum(t.price)} = <b>₹{fmtNum(t.cr)} Cr</b>{t.block ? ' · block deal' : ''}</li>)}</ul></td></tr>}
         </React.Fragment>)}</tbody></table>
         {!shown.length && <Empty>No stock matches these filters.</Empty>}</div></>}
   </Section>
@@ -78,12 +78,12 @@ export function StockHoldings() {
     {!all.length ? <Empty>Reading the quarterly reports for the first time. This takes some minutes…</Empty> : <>
       <p className="muted small">{shown.length} of {all.length} stocks{res.data.loading ? ` · still reading reports (${all.length} of ${res.data.total})` : ''} · quarterly, so not today's buying</p>
       <div className="panel tbl-wrap"><table className="tbl">
-        <thead><tr><SortTh label="Stock" k="symbol" {...sp} defaultDir="asc" /><SortTh label="Sector" k="sector" {...sp} defaultDir="asc" />
+        <thead><tr><SortTh label="Stock" k="symbol" {...sp} defaultDir="asc" /><SortTh label="Sector" k="sector" {...sp} defaultDir="asc" /><LotTh sp={sp} />
           <SortTh label="FII %" k="fii" {...sp} num title="Share of the company owned by foreign institutions" /><SortTh label="FII Change" k="fii_chg" {...sp} num />
           <SortTh label="DII %" k="dii" {...sp} num title="Share owned by Indian institutions: mutual funds, insurers, banks, pension funds" /><SortTh label="DII Change" k="dii_chg" {...sp} num />
           <SortTh label="Mutual Funds %" k="mf" {...sp} num title="Part of DII %" /><SortTh label="MF Change" k="mf_chg" {...sp} num /><SortTh label="Promoter %" k="pro" {...sp} num /><SortTh label="Quarter" k="quarter" {...sp} num /></tr></thead>
         <tbody>{shown.map(r => <tr key={r.symbol}>
-          <td><StockLink symbol={r.symbol} company={r.company} className="strong" /><TopTag symbol={r.symbol} /></td><td className="muted">{r.sector}</td>
+          <td><StockLink symbol={r.symbol} company={r.company} className="strong" /><TopTag symbol={r.symbol} /></td><td className="muted">{r.sector}</td><LotTd symbol={r.symbol} />
           <td className="num">{r.fii.toFixed(2)}</td><td className="num"><Pts v={r.fii_chg} /></td><td className="num">{r.dii.toFixed(2)}</td><td className="num"><Pts v={r.dii_chg} /></td>
           <td className="num">{r.mf.toFixed(2)}</td><td className="num"><Pts v={r.mf_chg} /></td><td className="num">{r.pro.toFixed(2)}</td><td className="num nowrap">{quarter(r.quarter)}</td></tr>)}</tbody></table>
         {!shown.length && <Empty>No stock matches these filters.</Empty>}</div></>}

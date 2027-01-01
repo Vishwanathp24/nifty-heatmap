@@ -257,6 +257,7 @@ const GUIDES = {
       ['💵', 'Cash Market', 'NSE provisional buy, sell and net in crores for FII and DII. NSE only gives the latest day, so the list grows by one row each day.'],
       ['🏢', 'Why no daily list per stock', 'NSE gives the daily FII / DII buying and selling only as one total for the whole market. Nobody publishes it stock by stock each day. Stock Deals and Stock Holdings use the two official sources that do name the stock.'],
       ['🤝', 'Stock Deals', 'Large trades (bulk and block deals) that NSE publishes after the close with the buyer or seller name. Only foreign (FII) and Indian institutions (DII: mutual funds, insurers, pension funds, banks) are shown. Net = bought minus sold, in ₹ crore. Click a row to see who traded. We read FII or DII from the name, so a few can be missed or wrong, and smaller trades are never published.'],
+      ['📦', 'Lot Size', 'In Stock Deals and Stock Holdings: how many shares are in one futures or options lot of that stock this month, from NSE. A dash means the stock has no futures and options.'],
       ['🧾', 'Stock Holdings', 'How much of each company FIIs and DIIs own, from the report every company files after each quarter, and the change from the quarter before. A rise means they own a bigger share than three months ago. New reports come about 2 to 3 weeks after a quarter ends, so it is not recent buying.'],
     ],
     steps: [

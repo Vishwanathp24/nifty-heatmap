@@ -287,14 +287,19 @@ export const MOM_TIP = 'Momentum score, 0 to 100, from daily candles: price abov
 export const MOM_CATS = [['sbull', 'Strong bullish', '70 to 100'], ['bull', 'Bullish', '55 to 69'], ['flat', 'Neutral', '46 to 54'], ['bear', 'Bearish', '31 to 45'], ['sbear', 'Strong bearish', '0 to 30']]
 export const momCatOf = v => !isNum(v) ? null : v >= 70 ? 'sbull' : v >= 55 ? 'bull' : v > 45 ? 'flat' : v > 30 ? 'bear' : 'sbear'
 export const momWord = v => MOM_CATS.find(c => c[0] === momCatOf(v))?.[1]
+export const LotTh = ({ sp }) => <SortTh label="Lot Size" k="~lot" {...sp} num title="Shares in one F&O lot this month (NSE). — = the stock has no futures and options" />
+export function LotTd({ symbol }) {
+  useContext(VolCtx)  // redraw with the live list
+  return <td className="num">{LIVE.map[symbol]?.lot?.toLocaleString('en-IN') ?? <span className="muted">—</span>}</td>
+}
 // Lot size (shares in one F&O contract, from NSE) comes right after Momentum in every stock list unless lot={false}
 export const MomTh = ({ sp, lot = true }) => <><SortTh label="Momentum" k="~mom" {...sp} num title={MOM_TIP} />
-  {lot && <SortTh label="Lot Size" k="~lot" {...sp} num title="Shares in one F&O lot this month (NSE). — = the stock has no futures and options" />}</>
+  {lot && <LotTh sp={sp} />}</>
 export function MomTd({ symbol, score, lot = true }) {  // score: a list that brings its own (Recent IPOs)
   useContext(VolCtx)  // redraw with the live list
   const v = score !== undefined ? score : LIVE.map[symbol]?.mom
   return <>{isNum(v) ? <td className={'num mom ' + (v >= 55 ? 'up' : v <= 45 ? 'down' : '') + (v >= 70 || v <= 30 ? ' strong' : '')} title={momWord(v) + ': ' + v + ' out of 100'}>{v}<small>{momWord(v)}</small></td> : <td className="num muted">—</td>}
-    {lot && <td className="num">{LIVE.map[symbol]?.lot?.toLocaleString('en-IN') ?? <span className="muted">—</span>}</td>}</>
+    {lot && <LotTd symbol={symbol} />}</>
 }
 export function VolTh({ sp, mom = true, lot }) {
   return <><SortTh label="Vol vs 5D" k="~vol" {...sp} num title={VOL5_TIP} />{mom && <MomTh sp={sp} lot={lot} />}</>
