@@ -108,10 +108,10 @@ export function ChartIcon({ name }) {
 
 export const Pct = ({ v, d }) => <span className={'num ' + tone(v)}>{fmtPct(v, d)}</span>
 
-export function SortTh({ label, k, sort, setSort, num, title, defaultDir = 'desc' }) {
+export function SortTh({ label, k, sort, setSort, num, title, defaultDir = 'desc', hideM }) {
   const active = sort.key === k
   const next = () => setSort(active ? { key: k, dir: sort.dir === 'desc' ? 'asc' : 'desc' } : { key: k, dir: defaultDir })
-  return <th className={(num ? 'num ' : '') + 'sortable' + (active ? ' sorted' : '')} onClick={next} title={title || 'Sort'}
+  return <th className={(num ? 'num ' : '') + (hideM ? 'hide-m ' : '') + 'sortable' + (active ? ' sorted' : '')} onClick={next} title={title || 'Sort'}
     aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
     {label}<span className="arrow">{active ? (sort.dir === 'asc' ? '▲' : '▼') : '↕'}</span>
   </th>

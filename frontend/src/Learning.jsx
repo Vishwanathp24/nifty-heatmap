@@ -96,6 +96,8 @@ const CATEGORIES = [
 // their work, so each note credits and links the original post and the files are not hosted here.
 // c topic · l level · t title · m market · tf chart / time · i idea · s steps · x stop loss · e exit · d the author's data · k keep in mind
 const TOPICS = [['start', 'Start Here'], ['risk', 'Risk & Money'], ['open', 'Opening Hour'], ['trend', 'Trend & Pullback'], ['ind', 'Indicators'], ['break', 'Breakouts'], ['trap', 'Traps & Zones'], ['opt', 'Options & Expiry']]
+// w in each note: what you do in it, as its PDF says (a note can have two)
+const WAYS = { buy: ['Option Buying', 'You buy a call or a put'], sell: ['Option Selling', 'You sell options: needs margin, and a loss can be large without a hedge'], fut: ['Stocks & Futures', 'You buy or short the stock or future itself'], gen: ['General', 'Habits, risk, tax and market basics: no trade to take'] }
 const LEVELS = { 1: 'Easy', 2: 'Medium', 3: 'Advanced' }
 const WORDS = [
   ['Call / Put side', 'a call gains when the price rises, a put gains when it falls'], ['Stop loss', 'the price where you accept the loss and get out'],
@@ -111,6 +113,8 @@ function StrategyNotes({ favs, toggleFav, favOnly }) {
   const all = favOnly ? NOTES.filter(n => favs.has(n.id)) : NOTES
   const [topic, setTopic] = useState(() => favOnly ? 'all' : store.get('noteTopic', 'all'))
   const [level, setLevel] = useState(0)
+  const [way, setWay] = useState(() => favOnly ? 'all' : store.get('noteWay', 'all'))
+  const pickWay = v => { setWay(v); if (!favOnly) store.set('noteWay', v) }
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(null)
   const [read, setRead] = useState(() => new Set(store.get('notesRead', [])))
@@ -118,13 +122,18 @@ function StrategyNotes({ favs, toggleFav, favOnly }) {
   const [pdfs, setPdfs] = useState(() => new Set())
   useEffect(() => { let on = true; api('/api/note-pdfs').then(r => on && setPdfs(new Set(r.ids))).catch(() => {}); return () => { on = false } }, [])
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  const match = all.filter(n => (!level || n.l === level) && words.every(w => [n.t, n.m, n.tf, n.i, ...n.s].join(' ').toLowerCase().includes(w)))
+  const found = all.filter(n => (!level || n.l === level) && words.every(w => [n.t, n.m, n.tf, n.i, ...n.s].join(' ').toLowerCase().includes(w)))
+  const match = found.filter(n => way === 'all' || n.w.includes(way))
   const pick = v => { setTopic(v); if (!favOnly) store.set('noteTopic', v) }
   const mark = id => { const x = new Set(read); x.has(id) ? x.delete(id) : x.add(id); setRead(x); store.set('notesRead', [...x]) }
   const groups = TOPICS.filter(([v]) => topic === 'all' || topic === v).map(([v, label]) => [v, label, match.filter(n => n.c === v)]).filter(g => g[2].length)
   if (favOnly && !all.length) return <div className="notes"><div className="empty">No favourites yet. Open Strategy Notes and tap ☆ next to a strategy you like.</div></div>
   return <div className="notes">
     <p className="muted small notes-src">{favOnly ? <>Strategies you starred, saved in this browser. Tap ★ to remove one. Notes on</> : NOTES.length} strategy PDFs by CA Kaushal Somani (KpsoClub), written here as short notes in simple words. Each note has an infographic and a link to its PDF. These are methods to study, <b>not buy or sell advice</b>, and we have not tested them. Most individual F&O traders lose money: practise on paper first.</p>
+    <div className="notes-ways" role="group" aria-label="What do you want to do?"><b>What do you want to do?</b>
+      {[['all', ['All', 'Every note']], ...Object.entries(WAYS)].map(([v, [label, tip]]) =>
+        <button key={v} className={'btn' + (way === v ? ' primary' : '')} aria-pressed={way === v} title={tip} onClick={() => pickWay(v)}>{label} ({found.filter(n => v === 'all' || n.w.includes(v)).length})</button>)}
+      {way !== 'all' && <span className="muted small">{WAYS[way][1]}.</span>}</div>
     <div className="toolbar">
       <input className="search" placeholder="Search: gap, EMA, expiry…" value={q} onChange={e => setQ(e.target.value)} />
       <Seg value={level} onChange={setLevel} options={[{ value: 0, label: 'All levels' }, ...[1, 2, 3].map(v => ({ value: v, label: LEVELS[v] }))]} />
@@ -137,7 +146,8 @@ function StrategyNotes({ favs, toggleFav, favOnly }) {
       <div className="learn-grid">{rows.map(n => { const on = open === n.id
         return <div key={n.id} className={'learn-card' + (on ? ' open' : '')}>
           <div className="note-row"><button className="learn-head note-head" aria-expanded={on} onClick={() => setOpen(on ? null : n.id)}>
-            <span><span className="learn-title">{read.has(n.id) ? '✓ ' : ''}{n.t}</span><span className="muted small">{n.i}</span></span>
+            <span><span className="learn-title">{read.has(n.id) ? '✓ ' : ''}{n.t}</span><span className="muted small">{n.i}</span>
+              <span className="note-ways">{n.w.map(v => <i key={v} className={'w-' + v} title={WAYS[v][1]}>{WAYS[v][0]}</i>)}</span></span>
             <span className={'note-lv l' + n.l}>{LEVELS[n.l]}</span></button>
             <button className={'note-fav' + (favs.has(n.id) ? ' on' : '')} aria-pressed={favs.has(n.id)} aria-label={`Favourite: ${n.t}`} title={favs.has(n.id) ? 'Remove from Favourites' : 'Add to Favourites'} onClick={() => toggleFav(n.id)}>{favs.has(n.id) ? '★' : '☆'}</button></div>
           {on && <div className="note-body">
@@ -157,7 +167,7 @@ function StrategyNotes({ favs, toggleFav, favOnly }) {
                 : <a className="btn sm" href={'https://t.me/kpsoclub' + (n.id > 1000 ? '/' + n.id : '')} target="_blank" rel="noopener noreferrer">{n.id > 1000 ? 'Original PDF on Telegram ↗' : 'KpsoClub on Telegram ↗'}</a>}</div>
           </div>}
         </div> })}</div></section>)}
-    {!groups.length && <div className="empty">No notes match.</div>}
+    {!groups.length && <div className="empty">No notes match. Try All, or another topic or level.</div>}
   </div>
 }
 

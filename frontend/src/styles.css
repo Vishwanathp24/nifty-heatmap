@@ -2094,6 +2094,9 @@ td .pick-box { display: inline-flex; align-items: center; vertical-align: middle
 .notes-topics { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 }
 .notes-h { font-size: 15px; margin: 18px 0 8px }
 .note-head { width: 100%; border: 0; background: none; font: inherit; color: inherit; text-align: left; flex-wrap: nowrap; border-radius: var(--radius) }
+.notes-ways { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 10px } .notes-ways > b { margin-right: 4px }
+.note-ways { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px } .note-ways i { font-style: normal; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 4px; border: 1px solid var(--border-strong); color: var(--ink-2) }
+.note-ways .w-buy { color: var(--up); background: var(--up-bg) } .note-ways .w-sell { color: var(--down) }
 .note-row { display: flex; align-items: stretch } .note-row .note-head { flex: 1; min-width: 0 }
 .note-fav { flex: none; width: 44px; min-height: 44px; border: 0; background: none; font-size: 20px; line-height: 1; color: var(--ink-2); cursor: pointer } .note-fav.on { color: var(--amber) } .note-fav:hover { background: #F7F9FC }
 .note-head > span:first-child { min-width: 0; display: grid; gap: 2px }
@@ -2124,3 +2127,7 @@ td .pick-box { display: inline-flex; align-items: center; vertical-align: middle
 .cn-fo { margin-left: 6px; font-size: 11px; font-weight: 500; color: var(--accent); background: var(--accent-bg); padding: 1px 5px; border-radius: 3px }
 .cn-fo.sme { color: var(--amber); background: var(--amber-bg) } .toolbar .cn-check input { width: 16px; height: 16px; margin: 0 }
 .etf-gap { color: var(--amber); font-weight: 600 }
+/* Learning tabs: never wider than the page; on phones a lone last tab fills its row */
+.learning-page .learn-cats { max-width: 100%; flex-wrap: wrap }
+@media (max-width: 1300px) { .learning-page .learn-cats button small { display: none } }
+@media (max-width: 700px) { .learning-page .orb-switch.learn-cats button:last-child:nth-child(3n+1) { grid-column: 1 / -1 } }

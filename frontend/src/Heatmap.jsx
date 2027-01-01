@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useMemo, useState } from 'react'
-import { AdChips, BreadthBar, ChartIcon, CopyTv, Drawer, Empty, IndexLink, IxTag, Pct, Seg, SortTh, StockLink, TopFilter, TopMoversCtx, topRows, VolTd, VolTh, Y52Td, Y52Th } from './components.jsx'
+import { AdChips, BreadthBar, ChartIcon, CopyTv, Drawer, Empty, IndexLink, IxTag, Pct, Seg, SortTh, StockLink, TopFilter, TopMoversCtx, topRows, VolCtx, VolTd, VolTh, Y52Td, Y52Th } from './components.jsx'
 import { SectorMulti, StockDrawer } from './Scanner.jsx'
 import AllStocks, { Etfs } from './AllStocks.jsx'
 import { OiCard, PcrCard } from './Pcr.jsx'
@@ -199,28 +199,39 @@ export function FoMovers({ stocks, selected, labels, onOpen, openSym, all = '', 
   const y52 = s => { const y = hres.data?.y52?.[s.symbol]; if (!y || !isNum(s.ltp)) return null
     const hi = Math.max(y[0], s.high || 0, s.ltp), lo = Math.min(y[1], ...[s.low, s.ltp].filter(v => v > 0))
     return { hi, lo, ph: (s.ltp - hi) / hi * 100, pl: (s.ltp - lo) / lo * 100 } }
+  // Click a heading to sort that list; # keeps the stock's own rank by today's move
+  const vols = useContext(VolCtx)
+  const [upSort, setUpSort] = useSessionState(prefix + '.upSort', { key: 'rank', dir: 'asc' })
+  const [dnSort, setDnSort] = useSessionState(prefix + '.dnSort', { key: 'rank', dir: 'asc' })
   const pctBox = (r, set, down) => <PctBox r={r} set={set} down={down} title={`Show only the ${all ? '' : 'Top 20 '}${down ? 'losers down' : 'gainers up'} between these two numbers (either box empty = no limit on that side)`} />
-  const table = (title, rows, cls, box) => <div className="panel">
+  const table = (title, list, cls, box) => {
+    const sp = cls === 'up' ? { sort: upSort, setSort: setUpSort } : { sort: dnSort, setSort: setDnSort }, first = cls === 'up' ? 'desc' : 'asc'
+    const rows = sortRows(list.map((s, i) => { const { w, m } = wm(s), y = y52(s)
+      return { ...s, rank: i + 1, w, m, y, ph: y?.ph, pl: y?.pl, vol_ratio: vols[s.symbol] ?? s.vol_ratio } }), sp.sort.key, sp.sort.dir)
+    return <div className="panel">
     <div className="panel-head"><h3 className={cls}>{title}</h3>{box}<span className="muted small">{all && !selected.length ? scope : 'F&O · ' + scope} · vs prev close</span><CopyTv symbols={rows.map(s => s.symbol)} label="Copy" /></div>
     <div className="tbl-wrap"><table className="tbl compact">
-      <thead><tr><th className="num">#</th><th>Symbol</th><th>Sector</th><th className="num">LTP</th><th className="num hide-m">Chg</th><th className="num" title="Today vs previous close">1D %</th><VolTh /><th className="num" title="Price vs the close 1 week ago">1W %</th><th className="num" title="Price vs the close 30 days ago">1M %</th><th className="num hide-m">Volume</th><th className="num" title="52-week high (today's high included) and how far below it the price is">52W High</th><th className="num" title="52-week low (today's low included) and how far above it the price is">52W Low</th></tr></thead>
-      <tbody>{rows.map((s, i) => <tr key={s.symbol} className={'clickable' + (openSym === s.symbol ? ' active' : '')} onClick={() => onOpen(s.symbol)} title="Click for chart and details">
-        <td className="num muted">{i + 1}</td>
+      <thead><tr><SortTh label="#" k="rank" {...sp} num defaultDir="asc" title={cls === 'up' ? 'Rank: 1 = up the most today' : 'Rank: 1 = down the most today'} /><SortTh label="Symbol" k="symbol" {...sp} defaultDir="asc" /><SortTh label="Sector" k="sector" {...sp} defaultDir="asc" /><SortTh label="LTP" k="ltp" {...sp} num />
+        <SortTh label="Chg" k="change" {...sp} num hideM defaultDir={first} title="Change today in rupees" /><SortTh label="1D %" k="pct_prev" {...sp} num defaultDir={first} title="Today vs previous close" /><VolTh sp={sp} /><SortTh label="1W %" k="w" {...sp} num defaultDir={first} title="Price vs the close 1 week ago" /><SortTh label="1M %" k="m" {...sp} num defaultDir={first} title="Price vs the close 30 days ago" />
+        <SortTh label="Volume" k="volume" {...sp} num hideM /><SortTh label="52W High" k="ph" {...sp} num title="52-week high (today's high included) and how far below it the price is. Sorts by that distance" /><SortTh label="52W Low" k="pl" {...sp} num defaultDir="asc" title="52-week low (today's low included) and how far above it the price is. Sorts by that distance" /></tr></thead>
+      <tbody>{rows.map(s => <tr key={s.symbol} className={'clickable' + (openSym === s.symbol ? ' active' : '')} onClick={() => onOpen(s.symbol)} title="Click for chart and details">
+        <td className="num muted">{s.rank}</td>
         <td><StockLink symbol={s.symbol} company={s.company} className="strong" /></td>
         <td className="muted" title={s.sectors.map(x => labels[x] || x).join(', ')}>{s.sector}</td>
         <td className="num">{fmtNum(s.ltp)}</td>
         <td className={'num hide-m ' + tone(s.change)}>{fmtSigned(s.change)}</td>
         <td className="num strong"><Pct v={s.pct_prev} /></td>
         <VolTd symbol={s.symbol} />
-        {(({ w, m }) => [w, m].map((v, k) => <td key={k} className="num">{isNum(v) ? <Pct v={v} /> : <span className="muted">…</span>}</td>))(wm(s))}
+        {[s.w, s.m].map((v, k) => <td key={k} className="num">{isNum(v) ? <Pct v={v} /> : <span className="muted">…</span>}</td>)}
         <td className="num hide-m">{fmtVol(s.volume)}</td>
         {(y => y ? <><td className="num y52" title={'52-week high ' + fmtNum(y.hi)}>{Math.round(y.hi).toLocaleString('en-IN')} <PctFar v={y.ph} /></td>
           <td className="num y52" title={'52-week low ' + fmtNum(y.lo)}>{Math.round(y.lo).toLocaleString('en-IN')} <PctFar v={y.pl} /></td></>
-          : <><td className="num muted">…</td><td className="num muted">…</td></>)(y52(s))}
+          : <><td className="num muted">…</td><td className="num muted">…</td></>)(s.y)}
       </tr>)}</tbody>
     </table></div>
     {!rows.length && <Empty>{(cls === 'up' ? ur : dr).on ? `None of the ${all ? all + 's' : 'top stocks'} moved within that range today.` : !fo.length ? `No F&O ${all || 'stock'}s in the ${all ? 'current filters' : 'selected sectors'}.` : `No F&O ${all || 'stock'}${all && !selected.length ? '' : ' in ' + scope} is ${cls === 'up' ? 'up' : 'down'} today.`}</Empty>}
   </div>
+  }
   const top = (k, w) => all ? `${w} (${k})` : k ? `Top ${k} ${w}` : `Top ${w}`
   return <><div className="fo-movers">
     {table(ur.on ? `${top(ups.length, 'Gainers')} · up ${rLabel(ur)} (${gain.length})` : top(ups.length, 'Gainers'), gain, 'up', pctBox(upR, setUpR, false))}
