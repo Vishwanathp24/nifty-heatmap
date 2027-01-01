@@ -2094,6 +2094,8 @@ td .pick-box { display: inline-flex; align-items: center; vertical-align: middle
 .notes-topics { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 }
 .notes-h { font-size: 15px; margin: 18px 0 8px }
 .note-head { width: 100%; border: 0; background: none; font: inherit; color: inherit; text-align: left; flex-wrap: nowrap; border-radius: var(--radius) }
+.note-row { display: flex; align-items: stretch } .note-row .note-head { flex: 1; min-width: 0 }
+.note-fav { flex: none; width: 44px; min-height: 44px; border: 0; background: none; font-size: 20px; line-height: 1; color: var(--ink-2); cursor: pointer } .note-fav.on { color: var(--amber) } .note-fav:hover { background: #F7F9FC }
 .note-head > span:first-child { min-width: 0; display: grid; gap: 2px }
 .note-lv { flex: none; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--border-strong); color: var(--ink-2) }
 .note-lv.l1 { color: var(--up) } .note-lv.l2 { color: var(--amber) } .note-lv.l3 { color: var(--down) }

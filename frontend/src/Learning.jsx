@@ -106,8 +106,10 @@ const WORDS = [
 // One infographic per note (file name = note id), loaded only when the note is opened
 const ART = Object.fromEntries(Object.entries(import.meta.glob('./note-art/*.svg', { eager: true, import: 'default', query: '?url&no-inline' })).map(([f, url]) => [f.match(/(\d+)\.svg$/)[1], url]))
 
-function StrategyNotes() {
-  const [topic, setTopic] = useState(() => store.get('noteTopic', 'all'))
+// favs: ids starred in this browser; favOnly = the Favourites tab (same list, starred notes only)
+function StrategyNotes({ favs, toggleFav, favOnly }) {
+  const all = favOnly ? NOTES.filter(n => favs.has(n.id)) : NOTES
+  const [topic, setTopic] = useState(() => favOnly ? 'all' : store.get('noteTopic', 'all'))
   const [level, setLevel] = useState(0)
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(null)
@@ -116,26 +118,28 @@ function StrategyNotes() {
   const [pdfs, setPdfs] = useState(() => new Set())
   useEffect(() => { let on = true; api('/api/note-pdfs').then(r => on && setPdfs(new Set(r.ids))).catch(() => {}); return () => { on = false } }, [])
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  const match = NOTES.filter(n => (!level || n.l === level) && words.every(w => [n.t, n.m, n.tf, n.i, ...n.s].join(' ').toLowerCase().includes(w)))
-  const pick = v => { setTopic(v); store.set('noteTopic', v) }
+  const match = all.filter(n => (!level || n.l === level) && words.every(w => [n.t, n.m, n.tf, n.i, ...n.s].join(' ').toLowerCase().includes(w)))
+  const pick = v => { setTopic(v); if (!favOnly) store.set('noteTopic', v) }
   const mark = id => { const x = new Set(read); x.has(id) ? x.delete(id) : x.add(id); setRead(x); store.set('notesRead', [...x]) }
   const groups = TOPICS.filter(([v]) => topic === 'all' || topic === v).map(([v, label]) => [v, label, match.filter(n => n.c === v)]).filter(g => g[2].length)
+  if (favOnly && !all.length) return <div className="notes"><div className="empty">No favourites yet. Open Strategy Notes and tap ☆ next to a strategy you like.</div></div>
   return <div className="notes">
-    <p className="muted small notes-src">{NOTES.length} strategy PDFs by CA Kaushal Somani (KpsoClub), written here as short notes in simple words. Each note has an infographic and a link to its PDF. These are methods to study, <b>not buy or sell advice</b>, and we have not tested them. Most individual F&O traders lose money: practise on paper first.</p>
+    <p className="muted small notes-src">{favOnly ? <>Strategies you starred, saved in this browser. Tap ★ to remove one. Notes on</> : NOTES.length} strategy PDFs by CA Kaushal Somani (KpsoClub), written here as short notes in simple words. Each note has an infographic and a link to its PDF. These are methods to study, <b>not buy or sell advice</b>, and we have not tested them. Most individual F&O traders lose money: practise on paper first.</p>
     <div className="toolbar">
       <input className="search" placeholder="Search: gap, EMA, expiry…" value={q} onChange={e => setQ(e.target.value)} />
       <Seg value={level} onChange={setLevel} options={[{ value: 0, label: 'All levels' }, ...[1, 2, 3].map(v => ({ value: v, label: LEVELS[v] }))]} />
       <span className="muted small">{read.size} of {NOTES.length} read</span>
     </div>
-    <div className="notes-topics" role="group" aria-label="Topic">{[['all', 'All'], ...TOPICS].map(([v, label]) =>
+    <div className="notes-topics" role="group" aria-label="Topic">{[['all', 'All'], ...TOPICS.filter(([v]) => !favOnly || topic === v || all.some(n => n.c === v))].map(([v, label]) =>
       <button key={v} className={'btn sm' + (topic === v ? ' primary' : '')} aria-pressed={topic === v} onClick={() => pick(v)}>{label} ({match.filter(n => v === 'all' || n.c === v).length})</button>)}</div>
     <details className="notes-words"><summary>Words used in these notes</summary><dl>{WORDS.map(([w, d]) => <div key={w}><dt>{w}</dt><dd>{d}</dd></div>)}</dl></details>
     {groups.map(([v, label, rows]) => <section key={v}><h2 className="notes-h">{label} <span className="muted small">{rows.length}</span></h2>
       <div className="learn-grid">{rows.map(n => { const on = open === n.id
         return <div key={n.id} className={'learn-card' + (on ? ' open' : '')}>
-          <button className="learn-head note-head" aria-expanded={on} onClick={() => setOpen(on ? null : n.id)}>
+          <div className="note-row"><button className="learn-head note-head" aria-expanded={on} onClick={() => setOpen(on ? null : n.id)}>
             <span><span className="learn-title">{read.has(n.id) ? '✓ ' : ''}{n.t}</span><span className="muted small">{n.i}</span></span>
             <span className={'note-lv l' + n.l}>{LEVELS[n.l]}</span></button>
+            <button className={'note-fav' + (favs.has(n.id) ? ' on' : '')} aria-pressed={favs.has(n.id)} aria-label={`Favourite: ${n.t}`} title={favs.has(n.id) ? 'Remove from Favourites' : 'Add to Favourites'} onClick={() => toggleFav(n.id)}>{favs.has(n.id) ? '★' : '☆'}</button></div>
           {on && <div className="note-body">
             <p className="small"><b>Credit:</b> CA Kaushal Somani (<a href="https://t.me/kpsoclub" target="_blank" rel="noopener noreferrer">KpsoClub</a>)</p>
             {ART[n.id] && <a href={ART[n.id]} target="_blank" rel="noopener noreferrer" title="Open full size"><img className="note-art" src={ART[n.id]} alt={`Infographic: ${n.t}. The same steps are written below under Read as text.`} /></a>}
@@ -150,7 +154,7 @@ function StrategyNotes() {
             <div className="learn-actions"><button className="btn sm" onClick={() => mark(n.id)}>{read.has(n.id) ? '✓ Read' : 'Mark as read'}</button>
               {pdfs.has(n.id)
                 ? <a className="btn sm" href={`/note-pdf/${n.id}.pdf`} target="_blank" rel="noopener noreferrer">Open PDF ↗</a>
-                : <a className="btn sm" href={'https://t.me/kpsoclub/' + n.id} target="_blank" rel="noopener noreferrer">Original PDF on Telegram ↗</a>}</div>
+                : <a className="btn sm" href={'https://t.me/kpsoclub' + (n.id > 1000 ? '/' + n.id : '')} target="_blank" rel="noopener noreferrer">{n.id > 1000 ? 'Original PDF on Telegram ↗' : 'KpsoClub on Telegram ↗'}</a>}</div>
           </div>}
         </div> })}</div></section>)}
     {!groups.length && <div className="empty">No notes match.</div>}
@@ -162,7 +166,9 @@ export default function Learning() {
   const [open, setOpen] = useState(() => store.get('open', COURSES[0]?.id ?? null))
   const [, bump] = useState(0)  // re-render list progress after a lesson is marked complete
   // open on the saved category, or the first one that has courses
-  const [cat, setCat] = useState(() => { const c = store.get('cat', 'buying'); return c === 'notes' || COURSES.some(x => x.category === c) ? c : (COURSES[0]?.category ?? 'buying') })
+  const [cat, setCat] = useState(() => { const c = store.get('cat', 'buying'); return c === 'notes' || c === 'fav' || COURSES.some(x => x.category === c) ? c : (COURSES[0]?.category ?? 'buying') })
+  const [favs, setFavs] = useState(() => new Set(store.get('noteFavs', []).filter(id => NOTES.some(n => n.id === id))))
+  const toggleFav = id => { const x = new Set(favs); x.has(id) ? x.delete(id) : x.add(id); setFavs(x); store.set('noteFavs', [...x]) }
   const pick = c => { setCat(c); store.set('cat', c) }
   const shown = COURSES.filter(c => c.category === cat)
   const toggle = id => { const next = open === id ? null : id; setOpen(next); store.set('open', next) }
@@ -170,12 +176,12 @@ export default function Learning() {
     <div className="page-title"><h1>Learning</h1>
       <span className="muted small">Free stock market, F&O and options courses from YouTube · {COURSES.length} courses · {NOTES.length} strategy notes · third-party educational content, not advice</span></div>
     {COURSES.length > 0 && <div className="orb-switch learn-cats" role="tablist" aria-label="Course category">
-      {CATEGORIES.map(([v, label, sub]) =>
+      {[...CATEGORIES, ['fav', '★ Favourites', 'Strategies you like']].map(([v, label, sub]) =>
         <button key={v} role="tab" aria-selected={cat === v} className={cat === v ? 'on' : ''} onClick={() => pick(v)}>
-          {label}{sub && <small>{sub}</small>}<span className="count">{v === 'notes' ? NOTES.length : COURSES.filter(c => c.category === v).length}</span></button>)}
+          {label}{sub && <small>{sub}</small>}<span className="count">{v === 'fav' ? favs.size : v === 'notes' ? NOTES.length : COURSES.filter(c => c.category === v).length}</span></button>)}
     </div>}
     {!COURSES.length && <div className="empty">New courses are being added. Check back soon.</div>}
-    {cat === 'notes' && <StrategyNotes />}
+    {(cat === 'notes' || cat === 'fav') && <StrategyNotes key={cat} favs={favs} toggleFav={toggleFav} favOnly={cat === 'fav'} />}
     <div className="learn-grid">
       {shown.map(c => {
         const doneN = store.get('done:' + c.id, []).length

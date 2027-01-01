@@ -90,6 +90,8 @@ def _start():
     import btst
     btst.start(lambda sym: index_options(sym), lambda: market_status()["label"] == "Market Open",
                lambda t, b, tag: push.send_all(t, b, tag=tag, screen="pbo"))
+    import break945
+    break945.start(lambda sym: index_options(sym), lambda: market_status()["label"] == "Market Open")
     import ipo_alerts
     import policy
     from ipo import ipo_detail
@@ -1163,6 +1165,14 @@ def btst_api():
     import btst
 
     return btst.snapshot()
+
+
+@app.get("/api/break945")
+def break945_api():
+    """Intraday Scanner > Premium Breakout > 9:45 Break: Nifty's 9:15-9:45 range, the break, and the sold option + hedge."""
+    import break945
+
+    return break945.snapshot()
 
 
 @app.get("/api/volscan")

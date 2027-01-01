@@ -1689,10 +1689,62 @@ function Btst() {
   </>
 }
 
+// 9:45 Break (selling) on Nifty: 9:15-9:45 range, 3-minute close outside, then that candle's high / low breaks: the rule
+// sells the ATM put (up) or call (down) with a hedge 200 points out. Target 30, stop 50 premium points, or 15:15.
+const B945_ST = { open: ['Open', 'strong'], target: ['Target hit (30 points)', 'up strong'], stop: ['Stop hit (50 points)', 'down strong'], time: ['Closed at 3:15', 'strong'] }
+const signed = v => !isNum(v) ? '—' : <span className={v > 0 ? 'up' : v < 0 ? 'down' : ''}>{(v > 0 ? '+' : '') + v.toFixed(1)}</span>
+function Break945() {
+  const res = usePoll(() => api('/api/break945'), 30000, [])
+  const d = res.data, t = d?.now, st = d?.stats, x = t?.leg
+  const up = t?.side === 'up'
+  const step = !t || t.state === 'before' ? ['Waiting for the market to open', 'muted']
+    : t.state === 'forming' ? ['Marking the range until 9:45', 'amber']
+    : t.state === 'inside' ? ['Inside the range: no 3-minute close outside yet', 'muted']
+    : t.state === 'signal' ? [`A candle closed ${up ? 'above' : 'below'} the range at ${t.signal_at}. Waiting for Nifty to cross ${fmtNum(t.trigger)}`, 'amber']
+    : t.state === 'none' ? ['No trade: no break by 3:15', 'muted']
+    : [`Broke ${up ? 'up' : 'down'} at ${t.entry_at}`, up ? 'up strong' : 'down strong']
+  const rupees = v => isNum(v) && d.lot ? ` (${v < 0 ? '−' : '+'}₹${Math.abs(Math.round(v * d.lot)).toLocaleString('en-IN')} a lot)` : ''
+  return <>
+    <div className="pbo-rules panel">
+      <b>9:45 Break rules tracked (Nifty)</b>: mark the <b>9:15 to 9:45</b> high and low. Wait for a <b>3-minute candle to close</b> outside, then for that candle's high (or low) to break.
+      Break up: the rule sells the at-the-money <b>Put</b>. Break down: the at-the-money <b>Call</b>. Hedge: buy the same type 200 points further out. Exit at <b>30 points</b> profit, <b>50 points</b> loss, or <b>3:15 PM</b>. One trade a day.
+      <div className="muted small">The stop is bigger than the target: one loss can eat almost two wins. In the author's own test of 136 days, 65% of trades won but the total was close to zero, before hedge and costs. Rules by CA Kaushal Somani (KpsoClub). A rule tracker, not a recommendation: paper-trade first.</div>
+    </div>
+    {!d ? <Empty>{res.error || 'Loading…'}</Empty> : <>
+      <div className="tbl-wrap panel trend-wrap pbo-snap">
+        <div className="pbo-head"><b>Today</b>{isNum(t?.high) && <span className="muted small"> · range {fmtNum(t.low)} to {fmtNum(t.high)} ({(t.high - t.low).toFixed(0)} points)</span>} <span className={step[1]}>· {step[0]}</span></div>
+        {x ? <table className="tbl trend-tbl">
+          <thead><tr><th>Option</th><th className="num">Entry</th><th className="num">Target</th><th className="num">Stop</th><th className="num">{x.exit_at ? 'Exit' : 'Now'}</th><th className="num">Points</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td className={x.type === 'CE' ? 'up' : 'down'}><b>{fmtNum(x.strike, 0)} {x.type}</b> <span className="muted small">sold · {x.expiry.slice(0, 6)}</span></td>
+              <td className="num">{fmtNum(x.entry)}</td><td className="num">{x.target > 0 ? fmtNum(x.target) : '—'}</td><td className="num">{fmtNum(x.stop)}</td><td className="num strong">{fmtNum(x.exit ?? x.last)}</td>
+              <td className="num">{signed(x.pts)}</td><td className={B945_ST[x.status][1]}>{B945_ST[x.status][0]}{x.exit_at ? ` · ${x.exit_at}` : ''}</td></tr>
+            <tr><td><b>{fmtNum(x.hedge, 0)} {x.type}</b> <span className="muted small">hedge, bought</span></td>
+              <td className="num">{fmtNum(x.hedge_entry)}</td><td className="num muted">—</td><td className="num muted">—</td><td className="num">{fmtNum(x.hedge_last)}</td>
+              <td className="num">{signed(x.hedge_last - x.hedge_entry)}</td><td>Net {signed(x.net)}<span className="muted small">{rupees(x.net)}</span></td></tr>
+          </tbody></table>
+          : t?.state === 'entry' && <p className="muted small" style={{ padding: '0 12px 10px', margin: 0 }}>The rule's side was: sell {fmtNum(Math.round(t.trigger / 50) * 50, 0)} {up ? 'PE' : 'CE'}. Option prices were not recorded at the break{isNum(t.move) ? <>; Nifty moved {signed(t.move)} points the way of the break by 3:15</> : ''}.</p>}
+      </div>
+      {st.trades > 0 && <p className="muted small qualify-line">Tracked so far: <b>{st.trades}</b> trades · <b className="up">{st.wins}</b> won / <b className="down">{st.trades - st.wins}</b> lost · total {signed(st.net)} points after the hedge, before charges</p>}
+      {d.rows.length > 0 && <div className="tbl-wrap panel trend-wrap">
+        <div className="pbo-head"><b>Past days</b></div>
+        <table className="tbl trend-tbl">
+          <thead><tr><th>Day</th><th>Break</th><th className="num">Range</th><th className="num" title="Nifty points from the break to 3:15. Plus = it kept going the way of the break">Nifty move</th><th>Option sold</th><th className="num">Entry</th><th className="num">Exit</th><th className="num">Points</th><th className="num" title="With the hedge, before charges">Net</th><th>Result</th></tr></thead>
+          <tbody>{d.rows.map(r => { const l = r.leg, b = r.state === 'entry'
+            return <tr key={r.day}><td className="strong">{fmtDay(r.day)}</td>
+              <td>{b ? <span className={r.side === 'up' ? 'up' : 'down'}><b>{r.side === 'up' ? '▲ Up' : '▼ Down'}</b> <span className="muted small">{r.entry_at} · {fmtNum(r.trigger)}</span></span> : <span className="muted">No break</span>}</td>
+              <td className="num">{isNum(r.high) ? (r.high - r.low).toFixed(0) : '—'}</td><td className="num">{signed(r.move)}</td>
+              <td>{l ? <b>{fmtNum(l.strike, 0)} {l.type}</b> : '—'}</td><td className="num">{l ? fmtNum(l.entry) : '—'}</td><td className="num">{l ? fmtNum(l.exit) : '—'}</td><td className="num">{signed(l?.pts)}</td><td className="num">{signed(l?.net)}</td>
+              <td className={l ? B945_ST[l.status][1] : 'muted small'}>{l ? (l.status === 'open' ? 'Exit not recorded' : B945_ST[l.status][0] + ' · ' + l.exit_at) : b ? 'Option price not recorded' : 'No trade'}</td></tr> })}</tbody>
+        </table></div>}
+    </>}
+  </>
+}
+
 function PremiumBreakout() {
   const [mode, setMode] = useSessionState('pbo.mode', 'intra')
-  const sw = <div className="toolbar"><Seg value={mode} onChange={setMode} options={[{ value: 'intra', label: 'Intraday (GTT)' }, { value: 'btst', label: 'BTST (overnight)' }]} /></div>
-  return <>{sw}{mode === 'btst' ? <Btst /> : <PremiumIntraday />}</>
+  const sw = <div className="toolbar"><Seg value={mode} onChange={setMode} options={[{ value: 'intra', label: 'Intraday (GTT)' }, { value: 'btst', label: 'BTST (overnight)' }, { value: 'b945', label: '9:45 Break (selling)' }]} /></div>
+  return <>{sw}{mode === 'btst' ? <Btst /> : mode === 'b945' ? <Break945 /> : <PremiumIntraday />}</>
 }
 
 function PremiumIntraday() {
