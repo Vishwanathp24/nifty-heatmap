@@ -91,7 +91,8 @@ def _start():
     btst.start(lambda sym: index_options(sym), lambda: market_status()["label"] == "Market Open",
                lambda t, b, tag: push.send_all(t, b, tag=tag, screen="pbo"))
     import break945
-    break945.start(lambda sym: index_options(sym), lambda: market_status()["label"] == "Market Open")
+    break945.start(lambda sym: index_options(sym), lambda: market_status()["label"] == "Market Open",
+                   lambda t, b, tag: push.send_all(t, b, tag=tag, screen="pbo"))
     import ipo_alerts
     import policy
     from ipo import ipo_detail

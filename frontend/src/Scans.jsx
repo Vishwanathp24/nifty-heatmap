@@ -1707,7 +1707,7 @@ function Break945() {
   return <>
     <div className="pbo-rules panel">
       <b>9:45 Break rules tracked (Nifty)</b>: mark the <b>9:15 to 9:45</b> high and low. Wait for a <b>3-minute candle to close</b> outside, then for that candle's high (or low) to break.
-      Break up: the rule sells the at-the-money <b>Put</b>. Break down: the at-the-money <b>Call</b>. Hedge: buy the same type 200 points further out. Exit at <b>30 points</b> profit, <b>50 points</b> loss, or <b>3:15 PM</b>. One trade a day.
+      Break up: the rule sells the at-the-money <b>Put</b>. Break down: the at-the-money <b>Call</b>. Hedge: buy the same type 200 points further out. Exit at <b>30 points</b> profit, <b>50 points</b> loss, or <b>3:15 PM</b>. One trade a day. Turn on 🔔 Alerts → Premium Breakout for the break and the exit on your phone.
       <div className="muted small">The stop is bigger than the target: one loss can eat almost two wins. In the author's own test of 136 days, 65% of trades won but the total was close to zero, before hedge and costs. Rules by CA Kaushal Somani (KpsoClub). A rule tracker, not a recommendation: paper-trade first.</div>
     </div>
     {!d ? <Empty>{res.error || 'Loading…'}</Empty> : <>

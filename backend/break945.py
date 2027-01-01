@@ -142,9 +142,27 @@ def _follow(s, data, m):
     x["net"] = round(x["pts"] + x["hedge_last"] - x["hedge_entry"], 2)
 
 
-def tick(get_chain, now=None, get_bars=_bars):
+def _say_entry(s):
+    up, x = s["side"] == "up", s.get("leg")
+    title = f"⏰ 9:45 Break · Nifty broke {'up' if up else 'down'} at {s['entry_at']}"
+    if not x:
+        return title, f"Level {s['trigger']:,.2f}. Option prices were not available, so this trade is not tracked."
+    goal = f"Target ₹{x['target']:.1f}" if x["target"] > 0 else "No target (premium under ₹30)"
+    return title, (f"Rule: sell {x['strike']} {x['type']} ₹{x['entry']:.1f}, hedge {x['hedge']} {x['type']} ₹{x['hedge_entry']:.1f}.\n"
+                   f"{goal}, stop ₹{x['stop']:.1f}, or 3:15 PM. Rule tracker, not advice.")
+
+
+def _say_exit(s):
+    x = s["leg"]
+    head = {"target": "✅ 9:45 Break · target hit", "stop": "🛑 9:45 Break · stop hit", "time": "🕒 9:45 Break · closed at 3:15"}[x["status"]]
+    return f"{head} · {x['strike']} {x['type']}", (f"Sold ₹{x['entry']:.1f}, exit ₹{x['exit']:.1f} at {x['exit_at']}: {x['pts']:+.1f} points. "
+                                                   f"With the hedge {x['net']:+.1f}, before charges.")
+
+
+def tick(get_chain, now=None, get_bars=_bars, notify=None):
     now = now or datetime.now(IST)
     today, m = now.date().isoformat(), now.hour * 60 + now.minute
+    say = None
     with _lock:
         s = _load().get(today)
     if not s:
@@ -157,13 +175,18 @@ def tick(get_chain, now=None, get_bars=_bars):
             _enter(s, get_chain(SYMBOL) or {})
             if not s.get("leg") and m - s["entry_min"] < LATE:
                 return  # chain not ready: try again next minute
+            say = _say_entry(s)  # a break found late (after a restart) sends nothing
     elif (s.get("leg") or {}).get("status") == "open":
         _follow(s, get_chain(SYMBOL) or {}, m)
+        if s["leg"]["status"] != "open":
+            say = _say_exit(s)
     else:
         return
     with _lock:
         _load()[today] = s
         _save()
+    if notify and say:
+        notify(*say, "nse-945-" + ("exit" if (s.get("leg") or {}).get("exit_at") else "break"))
 
 
 def fill_past(now=None, get_bars=_bars):
@@ -200,10 +223,10 @@ def snapshot():
             "stats": {"trades": len(done), "wins": sum(1 for x in done if x["net"] > 0), "net": round(sum(x["net"] for x in done), 1)}}
 
 
-def start(get_chain, is_open):
+def start(get_chain, is_open, notify=None):
     def loop():
         while True:
-            for job in (fill_past, lambda: is_open() and tick(get_chain)):
+            for job in (fill_past, lambda: is_open() and tick(get_chain, notify=notify)):
                 try:
                     job()
                 except Exception:
