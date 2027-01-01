@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { AdChips, CopyTv, PickBox, Drawer, Empty, move52, NEAR52_OPTS, near52, orb52, Section, Seg, SortTh, useSort } from './components.jsx'
-import { PageNote } from './guides.jsx'
+import { PageNote } from './guide-parts.jsx'
 import { api, fmtPct, heatClass, isNum, istTime, setSessionValue, sortRows, tone as toneOf, tvCrypto, useSessionState } from './lib.js'
 import Trend, { useTrendSettings } from './Trend.jsx'
 import CryptoOptions from './CryptoOptions.jsx'

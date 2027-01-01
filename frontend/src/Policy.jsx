@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react'
 import { Empty, Pct, Section, Seg, SortTh, StockLink, useSort } from './components.jsx'
-import { PageNote } from './guides.jsx'
+import { PageNote } from './guide-parts.jsx'
 import { api, isNum, istTime, sortRows, usePoll, useSessionState } from './lib.js'
 
 // Policy News: official government, RBI and SEBI announcements, each with the market sector it is about and the

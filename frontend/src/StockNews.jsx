@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react'
 import { Empty, Pct, Section, Seg, StockLink } from './components.jsx'
-import { PageNote } from './guides.jsx'
+import { PageNote } from './guide-parts.jsx'
 import { CAP, CAPS, dFull, fits, marked, t12, TONE, TONES } from './Policy.jsx'
 import { api, isNum, istTime, usePoll, useSessionState } from './lib.js'
 

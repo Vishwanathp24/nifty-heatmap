@@ -295,7 +295,7 @@ function PcrMeterBox({ d, e, s }) {
 // Change, Nifty PCR (OI), Expected Move + Market Outlook (children). Breadth and FII / DII are not repeated
 // here: they have their own panels on Market Overview.
 export function MiniCards({ bias, breadth, fiiDii, nifty, always = false, children }) {
-  const res = usePoll(() => api('/api/index-options?symbol=NIFTY'), 30000, [])
+  const res = usePoll(() => api('/api/index-options/near'), 30000, [])
   const { s } = useOiChange()
   const d = res.data, e = d?.expiries?.[0], v = s?.pcr, z = pcrZone(v)
   const k = n => Math.round(n).toLocaleString('en-IN')
@@ -386,7 +386,7 @@ export function OiBars({ title, c, p, signed }) {
 
 // Shared by the Market Overview panel and the Sector Heatmap card; the strike range is one setting.
 export function useOiChange() {
-  const res = usePoll(() => api('/api/index-options?symbol=NIFTY'), 30000, [])
+  const res = usePoll(() => api('/api/index-options/near'), 30000, [])
   const [range, setRange] = usePersistentState('oiRange', 10)
   const d = res.data, e = d?.expiries?.[0]
   const s = useMemo(() => {

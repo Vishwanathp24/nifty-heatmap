@@ -65,7 +65,7 @@ PAGES = {
         "FII DII Data Today: F&O Participant Positions & Cash Flows",
         "NSE participant-wise open interest for FII, DII, Pro and Client in index futures and options, with daily change, history and cash-market FII / DII net.",
         "FII / DII data",
-        "How FIIs, DIIs, proprietary traders and retail clients are positioned in Nifty index futures and options after each session, the change from the day before, 30 sessions of history and the cash-market FII / DII net.",
+        "How FIIs, DIIs, proprietary traders and retail clients are positioned in Nifty index futures and options after each session, the change from the day before, 30 sessions of history, the cash-market FII / DII net, large FII and DII trades stock by stock, and each stock's FII and DII holding every quarter.",
         True,
     ),
     "/stock-news": (

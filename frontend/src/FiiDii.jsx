@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { Empty, Section, Seg, SortTh, useSort } from './components.jsx'
+import { StockDeals, StockHoldings } from './FiiStocks.jsx'
 import { api, fmtNum, fmtPct, isNum, sortRows, tone, usePoll, useSessionState } from './lib.js'
 
 // FII / DII page: NSE participant-wise open interest in F&O (FII, DII, Pro, Client) after each session,
@@ -151,12 +152,12 @@ export default function FiiDii() {
 
   return <div className="fiidii">
     <div className="page-title"><h1>FII / DII Data</h1>
-      <span className="muted small">Who holds what in index futures and options · source: NSE participant-wise open interest (contracts)</span></div>
+      <span className="muted small">{tab === 'deals' ? 'Which stocks big foreign and Indian institutions traded · source: NSE bulk and block deals' : tab === 'hold' ? 'Who owns how much of each company · source: quarterly shareholding reports filed with NSE' : 'Who holds what in index futures and options · source: NSE participant-wise open interest (contracts)'}</span></div>
     <div className="orb-switch" role="tablist" aria-label="FII / DII view">
-      {[['summary', 'Summary'], ['fno', 'F&O History'], ['cash', 'Cash Market']].map(([v, label]) =>
+      {[['summary', 'Summary'], ['fno', 'F&O History'], ['cash', 'Cash Market'], ['deals', 'Stock Deals'], ['hold', 'Stock Holdings']].map(([v, label]) =>
         <button key={v} role="tab" aria-selected={tab === v} className={tab === v ? 'on' : ''} onClick={() => setTab(v)}>{label}</button>)}
     </div>
-    <Section title={tab === 'summary' ? 'Participant positions' : tab === 'fno' ? 'Daily F&O positions' : 'Cash market (₹ Cr)'}
+    {tab === 'deals' ? <StockDeals /> : tab === 'hold' ? <StockHoldings /> : <Section title={tab === 'summary' ? 'Participant positions' : tab === 'fno' ? 'Daily F&O positions' : 'Cash market (₹ Cr)'}
       subtitle={tab === 'cash' ? 'NSE provisional figures; one row is saved each day from when this page went live' : 'Net = long minus short contracts; Change = vs the session before'}>
       {res.error && !data && <div className="alert">{res.error}</div>}
       {!data || data.loading ? <Empty>Loading NSE participant data…</Empty> : !day ? <Empty>No data yet.</Empty> : <>
@@ -174,6 +175,6 @@ export default function FiiDii() {
         </>}
         {tab === 'cash' && <Cash cash={data.cash} />}
       </>}
-    </Section>
+    </Section>}
   </div>
 }

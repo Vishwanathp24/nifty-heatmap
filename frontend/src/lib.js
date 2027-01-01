@@ -40,10 +40,37 @@ const unpackSteps = data => {
   return data
 }
 
+// The big lists come as columns (backend compact.py): rebuilt here as the same rows
+const unpackRows = c => {
+  if (Array.isArray(c)) return c
+  const rows = Array.from({ length: c.l }, () => ({})), none = new Set(c.n)
+  c.k.forEach((k, j) => {
+    const col = unpackRows(c.v[j]), miss = new Set(c.m?.[j])
+    for (let i = 0; i < c.l; i++) if (!miss.has(i)) rows[i][k] = col[i]
+  })
+  return none.size ? rows.map((r, i) => none.has(i) ? null : r) : rows
+}
+const undelta = list => { let v = 0; return list.map(d => d === null ? null : (v += d) / 10) }
+function stepsOf([t, ...cols], times) {
+  const tfs = []
+  for (let i = 0; i < cols.length; i += 3) {
+    let last = null
+    const rsi = undelta(cols[i + 1]), adx = undelta(cols[i + 2])
+    tfs.push(cols[i].map((c, n) => { last = c === -1 ? last : c; return last === null ? 0 : [last, rsi[n], adx[n]] }))
+  }
+  return times[t].map((time, n) => [time, ...tfs.map(tf => tf[n])])
+}
+export function unpack(data) {
+  for (const k of ['rows', 'stocks']) if (data?.[k]?.k) data[k] = unpackRows(data[k])
+  if (data?.times) for (const r of data.rows) if (r.steps?.length) r.steps = stepsOf(r.steps, data.times)
+  return data
+}
+const PACKED = /^\/api\/(trend$|live$|orb\?)/
+
 async function _api(path, options) {
   let response
   try {
-    response = await fetch(API_BASE + path, {
+    response = await fetch(API_BASE + path + (!options && PACKED.test(path) ? (path.includes('?') ? '&' : '?') + 'p=1' : ''), {
       ...options,
       headers: { ...(DASHBOARD_KEY ? { 'X-Dashboard-Key': DASHBOARD_KEY } : {}), ...(options?.headers || {}) },
     })
@@ -53,7 +80,7 @@ async function _api(path, options) {
   let data
   try { data = await response.json() } catch { throw new ApiError('Backend returned a non-JSON response (HTTP ' + response.status + ').', response.status) }
   if (!response.ok) throw new ApiError(data.detail || 'Request failed.', response.status)
-  return path === '/api/trend' || path === '/api/crypto' ? unpackSteps(data) : data
+  return path === '/api/trend' || path === '/api/crypto' ? unpackSteps(unpack(data)) : unpack(data)
 }
 
 // ---- TradingView ------------------------------------------------------------------

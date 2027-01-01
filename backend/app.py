@@ -22,6 +22,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.staticfiles import StaticFiles
 from zoneinfo import ZoneInfo
 
+import compact
 import sources
 import push
 import seo
@@ -33,7 +34,7 @@ from store import Store
 
 IST = ZoneInfo("Asia/Kolkata")
 app = FastAPI(title="NSE Sector heatmap")
-app.add_middleware(GZipMiddleware, minimum_size=2000)
+app.add_middleware(GZipMiddleware, minimum_size=2000, compresslevel=6)
 # Copies of the dashboard hosted elsewhere (own server, Netlify) read the public market data straight
 # from here: reads only, no cookies; writes (journal / sign-in) stay same-site.
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["Content-Type"], allow_credentials=False)
@@ -112,11 +113,23 @@ def _safe(fn):
         return None
 
 
+def _warm_fii():
+    """Start reading the FII / DII stock lists, so they are ready before anyone opens the page."""
+    import fiistocks
+
+    fiistocks.deals()
+    for _ in range(30):  # the stock list comes with the first NSE snapshot
+        if engine.uni:
+            fiistocks.holdings(dict(engine.uni["stocks"]))
+            return
+        time.sleep(4)
+
+
 def _warm():
     """Fill the slower caches a few seconds after start, so the first visitor doesn't wait for NSE."""
     time.sleep(5)
     for call in (lambda: index_options("NIFTY"), ipo, oi_change_api, volume_gainers_api, gainers_losers_api,
-                 lambda: momentum_api("m30"), lambda: momentum_api("m50"), ipo_tracker_api, preopen, index_oi_api):
+                 lambda: momentum_api("m30"), lambda: momentum_api("m50"), ipo_tracker_api, preopen, index_oi_api, _warm_fii):
         try:
             call()
         except Exception:
@@ -194,13 +207,13 @@ _swr_store = {}
 _swr_lock = threading.Lock()
 
 
-_shared, _shared_locks = {}, {"trend": threading.Lock(), "crypto": threading.Lock()}
+_shared, _shared_locks = {}, {}
 
 
 def shared(key, ttl, request, build):
     """A large response built and compressed once per ttl seconds for all visitors, with an ETag:
     a browser that already holds the same data gets an empty 304 instead of the whole list again."""
-    with _shared_locks[key]:
+    with _shared_locks.setdefault(key, threading.Lock()):
         hit = _shared.get(key)
         if not hit or time.time() - hit["at"] >= ttl or not hit["full"]:
             data = build()
@@ -210,7 +223,7 @@ def shared(key, ttl, request, build):
                 hit["at"] = time.time()
             else:
                 body = text(data)
-                hit = _shared[key] = {"at": time.time(), "full": bool(data.get("rows") or data.get("coins")), "tag": tag, "body": body, "gz": gzip.compress(body, 6)}
+                hit = _shared[key] = {"at": time.time(), "full": any(data.get(k) for k in ("rows", "coins", "stocks", "expiries")), "tag": tag, "body": body, "gz": gzip.compress(body, 6)}
     headers = {"ETag": hit["tag"], "Cache-Control": "private, no-cache", "Vary": "Accept-Encoding"}
     if hit["tag"] in request.headers.get("if-none-match", ""):
         return Response(status_code=304, headers=headers)
@@ -294,6 +307,10 @@ _sector_cache = {}
 
 
 @app.get("/api/live")
+def live_api(request: Request, p: int = 0):  # p=1: the page's compact copy (compact.py)
+    return shared("live", 2, request, lambda: {**(d := live()), "stocks": compact.pack(d["stocks"])}) if p else live()
+
+
 def live():
     data = engine.live(market_status())
     if data is None:
@@ -358,6 +375,13 @@ def context():
 
 
 @app.get("/api/orb")
+def orb_api(request: Request, tf: int = 15, confirm: int = 1, orm: int = 60, p: int = 0):
+    if p and tf in (5, 15) and confirm in (0, 1, 2) and orm in (5, 15, 30, 60):
+        return shared(f"orb:{tf}:{confirm}:{orm}", 3, request,
+                      lambda: {**(d := orb(tf, confirm, orm)), "rows": compact.pack(d.get("rows") or [])})
+    return orb(tf, confirm, orm)
+
+
 def orb(tf: int = 15, confirm: int = 1, orm: int = 60):
     try:
         res = engine.scan(tf, confirm if confirm in (0, 1, 2) else 1, orm)
@@ -412,37 +436,35 @@ def sector(symbol: str):
     return data
 
 
-# ---- viewer count: each open dashboard pings every 15 s with a random browser id; the
-# header shows how many different people used it in the last 24 hours. Only the id and
-# first / last ping times are kept (no personal data), saved next to the DB so restarts
-# keep it. To count people, not bots: automated browsers (bot / headless user agents,
-# navigator.webdriver) don't send an id, and an id counts only once it has stayed on the
-# page for a minute - crawlers and scanners load the page and leave within seconds.
+# ---- people online now: each open, visible dashboard pings every 15 s with a random browser id; the header shows
+# how many were here in the last 45 s. Only the id and ping times are kept (no personal data), saved next to the DB so
+# restarts keep it. Bots are left out three ways: bot / headless user agents are refused, automated browsers
+# (navigator.webdriver) send no id, and an id counts only once the page has reported a real mouse move, touch or key.
 import json as _json
 import re as _re
 
 from store import DB_PATH
 
-PRESENCE_WINDOW = 24 * 3600
-PRESENCE_MIN_STAY = 60
+PRESENCE_WINDOW = 24 * 3600  # how long a browser already known to be a person is remembered
+PRESENCE_ONLINE = 45
 _BOT_UA = _re.compile(r"bot|crawl|spider|slurp|headless|lighthouse|preview|scan|python|curl|wget|httpclient|phantom|puppeteer|playwright|selenium", _re.I)
 PRESENCE_FILE = DB_PATH.parent / "presence.json"
 _presence_lock = threading.Lock()
-try:  # id -> [first ping, last ping]; older files stored only the last ping
-    _presence = {k: (list(map(float, v)) if isinstance(v, list) else [float(v), float(v)])
-                 for k, v in _json.loads(PRESENCE_FILE.read_text()).items()}
+try:  # id -> [first ping, last ping, 1 once a person was seen]; older files have no third value
+    _presence = {k: [float(v[0]), float(v[1]), int(v[2]) if len(v) > 2 else 0] for k, v in _json.loads(PRESENCE_FILE.read_text()).items()}
 except (OSError, ValueError, AttributeError, TypeError):
     _presence = {}
 _presence_saved = [0.0]
 
 
 @app.get("/api/presence")
-def presence(request: Request, id: str = ""):
+def presence(request: Request, id: str = "", h: int = 0):
     now = time.time()
     with _presence_lock:
         if 8 <= len(id) <= 64 and not _BOT_UA.search(request.headers.get("user-agent", "")):
-            _presence.setdefault(id, [now, now])[1] = now
-        for k in [k for k, (_, last) in _presence.items() if now - last > PRESENCE_WINDOW]:
+            me = _presence.setdefault(id, [now, now, 0])
+            me[1], me[2] = now, int(me[2] or h == 1)
+        for k in [k for k, (_, last, _h) in _presence.items() if now - last > PRESENCE_WINDOW]:
             del _presence[k]
         if now - _presence_saved[0] > 60:  # persist at most once a minute
             _presence_saved[0] = now
@@ -451,8 +473,7 @@ def presence(request: Request, id: str = ""):
                 PRESENCE_FILE.write_text(_json.dumps(_presence))
             except OSError:
                 pass
-        people = sum(last - first >= PRESENCE_MIN_STAY for first, last in _presence.values())
-        return {"online": people, "window_hours": 24}
+        return {"online": sum(bool(h) and now - last <= PRESENCE_ONLINE for _, last, h in _presence.values())}
 
 
 _crypto = None
@@ -565,6 +586,15 @@ def stock_indicators(symbol: str):
 
 
 _index_opt = None
+
+
+@app.get("/api/index-options/near")
+def index_options_near(request: Request):
+    """Nifty for the top cards: every expiry's summary, but the strike-by-strike chain only for the nearest one."""
+    def build():
+        d = index_options("NIFTY")
+        return {**d, "expiries": [e if i == 0 else {k: v for k, v in e.items() if k != "chain"} for i, e in enumerate(d.get("expiries") or [])]}
+    return shared("iopt:near", 5, request, build)
 
 
 @app.get("/api/index-options")
@@ -724,6 +754,24 @@ def fii_dii_api():
     import fiidii
 
     return fiidii.snapshot(_fii.get().get("data"))
+
+
+@app.get("/api/fii-deals")
+def fii_deals_api(request: Request):
+    """FII / DII page > Stock Deals: bulk and block deals by foreign and Indian institutions, last 31 days."""
+    import fiistocks
+
+    return shared("fii-deals", 30, request, lambda: {**(d := fiistocks.deals()), "rows": compact.pack(d["rows"])})
+
+
+@app.get("/api/fii-holdings")
+def fii_holdings_api(request: Request):
+    """FII / DII page > Stock Holdings: FII % and DII % of each live stock from the quarterly reports."""
+    import fiistocks
+
+    with engine.lock:
+        stocks = dict(engine.uni["stocks"]) if engine.uni else {}
+    return shared("fii-holdings", 20, request, lambda: {**(d := fiistocks.holdings(stocks)), "rows": compact.pack(d["rows"])})
 
 
 _mom = {"lock": threading.Lock(), "data": {}}
@@ -1076,8 +1124,10 @@ vol_scan = VolumeScan()
 
 
 @app.get("/api/trend")
-def trend(request: Request):
+def trend(request: Request, p: int = 0):
     """Trend Scan tab: VWAP, EMA 5/9, Supertrend, RSI, ADX/DI on 15-min and 1-hour candles."""
+    if p:
+        return shared("trend:p", 10, request, lambda: compact.trend(trend_scan.snapshot()))
     return shared("trend", 10, request, trend_scan.snapshot)
 
 

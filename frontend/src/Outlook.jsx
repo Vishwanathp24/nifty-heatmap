@@ -182,7 +182,7 @@ const STRUCT = {
 }
 export function OptionOutlook({ live, onOpen, cardsOutside = false }) {  // cardsOutside: index cards as a full-width row after the card
   const reg = usePoll(() => api('/api/index-regime'), 300000, [])
-  const opt = usePoll(() => api('/api/index-options?symbol=NIFTY'), 120000, [])
+  const opt = usePoll(() => api('/api/index-options/near'), 120000, [])
   const lots = usePoll(() => api('/api/fo-lots'), 3600000, [])
   const [more, setMore] = useState(false)
   const o = useMemo(() => buildOpt(live, reg.data?.NIFTY, opt.data), [live, reg.data, opt.data])

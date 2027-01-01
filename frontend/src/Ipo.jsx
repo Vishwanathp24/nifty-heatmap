@@ -1,6 +1,6 @@
 import React, { useContext, useCallback, useEffect, useMemo, useState } from 'react'
 import { CopyTv, Drawer, Empty, Seg, momCatOf, MomFilter, MomTd, MomTh, SortTh, StockLink, TopMoversCtx, VolTd, VolTh } from './components.jsx'
-import { PageNote } from './guides.jsx'
+import { PageNote } from './guide-parts.jsx'
 import { api, fmtNum, fmtVol, isNum, istTime, sortRows, usePoll, useSessionState } from './lib.js'
 
 // GMP is unofficial (no exchange publishes it), so link out instead of showing a number.

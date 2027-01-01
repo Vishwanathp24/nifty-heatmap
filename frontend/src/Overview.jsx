@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import { AdChips, AdText, BreadthBar, CopyTv, Empty, IndexLink, Pct, Section, SortTh, StockLink, useSort, VolTd, VolTh, Y52Td, Y52Th } from './components.jsx'
 import { MarketBias, OiChange, useOiChange } from './Pcr.jsx'
-import { PageGuide } from './guides.jsx'
+import { PageGuide } from './guide-parts.jsx'
 import { StockDrawer } from './Scanner.jsx'
 import { api, fmtCr, fmtNum, fmtPct, fmtRatio, fmtSigned, fmtVol, istDate, istTime, isNum, nseTs, sortRows, tone, tvStock, tvSymbol, useClock, usePoll } from './lib.js'
 

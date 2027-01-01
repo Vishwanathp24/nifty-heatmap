@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { CopyTv, Drawer, Empty, MomFilter, MomTd, MomTh, Pct, Seg, SortTh, StockLink, TopFilter, TopMoversCtx, TopTag, useTopPass, useY52Facts, NEAR52_OPTS, near52, orb52 } from './components.jsx'
-import { PageNote } from './guides.jsx'
+import { PageNote } from './guide-parts.jsx'
 import { api, fmtNum, fmtPct, fmtPrice, fmtRatio, fmtVol, heatClass, hhmmTo12, isNum, sessionLabel, sortRows, tone, tvStock, useSessionState } from './lib.js'
 
 // Defaults = the qualification rule: volume-confirmed (> 1.0x) and still

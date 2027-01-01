@@ -73,7 +73,7 @@ function Privacy() {
         identify you by name.</li>
       <li><b>Analytics.</b> We use Google Analytics (through Google Tag Manager) to see how the site is used: pages visited, device and browser type, approximate location and time spent. Google sets cookies for this; it does not tell us who you are. You can block it with the <a href="https://tools.google.com/dlpage/gaoptout" target="_blank" rel="noopener noreferrer">Google Analytics opt-out add-on</a> or your browser's cookie settings.</li>
       <li><b>Microsoft Clarity.</b> We use Microsoft Clarity to understand how people use the site, through heatmaps and session replays (clicks, scrolls and mouse movement). Clarity hides text you type and other sensitive content by default, and sets its own cookies. See the <a href="https://privacy.microsoft.com/privacystatement" target="_blank" rel="noopener noreferrer">Microsoft Privacy Statement</a>.</li>
-      <li><b>Visitor count.</b> The site keeps a random id in your browser to count how many people used it in the last 24 hours. The id is not linked to you.</li>
+      <li><b>Visitor count.</b> The site keeps a random id in your browser to count how many people are online, and notes that the page was used by a person (a mouse move, touch or key press; not what you typed or clicked). The id is not linked to you.</li>
       <li><b>Settings in your browser.</b> Your choices (for example Basic / Advanced, Full data, filters) are kept in your own browser’s storage, not on our server.</li>
       <li><b>Server logs.</b> Like most websites, our server records technical details of requests (IP address, browser type, page and time) to keep the site
         secure and working. Logs are kept for a short time.</li>

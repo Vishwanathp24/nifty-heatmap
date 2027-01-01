@@ -2155,3 +2155,11 @@ td .pick-box { display: inline-flex; align-items: center; vertical-align: middle
 td.mom { white-space: nowrap } td.mom small { display: inline-block; min-width: 82px; margin-left: 6px; text-align: left; font-size: 11px; font-weight: 600 }
 .mom-filter { display: inline-flex; flex-direction: column; gap: 2px; font-size: 11px; font-weight: 500; color: var(--muted) } .mom-filter select.on { border-color: var(--accent); background: var(--accent-bg) }
 .toolbar:has(> .mom-filter), .scan-head:has(> .mom-filter) { align-items: flex-end }
+
+/* FII / DII page: stock deals and holdings */
+.fs-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0 0 10px }
+.fs-bar input[type=search] { max-width: 180px }
+.fs-row { cursor: pointer } .fs-row .fs-open { color: var(--ink-3); font-size: 11px; margin-left: 4px }
+.fs-who > td { background: var(--surface-2, #F8FAFC); white-space: normal; padding: 8px 12px }
+.fs-who ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 12.5px }
+.fs-tag { display: inline-block; font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: #E0E7FF; color: #3730A3; margin-right: 6px } .fs-tag.d { background: #FEF3C7; color: #92400E }

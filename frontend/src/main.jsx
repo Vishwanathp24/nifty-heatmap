@@ -8,7 +8,6 @@ import Overview from './Overview.jsx'
 import Scanner, { DEFAULT_FILTERS, filterRows } from './Scanner.jsx'
 import { MiniCards } from './Pcr.jsx'
 import { OutlookMini } from './Outlook.jsx'
-import { PageHowTo } from './guides.jsx'
 import InfoPage, { INFO_PAGES, InfoLinks } from './Legal.jsx'
 import InstallPrompt, { openInstall, useCanInstall } from './InstallPrompt.jsx'
 // Pages loaded only when opened (smaller first download)
@@ -25,6 +24,7 @@ const lazyPage = load => lazy(() => load().catch(err => {
   }
   throw err
 }))
+const PageHowTo = lazyPage(() => import('./guides.jsx'))  // help texts at the end of each page
 const Crypto = lazyPage(() => import('./Crypto.jsx'))
 const Ipo = lazyPage(() => import('./Ipo.jsx'))
 const FiiDii = lazyPage(() => import('./FiiDii.jsx'))
@@ -149,9 +149,10 @@ const PATHS = { overview: '/', heatmap: '/heatmap', scanner: '/orb-scanner', tre
 const INFO_IDS = INFO_PAGES.map(p => p.id)
 const pageFromPath = path => Object.keys(PATHS).find(id => PATHS[id] === path.replace(/(.)\/$/, '$1')) || 'overview'
 
-// Viewer count (last 24 h): ping every 15 s with a random per-browser id (no personal data).
-// Automated browsers only read the count, so bots and scanners aren't counted as people.
+// People online now: a visible page pings every 15 s with a random per-browser id (no personal data). Bots are left out:
+// automated browsers send no id, and the server counts an id only after a real mouse move, touch or key press here.
 const AUTOMATED = typeof navigator !== 'undefined' && (navigator.webdriver || /bot|crawl|spider|headless|lighthouse|preview/i.test(navigator.userAgent))
+const HUMAN_EVENTS = ['pointermove', 'pointerdown', 'touchstart', 'keydown', 'wheel']
 function useViewers() {
   const [n, setN] = useState(null)
   useEffect(() => {
@@ -161,11 +162,15 @@ function useViewers() {
       id = Math.random().toString(36).slice(2) + Date.now().toString(36)
       try { localStorage.setItem('nseid:viewer', id) } catch { /* private mode */ }
     }
-    let alive = true
-    const ping = () => api('/api/presence' + (AUTOMATED ? '' : '?id=' + encodeURIComponent(id))).then(d => alive && setN(d.online)).catch(() => {})
+    let alive = true, human = false
+    const ping = () => document.hidden || api('/api/presence' + (AUTOMATED ? '' : `?id=${encodeURIComponent(id)}${human ? '&h=1' : ''}`)).then(d => alive && setN(d.online)).catch(() => {})
+    const stop = () => HUMAN_EVENTS.forEach(e => window.removeEventListener(e, seen))
+    const seen = e => { if (e.isTrusted) { human = true; stop(); ping() } }
+    HUMAN_EVENTS.forEach(e => window.addEventListener(e, seen, { passive: true }))
+    document.addEventListener('visibilitychange', ping)
     ping()
     const t = setInterval(ping, 15000)
-    return () => { alive = false; clearInterval(t) }
+    return () => { alive = false; clearInterval(t); stop(); document.removeEventListener('visibilitychange', ping) }
   }, [])
   return n
 }
@@ -319,7 +324,7 @@ function StatusBar({ live, auto, setAuto, crypto = false }) {
     {crypto  // crypto trades 24x7: on the Crypto page the pill shows that market, not NSE's
       ? <span className="mkt open" title="Crypto markets trade 24 hours a day, 7 days a week">Crypto · Open 24×7</span>
       : <span className={'mkt ' + (status === 'Market Open' ? 'open' : status === 'Pre-Open' ? 'pre' : 'closed')}>{status || '—'}</span>}
-    {viewers != null && <span className="hdr-viewers" title={`${viewers} ${viewers === 1 ? 'person has' : 'people have'} used the dashboard in the last 24 hours (stayed at least a minute; bots not counted)`}><i className="live-dot" />{viewers}</span>}
+    {viewers > 0 && <span className="hdr-viewers" title={`${viewers} ${viewers === 1 ? 'person is' : 'people are'} online now (page open in the last 45 seconds; bots not counted)`}><i className="live-dot" />{viewers}</span>}
     <span className="hdr-clock" title={`${istDate(now)} · Indian Standard Time`}><span className="hdr-date">{istDate(now)}</span> {istTime(now)} <small>IST</small></span>
     {delayed || live.data?.poll_error
       ? <span className="hdr-delayed" title={`Data delayed — last successful update ${istTime(live.data?.as_of || live.lastOk)} IST · ${live.error || live.data?.poll_error}`}><i className="dot amber" />Delayed · {hhmm(live.data?.as_of || live.lastOk)}</span>
@@ -410,11 +415,19 @@ function App() {
   const orbMs = !auto ? 3.6e6 : page === 'scanner' || page === 'trend' || page === 'unused' ? REFRESH_MS : 60000
   // On pages without ORB tables the four ORB scans (menu badge only) load a few seconds after the page.
   const orbHere = page === 'scanner' || page === 'trend' || page === 'unused'
-  const orbGet = path => orbHere ? api(path) : new Promise(r => setTimeout(r, 4000)).then(() => api(path))
-  const orb = usePoll(() => orbGet(`/api/orb?tf=${tf}&confirm=${Number(confirm3)}&orm=60`), orbMs, [orbMs, tf, confirm3])
-  const orb15 = usePoll(() => orbGet(`/api/orb?tf=${tf15}&confirm=${Number(confirm15)}&orm=15`), orbMs, [orbMs, tf15, confirm15])
-  const orb5 = usePoll(() => orbGet(`/api/orb?tf=${tf5}&confirm=${Number(confirm5)}&orm=5`), orbMs, [orbMs, tf5, confirm5])
-  const orb30 = usePoll(() => orbGet(`/api/orb?tf=${tf30}&confirm=${Number(confirm30)}&orm=30`), orbMs, [orbMs, tf30, confirm30])
+  // There only the list behind the badge (the open ORB sub-tab) is fetched; the others keep what they had.
+  const orbLast = useRef({})
+  const orbGet = async (path, view) => {
+    if (!orbHere) {
+      if (view !== orbView) return orbLast.current[path] || null
+      await new Promise(r => setTimeout(r, 4000))
+    }
+    return (orbLast.current[path] = await api(path))
+  }
+  const orb = usePoll(() => orbGet(`/api/orb?tf=${tf}&confirm=${Number(confirm3)}&orm=60`, 60), orbMs, [orbMs, tf, confirm3])
+  const orb15 = usePoll(() => orbGet(`/api/orb?tf=${tf15}&confirm=${Number(confirm15)}&orm=15`, 15), orbMs, [orbMs, tf15, confirm15])
+  const orb5 = usePoll(() => orbGet(`/api/orb?tf=${tf5}&confirm=${Number(confirm5)}&orm=5`, 5), orbMs, [orbMs, tf5, confirm5])
+  const orb30 = usePoll(() => orbGet(`/api/orb?tf=${tf30}&confirm=${Number(confirm30)}&orm=30`, 30), orbMs, [orbMs, tf30, confirm30])
   const ctx = usePoll(() => api('/api/context'), 60000, [])
   // Data for other pages is prefetched a few seconds after load, so it doesn't slow the page being opened.
   const later = (on, path) => on ? api(path) : new Promise(r => setTimeout(r, 8000)).then(() => api(path))
@@ -519,7 +532,7 @@ function App() {
           ? <Scanner key="orb30" orm={30} orb={orb30} live={live.data} selected={selected} setSelected={setSelected} tf={tf30} setTf={setTf30} confirm3={confirm30} setConfirm3={setConfirm30} f={orbFilters30} setF={setOrbFilters30} />
           : <Scanner key="orb15" orm={15} orb={orb15} live={live.data} selected={selected} setSelected={setSelected} tf={tf15} setTf={setTf15} confirm3={confirm15} setConfirm3={setConfirm15} f={orbFilters15} setF={setOrbFilters15} />}
       </>}
-      <PageHowTo page={page} />  {/* Market Overview has its own (with the live 3-step check) */}
+      <Suspense fallback={null}><PageHowTo page={page} /></Suspense>  {/* Market Overview has its own (with the live 3-step check) */}
     </main>
     <InstallPrompt />  {/* phones / tablets not using the home-screen app yet */}
     {!ownMode && <TabBar pages={navPages} page={page} setPage={setPage} badges={{ heatmap: selected.length || null, scanner: orbNow[0] }} />}
