@@ -401,6 +401,24 @@ class Engine:
                 out[sym] = [round(p[days[0]] / mean(prev), 2), days[0]]
         return out
 
+    def fo_vol_avgs(self):
+        """Volume Gainers > F&O only: {sym: [average daily volume of the last 5 sessions, of the last 10]} for the
+        F&O stocks (NSE bhavcopy, adjusted for bonus / split). The 10-day one is None with under 8 sessions."""
+        with self.lock:
+            syms = [s for s, m in ((self.uni or {}).get("stocks") or {}).items() if m.get("fo")]
+        days = [r[0] for r in self.store.q("SELECT DISTINCT d FROM dvol WHERE d < ? ORDER BY d DESC LIMIT 10", (self.session,))]
+        if not days or not syms:
+            return {}
+        per = {}
+        for sym, d, v in self.store.q(f"SELECT sym, d, vol FROM dvol WHERE d IN ({','.join('?' * len(days))}) AND sym IN ({','.join('?' * len(syms))})", (*days, *syms)):
+            per.setdefault(sym, {})[d] = v * sources.vol_factor(sym, d, self.session)
+        out = {}
+        for sym, p in per.items():
+            w1, w2 = [p[d] for d in days[:5] if p.get(d)], [p[d] for d in days if p.get(d)]
+            if len(w1) >= 3:
+                out[sym] = [round(mean(w1)), round(mean(w2)) if len(w2) >= 8 else None]
+        return out
+
     # ---- ORB ----------------------------------------------------------------------------------
 
     def _signal(self, sym, meta, tf, clock, over, confirm3=False, orm=60):

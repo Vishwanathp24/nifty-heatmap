@@ -29,6 +29,7 @@ const Crypto = lazyPage(() => import('./Crypto.jsx'))
 const Ipo = lazyPage(() => import('./Ipo.jsx'))
 const FiiDii = lazyPage(() => import('./FiiDii.jsx'))
 const StockNews = lazyPage(() => import('./StockNews.jsx'))
+const ChannelNews = lazyPage(() => import('./ChannelNews.jsx'))
 const Policy = lazyPage(() => import('./Policy.jsx'))
 const Learning = lazyPage(() => import('./Learning.jsx'))
 const Journal = lazyPage(() => import('./Journal.jsx'))
@@ -49,6 +50,7 @@ const PAGES = [
   { id: 'fiidii', label: 'FII / DII', key: '9' },
   { id: 'policy', label: 'Policy News', key: '0' },
   { id: 'stocknews', label: 'Stock News' },
+  { id: 'channelnews', label: 'Channel News' },
   { id: 'learning', label: 'Learning', key: '8' },
 ].filter(p => !import.meta.env.VITE_PAGES || import.meta.env.VITE_PAGES.split(',').includes(p.id))  // VITE_PAGES: build with only these pages (Netlify copy)
 
@@ -74,7 +76,7 @@ const TAB_SHORT = { overview: 'Overview', heatmap: 'Heatmap', scanner: 'ORB', tr
 // F&O Order Flow is a separate app (served at /orderblock/; locally on its own port, 8200). The Order Flow mode
 // shows it embedded (?embed=1) under this header, with its pages as header tabs like the scanners.
 const ORDER_FLOW_URL = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? 'http://127.0.0.1:8200/' : '/orderblock/'
-const NEWS_TABS = [['stocknews', 'Stock News'], ['policy', 'Policy News']]  // the News button of the top switch
+const NEWS_TABS = [['stocknews', 'Stock News'], ['channelnews', 'Channel News'], ['policy', 'Policy News']]  // the News button of the top switch
 const OF_TABS = [['home', 'Home'], ['ob', 'Order Block'], ['list', 'All F&O stocks'], ['guide', 'How to read']]
 function OrderFlow({ tab, setTab }) {
   const frame = useRef(null), ix = React.useContext(IndexCtx), vol = React.useContext(VolCtx)
@@ -142,7 +144,7 @@ function NavMenu({ pages, page, go }) {
 const BASIC_PAGES = ['overview', 'heatmap', 'scanner', 'trend']  // Intraday Scanner in Basic shows fewer tabs (Scans.jsx BASIC_TABS)
 
 // One real URL per page, so each can be linked, indexed and shared. The server serves the same app for these paths.
-const PATHS = { overview: '/', heatmap: '/heatmap', scanner: '/orb-scanner', trend: '/intraday-scanner', unused: '/unused-screeners', crypto: '/crypto', orderflow: '/order-flow', ipo: '/ipo', fiidii: '/fii-dii-data', policy: '/policy-news', stocknews: '/stock-news', learning: '/learning',  // /journal (removed) opens Market Overview
+const PATHS = { overview: '/', heatmap: '/heatmap', scanner: '/orb-scanner', trend: '/intraday-scanner', unused: '/unused-screeners', crypto: '/crypto', orderflow: '/order-flow', ipo: '/ipo', fiidii: '/fii-dii-data', policy: '/policy-news', stocknews: '/stock-news', channelnews: '/channel-news', learning: '/learning',  // /journal (removed) opens Market Overview
   ...Object.fromEntries(INFO_PAGES.map(p => [p.id, p.path])) }  // + About, Contact, Privacy Policy, Terms of Use, Disclaimer (footer links)
 const INFO_IDS = INFO_PAGES.map(p => p.id)
 const pageFromPath = path => Object.keys(PATHS).find(id => PATHS[id] === path.replace(/(.)\/$/, '$1')) || 'overview'
@@ -370,12 +372,12 @@ function App() {
   // larger screens; a switch lasts until the page is reloaded.
   const [mode, setMode] = useState(() => window.matchMedia('(max-width: 600px)').matches ? 'basic' : 'advanced')
   const basic = mode === 'basic'
-  useEffect(() => { if (basic && !BASIC_PAGES.includes(page) && !INFO_IDS.includes(page) && page !== 'crypto' && page !== 'orderflow' && page !== 'policy' && page !== 'stocknews' && page !== 'unused') setPage('overview') }, [basic, page])
-  // Crypto, Order Flow and News (Stock News | Policy News) are choices of the top switch (beside Basic | Advanced), not menu pages.
+  useEffect(() => { if (basic && !BASIC_PAGES.includes(page) && !INFO_IDS.includes(page) && page !== 'crypto' && page !== 'orderflow' && page !== 'policy' && page !== 'stocknews' && page !== 'channelnews' && page !== 'unused') setPage('overview') }, [basic, page])
+  // Crypto, Order Flow and News (Stock News | Channel News | Policy News) are choices of the top switch (beside Basic | Advanced), not menu pages.
   const isCrypto = page === 'crypto', isOF = page === 'orderflow', isNews = NEWS_TABS.some(([id]) => id === page)
   const ownMode = isCrypto || isOF || isNews
   const [ofTab, setOfTab] = useSessionState('of.tab', 'home')
-  const navPages = ownMode ? [] : (basic ? PAGES.filter(p => BASIC_PAGES.includes(p.id)) : PAGES).filter(p => p.id !== 'crypto' && p.id !== 'policy' && p.id !== 'stocknews')
+  const navPages = ownMode ? [] : (basic ? PAGES.filter(p => BASIC_PAGES.includes(p.id)) : PAGES).filter(p => p.id !== 'crypto' && p.id !== 'policy' && p.id !== 'stocknews' && p.id !== 'channelnews')
   const pickMode = v => {
     if (v === 'orderflow') setOfTab('home')  // the Order Flow button always opens on its Home tab
     if (v === 'news' && isNews) return
@@ -459,7 +461,7 @@ function App() {
         <span>NSE Sector Heatmap</span></button>
       <div className="seg mode-switch" role="group" aria-label="Site version">
         {[['basic', 'Basic'], ['advanced', 'Advanced'], ['crypto', 'Crypto'], ['orderflow', 'Order Flow'], ['news', 'News']].map(([v, l]) => <button key={v} className={(ownMode ? v === (isNews ? 'news' : page) : mode === v) ? 'on' : ''} onClick={() => pickMode(v)}
-          title={v === 'basic' ? 'Simple view: Market Overview, Sector Heatmap, ORB Scanner, Trade Setup, Trending Stocks, Banking Stocks, First Minute (9:15) and the NSE lists' : v === 'crypto' ? 'Crypto market: prices, heatmap, movers, ORB and options (trades 24x7)' : v === 'orderflow' ? 'F&O Order Flow: order blocks, OI build-up and sector flow for all F&O stocks' : v === 'news' ? 'News: company filings on NSE, and Cabinet, ministry, RBI and SEBI decisions' : 'Full view: every scanner, chart and tool'}>{l}</button>)}
+          title={v === 'basic' ? 'Simple view: Market Overview, Sector Heatmap, ORB Scanner, Trade Setup, Trending Stocks, Banking Stocks, First Minute (9:15) and the NSE lists' : v === 'crypto' ? 'Crypto market: prices, heatmap, movers, ORB and options (trades 24x7)' : v === 'orderflow' ? 'F&O Order Flow: order blocks, OI build-up and sector flow for all F&O stocks' : v === 'news' ? 'News: company filings on NSE, headlines from business news channels, and Cabinet, ministry, RBI and SEBI decisions' : 'Full view: every scanner, chart and tool'}>{l}</button>)}
       </div>
       <button className={'full-toggle' + (fullData ? ' on' : '')} role="switch" aria-checked={fullData} onClick={() => setFullData(f => !f)}
         title="Phones and tablets: show the full data panels (as in the first version) instead of the small cards"><i />Full data</button>
@@ -495,6 +497,7 @@ function App() {
           {NEWS_TABS.map(([id, l]) => <button key={id} role="tab" aria-selected={page === id} className={page === id ? 'on' : ''} onClick={() => setPage(id)}>{l}</button>)}</div>}
         {page === 'policy' && <Policy live={live.data} />}
         {page === 'stocknews' && <StockNews live={live.data} />}
+        {page === 'channelnews' && <ChannelNews live={live.data} />}
         {page === 'learning' && <Learning />}
         {page === 'journal' && <Journal live={live.data} />}
       </Suspense></PageBoundary>

@@ -1,6 +1,7 @@
 import React, { useContext, useEffect, useMemo, useState } from 'react'
 import { AdChips, BreadthBar, ChartIcon, CopyTv, Drawer, Empty, IndexLink, IxTag, Pct, Seg, SortTh, StockLink, TopFilter, TopMoversCtx, topRows, VolTd, VolTh, Y52Td, Y52Th } from './components.jsx'
 import { SectorMulti, StockDrawer } from './Scanner.jsx'
+import AllStocks, { Etfs } from './AllStocks.jsx'
 import { OiCard, PcrCard } from './Pcr.jsx'
 import { BreadthPanel } from './Overview.jsx'
 import { api, fmtNum, fmtPct, fmtRatio, fmtSigned, fmtVol, heatClass, isNum, istTime, sortRows, tone, usePoll, useSessionState } from './lib.js'
@@ -380,7 +381,7 @@ function FoHeatmap({ live, selected, setSelected, onOpen, openSym }) {
 }
 
 export default function Heatmap({ live, selected, setSelected, toggle, goto, basic }) {
-  const [tab, setTab] = useSessionState('hm.tab', 'sector')  // 'sector' | 'fo'
+  const [tab, setTab] = useSessionState('hm.tab', 'sector')  // 'sector' | 'fo' | 'all' | 'etf'
   const [search, setSearch] = useState('')
   const [view, setView] = useSessionState('hm.view', 'all')
   // Selection cleared elsewhere (ORB / Intraday Scanner "Clear"): show all sectors again.
@@ -425,14 +426,25 @@ export default function Heatmap({ live, selected, setSelected, toggle, goto, bas
   const detailSector = detail && sectors.find(s => s.symbol === detail)
 
   const tabs = <div className="orb-switch learn-cats scan-tabs" role="tablist" aria-label="Heatmap">
-    {[['sector', 'Sector Heatmap', sectors.length], ['fo', 'F&O Stock Heatmap', live.stocks.filter(s => s.fo).length]].map(([v, label, n]) =>
-      <button key={v} role="tab" aria-selected={tab === v} className={tab === v ? 'on' : ''} onClick={() => { setStockSym(null); setDetail(null); setTab(v) }}>{label}<span className="count">{n}</span></button>)}</div>
+    {[['sector', 'Sector Heatmap', sectors.length], ['fo', 'F&O Stock Heatmap', live.stocks.filter(s => s.fo).length], ['all', 'All Stocks', null], ['etf', 'ETF', null]].map(([v, label, n]) =>
+      <button key={v} role="tab" aria-selected={tab === v} className={tab === v ? 'on' : ''} onClick={() => { setStockSym(null); setDetail(null); setTab(v) }}>{label}{n != null && <span className="count">{n}</span>}</button>)}</div>
   const stockDrawer = stockSym && <StockDrawer stock={live.stocks.find(x => x.symbol === stockSym)} onClose={() => setStockSym(null)} />
   if (tab === 'fo') return <>
     <TopCards live={live} />
     {tabs}
     <FoHeatmap live={live} selected={selected} setSelected={setSelected} onOpen={setStockSym} openSym={stockSym} />
     {stockDrawer}
+  </>
+  if (tab === 'all') return <>
+    <TopCards live={live} />
+    {tabs}
+    <AllStocks live={live} onOpen={setStockSym} openSym={stockSym} legend={<HeatLegend basis="prev" />} />
+    {stockDrawer}
+  </>
+  if (tab === 'etf') return <>
+    <TopCards live={live} />
+    {tabs}
+    <Etfs legend={basis => <HeatLegend basis={basis} />} scale={SCALE} />
   </>
 
   return <>

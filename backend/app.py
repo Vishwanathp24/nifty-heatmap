@@ -96,6 +96,8 @@ def _start():
     policy.start()
     import stock_news
     stock_news.start()
+    import channel_news
+    channel_news.start()
     ipo_alerts.start(lambda: ipo()["upcoming"], ipo_detail, lambda: market_status()["label"] == "Market Open",
                      lambda t, b, tag: push.send_all(t, b, tag=tag, screen="ipo", ttl=3 * 3600))
 
@@ -668,6 +670,23 @@ def stock_news_api(days: int = 1):
     return snap() if stock_news._status["loading"] else swr(f"stocknews{days}", 15, snap)
 
 
+@app.get("/api/channel-news")
+def channel_news_api(days: int = 1):
+    """Channel News: market headlines from business news channels, newest first, with a link to each story."""
+    import channel_news
+    days = days if days in (1, 3) else 1
+    snap = lambda: channel_news.snapshot(days)
+    return snap() if channel_news._status["loading"] else swr(f"channelnews{days}", 30, snap)
+
+
+@app.get("/api/channel-calls")
+def channel_calls_api(request: Request):
+    """Broker calls printed by news channels (this computer only; always empty on the public site)."""
+    import channel_calls
+    import note_pdfs
+    return channel_calls.snapshot() if channel_calls.ON and note_pdfs.is_local(request) else {"on": False, "items": []}
+
+
 @app.get("/api/note-pdfs")
 def note_pdfs_api(request: Request):
     """Strategy Notes whose PDF can be opened here (this computer only; always empty on the public site)."""
@@ -805,6 +824,32 @@ def _is_fund(name):
 @app.get("/api/volume-gainers")
 def volume_gainers_api():
     return swr("volg", 60, _volume_gainers_api_build)
+
+
+@app.get("/api/all-stocks")
+def all_stocks_api():
+    """Sector Heatmap > All Stocks: [symbol, company, price, % change, volume, traded crore, company size crore, is SME]."""
+    import all_stocks
+    try:
+        return swr("allstocks", 60, all_stocks.build)
+    except sources.SourceError as e:
+        raise HTTPException(503, str(e))
+
+
+@app.get("/api/etfs")
+def etfs_api():
+    """Sector Heatmap > ETF: every exchange traded fund on NSE (fields in etfs.build)."""
+    import etfs
+    try:
+        return swr("etfs", 60, etfs.build)
+    except sources.SourceError as e:
+        raise HTTPException(503, str(e))
+
+
+@app.get("/api/fo-volume-avg")
+def fo_volume_avg_api():
+    """Volume Gainers > F&O only: {symbol: [1-week, 2-week average daily volume]}; empty until the stock list has loaded."""
+    return engine.fo_vol_avgs()
 
 
 def _volume_gainers_api_build():

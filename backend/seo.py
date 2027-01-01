@@ -75,6 +75,13 @@ PAGES = {
         "Company filings on NSE that can matter to a share price, with the time, type and a short summary.",
         False,  # not indexed: NSE's permission to show its filings publicly is not settled
     ),
+    "/channel-news": (
+        "Channel News: Market Headlines",
+        "Market headlines from Indian business news channels, newest first, with a link to each story.",
+        "Channel news",
+        "Headlines from business news channels with the time, the stocks named and a link to the full story.",
+        False,  # not indexed: the headlines belong to the channels
+    ),
     "/policy-news": (
         "Policy News: Cabinet, Ministry, RBI & SEBI Decisions by Sector",
         "Official Indian government, RBI and SEBI announcements sorted by market sector, with related NSE F&O stocks and a link to each source.",

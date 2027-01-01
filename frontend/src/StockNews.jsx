@@ -8,11 +8,11 @@ import { api, isNum, istTime, usePoll, useSessionState } from './lib.js'
 // Same ledger look as Policy News: time and tone on the left, the company and NSE's summary on the right.
 const PERIODS = [{ value: 1, label: '24 hours' }, { value: 3, label: '3 days' }, { value: 7, label: '7 days' }]
 const PAGE = 40
-const ago = at => {
+export const ago = at => {
   const m = Math.floor((Date.now() - new Date(at.replace(' ', 'T') + ':00+05:30')) / 60000)
   return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ago` : ''
 }
-const fresh = at => Date.now() - new Date(at.replace(' ', 'T') + ':00+05:30') < 15 * 60000
+export const fresh = at => Date.now() - new Date(at.replace(' ', 'T') + ':00+05:30') < 15 * 60000
 
 export default function StockNews({ live }) {
   const [period, setPeriod] = useSessionState('snews.period', 1)

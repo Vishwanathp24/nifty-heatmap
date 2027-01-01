@@ -2115,3 +2115,10 @@ td .pick-box { display: inline-flex; align-items: center; vertical-align: middle
   .app.tab-app .ov .cues .card-v { font-size: 14px; margin: 3px 0 0 }
   .app.tab-app .ov .cues .cue-arrow { display: none }
 }
+.cn-chips { margin-top: 8px } .cn-chips .pn-chip { background: var(--bg) } .cn-chips .pn-chip .tv-link { color: var(--ink) }  /* Channel News: no good / bad colour, a headline has no tag */
+.pn-chip i.ix50 { background: #6D3FC8 } .pn-chip i.ix100 { background: #0B7A8A }  /* Nifty tag inside a stock chip: was white on white */
+.cn-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px } .cn-note { margin: 12px 0 0; max-width: 90ch } .cn-calls td:last-child a { color: var(--accent) }
+.pn-bar .cn-check input { flex: none; width: 16px; height: 16px; padding: 0; margin: 0 }
+.cn-fo { margin-left: 6px; font-size: 11px; font-weight: 500; color: var(--accent); background: var(--accent-bg); padding: 1px 5px; border-radius: 3px }
+.cn-fo.sme { color: var(--amber); background: var(--amber-bg) } .toolbar .cn-check input { width: 16px; height: 16px; margin: 0 }
+.etf-gap { color: var(--amber); font-weight: 600 }

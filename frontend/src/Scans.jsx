@@ -437,7 +437,7 @@ export default function Scans({ basic = false, unused = false, openOsell, trend:
   const clearAll = () => {
     setSelected([])
     setDirManual(false); base.setDir(biasLabel === 'BEARISH' ? 'bear' : 'bull'); settings.setTfs('15'); settings.setRsiMin(60); settings.setAdxMin(25); settings.setUniverse('fo')
-    setSessionValue('mom.sideManual', null); setSessionValue('oic.nselist', null); setSessionValue('vol5.dirManual', null); setSessionValue('watch.sideManual', null); setSessionValue('os.kindManual', null); setSessionValue('os.sector', ''); setM5Side(null); setM1Side(null); setM1Top(0); setVwSide(null); setVwVol(true); setOicTop(0); setVolgTop(0); setSessionValue('volg.dnRange', ['', '']); setSessionValue('volg.huge', 'all'); setBankTop(0); setSessionValue('gl.sideManual', null)
+    setSessionValue('mom.sideManual', null); setSessionValue('oic.nselist', null); setSessionValue('vol5.dirManual', null); setSessionValue('watch.sideManual', null); setSessionValue('os.kindManual', null); setSessionValue('os.sector', ''); setM5Side(null); setM1Side(null); setM1Top(0); setVwSide(null); setVwVol(true); setOicTop(0); setVolgTop(0); setSessionValue('volg.dnRange', ['', '']); setSessionValue('volg.huge', 'all'); setSessionValue('volg.fo', false); setBankTop(0); setSessionValue('gl.sideManual', null)
     topCtx.setTopN?.(10); topCtx.setTopOn(true)  // back to Top 10 gainers + losers
     setCondMin({}); setTrendMin({}); setSessionValue('trend.allOnly', true)
     setResetKey(k => k + 1)  // remount the tables so search / sort / checkboxes start fresh
@@ -1308,6 +1308,7 @@ function OiChange({ topN, live, selected, bias, head }) {
 function volReading(r) {
   if (!isNum(r.pct) || !isNum(r.x1w)) return null
   const big = r.x1w >= 5 ? 'Huge' : r.x1w >= 2 ? 'Big' : 'More'
+  if (r.x1w < 1) return { tone: 'muted', text: '◆ Not busy yet', why: 'less than one normal day of volume so far' }  // F&O only list
   if (Math.abs(r.pct) < 0.5) return { tone: 'amber', text: '◆ Busy but flat', why: `${big.toLowerCase()} trading, price hardly moved` }
   return r.pct > 0 ? { tone: 'up', text: `▲ ${big} buying`, why: 'lots of trading and the price went up' }
     : { tone: 'down', text: `▼ ${big} selling`, why: 'lots of trading and the price went down' }
@@ -1320,13 +1321,20 @@ function VolumeGainers({ topN, live, selected, bias, head, onPick, picked }) {
   const [dnR, setDnR] = useSessionState('volg.dnRange', ['', ''])  // between min and max %: size of today's move, up or down; Huge buying / selling picks the side
   const dr = rng(dnR)
   const [huge, setHuge] = useSessionState('volg.huge', 'all')  // all | up (Huge buying) | down (Huge selling), as in the Reading column
-  const isHuge = (r, side) => r.x1w >= 5 && volReading(r)?.tone === side
+  const [foOnly, setFoOnly] = useSessionState('volg.fo', false)  // F&O only: ranks every F&O stock itself, as NSE's top 25 rarely has one
+  // Huge = 5× or more; F&O stocks seldom get there, so with F&O only any stock past one normal day of volume counts
+  const isHuge = (r, side) => (foOnly || r.x1w >= 5) && volReading(r)?.tone === side
   const res = usePoll(() => api('/api/volume-gainers'), 60000, [])
   const d = res.data
   const px = useMemo(() => Object.fromEntries((live?.stocks || []).map(s => [s.symbol, s])), [live])
-  const rows = topPass((d?.rows || []).filter(r => !selected?.length || (px[r.symbol]?.sectors || []).some(x => selected.includes(x))))
+  const foAvg = usePoll(() => foOnly ? api('/api/fo-volume-avg') : Promise.resolve(null), 60000, [foOnly])
+  const foRows = useMemo(() => Object.entries(foAvg.data || {}).flatMap(([symbol, [a1, a2]]) => {
+    const s = px[symbol]
+    return s && s.volume > 0 && a1 ? [{ symbol, company: s.company, volume: s.volume, avg1w: a1, x1w: s.volume / a1, avg2w: a2, x2w: a2 ? s.volume / a2 : null, ltp: s.ltp, pct: s.pct_prev, turnover: s.volume * s.ltp }] : []
+  }).sort((a, b) => b.x1w - a.x1w), [foAvg.data, px])
+  const rows = topPass((foOnly ? foRows : d?.rows || []).filter(r => !selected?.length || (px[r.symbol]?.sectors || []).some(x => selected.includes(x))))
   const q = search.trim().toUpperCase()
-  const base = rows.filter(r => (!dr.on || (isNum(r.pct) && inR(Math.abs(r.pct), dr))) && (!q || r.symbol.includes(q) || (r.company || '').toUpperCase().includes(q)))
+  const base = rows.filter(r => (!dr.on || (isNum(r.pct) && inR(Math.abs(r.pct), dr))) && (!q || r.symbol.includes(q) || (r.company || '').toUpperCase().includes(q))).slice(0, 25)  // NSE's list is 25 at most; F&O rows come busiest first
   const shown = sortRows(base.filter(r => huge === 'all' || isHuge(r, huge)), sort.key, sort.dir)
   const nHuge = side => base.filter(r => isHuge(r, side)).length
   const sp = { sort, setSort }
@@ -1335,13 +1343,15 @@ function VolumeGainers({ topN, live, selected, bias, head, onPick, picked }) {
   return <>
     <div className="toolbar">
       {head}
-      <Seg value={huge} onChange={setHuge} options={[{ value: 'all', label: `All ${base.length}` }, { value: 'up', label: `▲ Huge buying ${nHuge('up')}`, tone: 'up' }, { value: 'down', label: `▼ Huge selling ${nHuge('down')}`, tone: 'down' }]} />
+      <Seg value={huge} onChange={setHuge} options={[{ value: 'all', label: `All ${base.length}` }, { value: 'up', label: `▲ ${foOnly ? 'Buying' : 'Huge buying'} ${nHuge('up')}`, tone: 'up' }, { value: 'down', label: `▼ ${foOnly ? 'Selling' : 'Huge selling'} ${nHuge('down')}`, tone: 'down' }]} />
+      <label className="check-label" title="Rank only F&O stocks: the 25 busiest compared with their own 1-week average"><input type="checkbox" checked={foOnly} onChange={e => setFoOnly(e.target.checked)} /> F&amp;O only</label>
       <PctBox r={dnR} set={setDnR} label={huge === 'up' ? 'Up' : huge === 'down' ? 'Down' : 'Up or down'} title="Show only stocks whose Chg % is between these two numbers (either box empty = no limit on that side)" />
       <CopyTv symbols={shown.map(r => r.symbol)} />
       <input className="search" placeholder="Search symbol" value={search} onChange={e => setSearch(e.target.value)} />
     </div>
-    {d && <p className="muted small qualify-line"><b>{shown.length}</b> stocks from NSE's top 25 volume gainers (ETFs and funds left out; today's volume vs the 1-week and 2-week average) · as of {d.timestamp}</p>}
-    {!d ? <Empty>{res.error || 'Loading volume gainers…'}</Empty> : <div className="tbl-wrap panel trend-wrap"><table className="tbl trend-tbl pickable">
+    {d && foOnly && <p className="muted small qualify-line"><b>{shown.length}</b> F&amp;O stocks, from the 25 busiest (today's volume so far vs the full-day 1-week and 2-week average){live?.source_ts ? ' · as of ' + istTime(live.source_ts) : ''}</p>}
+    {d && !foOnly && <p className="muted small qualify-line"><b>{shown.length}</b> stocks from NSE's top 25 volume gainers (ETFs and funds left out; today's volume vs the 1-week and 2-week average) · as of {d.timestamp}</p>}
+    {!d || (foOnly && !foRows.length) ? <Empty>{(foOnly ? foAvg.error : res.error) || 'Loading volume gainers…'}</Empty> : <div className="tbl-wrap panel trend-wrap"><table className="tbl trend-tbl pickable">
       <thead><tr>
         <SortTh label="Symbol" k="symbol" {...sp} defaultDir="asc" />
         <th title="What the volume and price say: ▲ buying (price up), ▼ selling (price down); Huge = 5× normal or more, Big = 2× or more">Reading</th>
